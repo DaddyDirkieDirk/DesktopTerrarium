@@ -7,16 +7,16 @@ extends Node2D
 ##     │  └─> WALK_TO_SPOT ─> NAP ──┘
 ##     └── (click, from any state) ─> REACT ─> resumes what it was doing
 ##
-## Art: if res://art/cat/cat_frames.tres exists (a SpriteFrames with the animations in
-## ANIMATIONS) it is used; otherwise the placeholder shapes below are drawn. See
-## art/cat/README.md. Cost: nothing runs per frame while the cat sits, naps or idles.
+## Art: each animation in ANIMATIONS is a sprite sheet "cat.<name>" declared in art/sprites.json
+## (PNGs in art/cat/); one that is missing is drawn from the placeholder shapes below. See
+## ART_GUIDE.md. Cost: nothing runs per frame while the cat sits, naps or idles (unless her
+## art gives that animation more than one frame).
 
 signal reacted
 signal caught(fish: FishData)
 
 enum State { IDLE, WANDER, WALK_TO_SPOT, FISH, NAP, REACT }
 
-const FRAMES_PATH := "res://art/cat/cat_frames.tres"
 ## The animation slots real art should provide.
 const ANIMATIONS := ["idle", "walk", "sit", "fish", "nap", "react"]
 
@@ -56,11 +56,15 @@ var _rng := RandomNumberGenerator.new()
 var _t := 0.0
 var _react_t := 0.0
 var _anim := "idle"
-var _sprite: AnimatedSprite2D
 var _f := 1.0  # facing used while drawing
+var _shown_frame := -1  # art frame last drawn (idle animations redraw only when it changes)
+## Set only by tools/make_placeholders.gd: no brain, just poses to render into sprite sheets.
+var bare := false
 
 
 func _ready() -> void:
+	if bare:
+		return
 	_timer = Timer.new()
 	_timer.one_shot = true
 	_timer.timeout.connect(_on_timer)
@@ -70,13 +74,6 @@ func _ready() -> void:
 	_bite_timer.timeout.connect(_on_bite_timer)
 	add_child(_bite_timer)
 	_rng.randomize()
-	if ResourceLoader.exists(FRAMES_PATH):
-		var frames := load(FRAMES_PATH) as SpriteFrames
-		if frames != null:
-			_sprite = AnimatedSprite2D.new()
-			_sprite.sprite_frames = frames
-			_sprite.offset = Tuning.CAT_SPRITE_OFFSET
-			add_child(_sprite)
 	set_process(false)
 	cell = terrarium.pos_to_cell(position)
 	if not _restore():
@@ -402,19 +399,27 @@ func _process(delta: float) -> void:
 		State.WANDER, State.WALK_TO_SPOT:
 			_walk()
 		State.FISH:
-			# Per-frame only while the bobber bobs; then the catch comes up.
+			# Per-frame only while the bobber bobs (or her art animates); then the catch comes up.
 			if _bite_t > 0.0:
 				_bite_t -= delta / Tuning.FISH_BITE_SECONDS
 				if _bite_t <= 0.0:
 					_bite_t = 0.0
 					_catch()
 					_schedule_bite()
-					set_process(false)
+					_sleep_unless_animated()
 			else:
-				set_process(false)
+				_sleep_unless_animated()
 		_:
-			set_process(false)
-	queue_redraw()
+			_sleep_unless_animated()
+	# A resting pose with an animated sheet redraws only when its frame changes.
+	var sh := _sheet() if _art_animated() else null
+	if sh == null or _bite_t > 0.0 or _art_frame(sh) != _shown_frame:
+		queue_redraw()
+
+
+func _sleep_unless_animated() -> void:
+	if not _art_animated():
+		set_process(false)
 
 
 var _touch_cell := Vector2i(-99, -99)
@@ -451,8 +456,7 @@ func _walk() -> void:
 	_touch_grass(to)
 	if absf(to.x) > 1.0:
 		facing = signf(to.x)
-	if _sprite != null:
-		_sprite.flip_h = facing < 0.0
+
 
 # -------------------------------------------------------------------- art
 
@@ -471,14 +475,40 @@ func _anim_for(s: State) -> String:
 
 func _apply_anim() -> void:
 	_anim = _anim_for(state)
-	if _sprite != null:
-		_sprite.flip_h = facing < 0.0
-		if _sprite.sprite_frames.has_animation(_anim):
-			_sprite.visible = true
-			_sprite.play(_anim)
-		else:
-			_sprite.visible = false  # no art for this slot yet: use the placeholder
+	_shown_frame = -1
+	if _art_animated():
+		set_process(true)
 	queue_redraw()
+
+
+## The sheet for the current animation, or null (no art: the placeholder is drawn).
+func _sheet() -> Art.Sheet:
+	return Art.sheet("cat." + _anim)
+
+
+## True if the art for a still pose (idle, sit, fish, nap) has several frames to play. That is
+## the one case where a resting cat needs per-frame updates; "Off" motion keeps her still.
+func _art_animated() -> bool:
+	if state == State.WANDER or state == State.WALK_TO_SPOT or state == State.REACT:
+		return false  # these already run every frame
+	var sh := _sheet()
+	return sh != null and sh.count > 1 and sh.fps > 0.0 and Settings.motion < 2
+
+
+## The art frame to show now: walking and idling follow time, the react jump follows its progress.
+func _art_frame(sh: Art.Sheet) -> int:
+	if state == State.REACT:
+		return clampi(int((1.0 - _react_t) * sh.count), 0, sh.count - 1)
+	return sh.frame_at(_t)
+
+
+## Draws the current animation frame from art. False if there is none.
+func _draw_art() -> bool:
+	var sh := _sheet()
+	if sh == null:
+		return false
+	_shown_frame = _art_frame(sh)
+	return Art.draw(self, "cat." + _anim, _shown_frame, Vector2.ZERO, facing < 0.0)
 
 
 # ------------------------------------------------------- placeholder drawing
@@ -487,7 +517,7 @@ func _draw() -> void:
 	# The line hangs from Tuning.CAT_ROD_TIP whether the cat is placeholder or real art.
 	if state == State.FISH and fishing_enabled:
 		_draw_line()
-	if _sprite != null and _sprite.visible:
+	if _draw_art():
 		return
 	_f = facing
 	_ellipse(Vector2.ZERO, 15, 6, Color(0, 0, 0, 0.2))

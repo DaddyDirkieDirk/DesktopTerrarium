@@ -124,16 +124,64 @@ func _process(delta: float) -> void:
 
 # ---------------------------------------------------------------- drawing
 
+## Which part to draw: "" = all, or "ground" / "tower" / "sails". Only the placeholder generator
+## (tools/make_placeholders.gd) sets this, to render each part into its own sprite sheet.
+var part := ""
+
+
+## Where the sail hub is, relative to the windmill's base, in pixels (the tower leans when damaged).
+func hub_offset() -> Vector2:
+	var d := data()
+	var lean := 3.0 * (d.damage if d != null else 0.0)
+	return (HUB + Vector2(lean * 0.9, 0)) * Tuning.WINDMILL_SCALE
+
+
 func _draw() -> void:
 	var d := data()
 	if d == null:
 		return
-	var dmg := d.damage
-	# A worn patch of ground over the 3x3 footprint, then everything below at the larger size.
+	# Each part comes from its art sheet when there is one, else from the code-drawn placeholder:
+	#   windmill.ground (worn patch), windmill.tower_<tier>, windmill.sails_<tier> (pre-rotated).
+	if part == "" or part == "ground":
+		if not Art.draw(self, "windmill.ground", 0):
+			_draw_ground()
+	if part == "" or part == "tower":
+		if not Art.draw(self, "windmill.tower_%d" % tier, 0):
+			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE * Tuning.WINDMILL_SCALE)
+			_draw_tower(d)
+			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	if part == "" or part == "sails":
+		if not _draw_sail_art(d):
+			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE * Tuning.WINDMILL_SCALE)
+			_draw_sails(d)
+			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+## The sails as art: the frame for the current angle, centred on the hub. The frames cover one
+## blade's turn (1/symmetry of a full turn), since the sails look the same after that.
+func _draw_sail_art(d: WindmillTierData) -> bool:
+	var id := "windmill.sails_%d" % tier
+	var sh := Art.sheet(id)
+	if sh == null:
+		return false
+	var frame := 0
+	if d.damage <= 0.5:
+		var period := TAU / float(sh.symmetry)
+		frame = int(fposmod(_angle, period) / period * sh.count) % sh.count
+	return Art.draw(self, id, frame, hub_offset())
+
+
+## A worn patch of ground over the 3x3 footprint.
+func _draw_ground() -> void:
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2(1.0, 0.5))
 	draw_circle(Vector2.ZERO, 112.0, Color(0.52, 0.42, 0.30, 0.45))
 	draw_circle(Vector2.ZERO, 82.0, Color(0.58, 0.47, 0.33, 0.45))
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE * Tuning.WINDMILL_SCALE)
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+## Tower and roof, in design units (the caller scales by WINDMILL_SCALE).
+func _draw_tower(d: WindmillTierData) -> void:
+	var dmg := d.damage
 	# Tower: a tapered body, with planks askew when damaged.
 	var lean := 3.0 * dmg
 	var body := PackedVector2Array([Vector2(-17, 4), Vector2(17, 4), Vector2(10 + lean, -58), Vector2(-10 + lean, -58)])
@@ -154,7 +202,12 @@ func _draw() -> void:
 	var apex := Vector2(lean * 0.8, -78 + 2 * dmg)
 	draw_colored_polygon(PackedVector2Array([Vector2(-14 + lean, -56), Vector2(14 + lean, -56), apex]), d.roof_color)
 	draw_polyline(PackedVector2Array([Vector2(-14 + lean, -56), apex, Vector2(14 + lean, -56)]), d.roof_color.darkened(0.35), 1.5)
-	# Sails.
+
+
+## Sails and hub, in design units (the caller scales by WINDMILL_SCALE).
+func _draw_sails(d: WindmillTierData) -> void:
+	var dmg := d.damage
+	var lean := 3.0 * dmg
 	var hub := HUB + Vector2(lean * 0.9, 0)
 	for i in d.blade_count:
 		var a := _angle + TAU * i / maxf(d.blade_count, 1)

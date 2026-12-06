@@ -239,14 +239,18 @@ func is_diagonal(c: Vector2i) -> bool:
 
 ## The cell's land outline: the full diamond, or the half-diamond for a diagonal piece.
 func cell_polygon(c: Vector2i) -> PackedVector2Array:
-	var p := cell_to_pos(c)
+	return piece_polygon(pieces.get(c, ""), cell_to_pos(c))
+
+
+## Land outline of a tile piece whose centre is `p` (a half-diamond for the diagonal pieces).
+static func piece_polygon(piece: String, p: Vector2) -> PackedVector2Array:
 	var hx := TILE.x * 0.5
 	var hy := TILE.y * 0.5
 	var top := p + Vector2(0, -hy)
 	var right := p + Vector2(hx, 0)
 	var bottom := p + Vector2(0, hy)
 	var left := p + Vector2(-hx, 0)
-	match pieces.get(c, ""):
+	match piece:
 		"diag_s":
 			return PackedVector2Array([top, right, left])
 		"diag_n":

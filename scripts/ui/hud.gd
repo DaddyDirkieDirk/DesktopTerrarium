@@ -390,7 +390,25 @@ func _journal_entry(sp: SpeciesData) -> Control:
 	return row
 
 
-func _panel_box() -> StyleBoxFlat:
+## The dock and panel background: the "ui.panel" nine-patch from art/ui/ if there is one.
+func _panel_box() -> StyleBox:
+	var sh := Art.sheet("ui.panel")
+	if sh != null:
+		var tb := StyleBoxTexture.new()
+		tb.texture = sh.texture
+		tb.texture_margin_left = sh.margin
+		tb.texture_margin_right = sh.margin
+		tb.texture_margin_top = sh.margin
+		tb.texture_margin_bottom = sh.margin
+		tb.content_margin_left = 14
+		tb.content_margin_right = 14
+		tb.content_margin_top = 8
+		tb.content_margin_bottom = 8
+		return tb
+	return _flat_panel_box()
+
+
+func _flat_panel_box() -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = Color(0.1, 0.12, 0.16, 0.92)
 	sb.set_corner_radius_all(10)

@@ -24,6 +24,7 @@ Inventory="*res://scripts/autoload/inventory.gd"
 SaveSystem="*res://scripts/autoload/save_system.gd"
 Sfx="*res://scripts/autoload/sfx.gd"
 Settings="*res://scripts/autoload/settings.gd"
+Art="*res://scripts/autoload/art.gd"
 Wind="*res://scripts/autoload/wind.gd"
 
 [display]

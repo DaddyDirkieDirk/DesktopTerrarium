@@ -17,6 +17,8 @@ var _react_t := 0.0
 var _timer: Timer
 ## Fireflies keep a gentle glow animation going; everything else is still while waiting.
 var _ambient := false
+## Draw no ground shadow (set by tools/make_placeholders.gd while rendering the sprite sheets).
+var bare := false
 
 
 func _ready() -> void:
@@ -35,7 +37,13 @@ func react() -> void:
 	terrarium.spawn_fx("heart", position)
 
 
+## Awake state forced while rendering sprite sheets (see `bare`).
+var bare_awake := true
+
+
 func is_awake() -> bool:
+	if bare:
+		return bare_awake
 	return _activity() > 0.5
 
 
@@ -138,24 +146,44 @@ func _draw() -> void:
 				hop = absf(sin(_t * 14.0)) * 1.2
 	hop += sin(_react_t * PI) * 14.0
 
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2(1.0, 0.5))
-	draw_circle(Vector2.ZERO, 11.0 - hop * 0.3, Color(0, 0, 0, 0.2))
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	# The ground shadow is always drawn in code (it must stay on the ground while the creature
+	# hops), so the art should not include one. `bare` is only set by the placeholder generator.
+	if not bare:
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2(1.0, 0.5))
+		draw_circle(Vector2.ZERO, 11.0 - hop * 0.3, Color(0, 0, 0, 0.2))
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	if not _draw_art(hop, awake):
+		match species.shape:
+			"beetle":
+				_draw_beetle(hop)
+			"frog":
+				_draw_frog(hop, awake)
+			"firefly":
+				_draw_firefly(hop, awake)
+			_:
+				draw_circle(Vector2(0, -8 - hop), 7.0, species.color)
 
-	match species.shape:
-		"beetle":
-			_draw_beetle(hop)
-		"frog":
-			_draw_frog(hop, awake)
-		"firefly":
-			_draw_firefly(hop, awake)
-		_:
-			draw_circle(Vector2(0, -8 - hop), 7.0, species.color)
-
-	if not awake:
+	if not awake and not bare:
 		var zy := -34.0 - fmod(_t * 6.0, 10.0)
 		draw_string(ThemeDB.fallback_font, Vector2(8, zy), "z", HORIZONTAL_ALIGNMENT_LEFT,
 			-1, 12, Color(1, 1, 1, 0.7))
+
+
+## Frames of the "creatures.<species id>" sheet: 0 resting, 1 and 2 moving (alternate), 3 asleep.
+## Hopping and bobbing stay in code; the firefly's night glow too. False if there is no art.
+func _draw_art(hop: float, awake: bool) -> bool:
+	var id := "creatures." + species.id
+	if Art.sheet(id) == null:
+		return false
+	var at := Vector2(0, -hop)
+	if species.shape == "firefly":
+		at.y += sin(_t * 3.0) * 4.0
+		var pulse := 0.6 + 0.4 * sin(_t * 4.0)
+		var glow := (1.0 - TimeSystem.daylight()) * (1.0 if awake else 0.5) * pulse
+		draw_circle(Vector2(0, -31) + at, 18.0, Color(species.accent, 0.10 + 0.2 * glow))
+		draw_circle(Vector2(0, -31) + at, 9.0, Color(species.accent, 0.15 + 0.3 * glow))
+	var frame := 3 if not awake else (1 + int(_t * 8.0) % 2 if _moving else 0)
+	return Art.draw(self, id, frame, at, _facing < 0.0)
 
 
 func _draw_beetle(hop: float) -> void:
@@ -196,9 +224,10 @@ func _draw_frog(hop: float, awake: bool) -> void:
 func _draw_firefly(hop: float, awake: bool) -> void:
 	var p := Vector2(0, -34.0 - hop + sin(_t * 3.0) * 4.0)
 	var pulse := 0.6 + 0.4 * sin(_t * 4.0)
-	var glow := (1.0 - TimeSystem.daylight()) * (1.0 if awake else 0.5) * pulse
-	draw_circle(p + Vector2(0, 3), 18.0, Color(species.accent, 0.10 + 0.2 * glow))
-	draw_circle(p + Vector2(0, 3), 9.0, Color(species.accent, 0.15 + 0.3 * glow))
+	var glow := 0.0 if bare else (1.0 - TimeSystem.daylight()) * (1.0 if awake else 0.5) * pulse
+	if not bare:  # (the sprite sheets carry no halo; _draw_art adds it in code)
+		draw_circle(p + Vector2(0, 3), 18.0, Color(species.accent, 0.10 + 0.2 * glow))
+		draw_circle(p + Vector2(0, 3), 9.0, Color(species.accent, 0.15 + 0.3 * glow))
 	for side in [-1.0, 1.0]:
 		var flap := sin(_t * 30.0) * 0.25 if awake else 0.0
 		draw_set_transform(p + Vector2(side * 4, -2), side * (0.6 + flap), Vector2(1.0, 0.4))

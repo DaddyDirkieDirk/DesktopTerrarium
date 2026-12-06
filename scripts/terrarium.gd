@@ -70,6 +70,7 @@ func _ready() -> void:
 	add_child(_entities)
 	windmill = Windmill.new()
 	_entities.add_child(windmill)
+	add_child(DebugOverlay.new())
 	_tick = Timer.new()
 	_tick.wait_time = Tuning.SIM_TICK
 	_tick.autostart = true
@@ -835,17 +836,11 @@ func _nearest_free_plant_cell(c: Vector2i) -> Vector2i:
 
 # ---------------------------------------------------------------- drawing
 
-const _GRASS_A := Color(0.45, 0.66, 0.34)
-const _GRASS_B := Color(0.49, 0.70, 0.37)
-const _WALL_RIGHT := Color(0.38, 0.27, 0.18)
-const _WALL_LEFT := Color(0.47, 0.34, 0.22)
-const _ROCK_RIGHT := Color(0.33, 0.27, 0.25)
-const _ROCK_LEFT := Color(0.42, 0.35, 0.32)
 
 
 ## Stable 0..1 value per cell and slot, so the rock and roots look the same every launch.
 func _hash(c: Vector2i, k: int) -> float:
-	return float(((c.x * 73856093) ^ (c.y * 19349663) ^ (k * 83492791)) & 0xffff) / 65535.0
+	return IslandPlaceholder.hash01(c, k)
 
 
 func _draw() -> void:
@@ -860,6 +855,7 @@ func _draw() -> void:
 		_draw_cloud(IslandMap.cloud_pos(s), -float(s["facing"]))
 
 	_draw_underside(hx, hy, band)
+	var atlas := Art.sheet("tiles.atlas")
 
 	# Land, back to front. Each tile: its cliff faces (on the sides that are open sky), then its
 	# grass top, then the lip along the cliff edge. Real art for a piece replaces all of that.
@@ -869,47 +865,9 @@ func _draw() -> void:
 	for c in order:
 		var piece: String = map.pieces[c]
 		var p := cell_to_pos(c)
-		var tex := IslandArt.tile(piece)
-		if tex != null:
-			draw_texture(tex, p - Vector2(hx, hy))
+		if atlas != null and _draw_atlas_tile(atlas, piece, c, p):
 			continue
-		var cut := map.diag_cut(c)
-		if cut != Vector2.ZERO:
-			_draw_diagonal_tile(c, cut, p, band)
-			continue
-		var top := p + Vector2(0, -hy)
-		var right := p + Vector2(hx, 0)
-		var bottom := p + Vector2(0, hy)
-		var left := p + Vector2(-hx, 0)
-		var se := not is_land(c + Vector2i(1, 0))
-		var sw := not is_land(c + Vector2i(0, 1))
-		var nw := not is_land(c + Vector2i(-1, 0))
-		var ne := not is_land(c + Vector2i(0, -1))
-		# Cliff faces: earth with a few strata lines and stones.
-		if se:
-			draw_colored_polygon(PackedVector2Array([right, bottom, bottom + band, right + band]), _WALL_RIGHT)
-			_draw_strata(right, bottom, band, c, 1, _WALL_RIGHT)
-		if sw:
-			draw_colored_polygon(PackedVector2Array([bottom, left, left + band, bottom + band]), _WALL_LEFT)
-			_draw_strata(bottom, left, band, c, 2, _WALL_LEFT)
-		var col := _GRASS_A if (c.x + c.y) % 2 == 0 else _GRASS_B
-		if piece != "interior":
-			col = col.lightened(0.04)  # edge tiles read a little sunnier
-		var pts := PackedVector2Array([top, right, bottom, left])
-		draw_colored_polygon(pts, col)
-		pts.append(pts[0])
-		draw_polyline(pts, Color(0, 0, 0, 0.07), 1.0)
-		if se:
-			draw_polyline(PackedVector2Array([right, bottom]), Color(0.62, 0.82, 0.45), 3.0)
-		if sw:
-			draw_polyline(PackedVector2Array([bottom, left]), Color(0.62, 0.82, 0.45), 3.0)
-		if ne:
-			draw_polyline(PackedVector2Array([top, right]), Color(0.40, 0.58, 0.30), 2.0)
-		if nw:
-			draw_polyline(PackedVector2Array([left, top]), Color(0.40, 0.58, 0.30), 2.0)
-		# Inner corner: a little shadow notch where the cliff turns.
-		if piece.begins_with("inner_"):
-			draw_circle(p + Vector2(0, hy * 0.55), 3.0, Color(0, 0, 0, 0.10))
+		IslandPlaceholder.draw_piece(self, piece, p, c.x + c.y, c)
 
 	# Placement / hover highlight.
 	if hover != NO_CELL and (held != null or plants.has(hover)):
@@ -924,56 +882,27 @@ func _draw() -> void:
 			draw_circle(c + Vector2(0, -10), 7.0, Color(held.color, 0.7))
 
 
-## Placeholder for a diagonal piece: the half-diamond of land, with the cliff face on a flat
-## (south-facing) cut. A cut facing east or west is edge-on in this view, so it is only a lip.
-func _draw_diagonal_tile(c: Vector2i, cut: Vector2, p: Vector2, band: Vector2) -> void:
-	var hx := TILE.x * 0.5
-	var left := p + Vector2(-hx, 0)
-	var right := p + Vector2(hx, 0)
-	if cut.y > 0.0:
-		var wall := _WALL_LEFT.lerp(_WALL_RIGHT, 0.5)
-		draw_colored_polygon(PackedVector2Array([left, right, right + band, left + band]), wall)
-		_draw_strata(left, right, band, c, 3, wall)
-	var col := (_GRASS_A if (c.x + c.y) % 2 == 0 else _GRASS_B).lightened(0.04)
-	var poly := map.cell_polygon(c)
-	draw_colored_polygon(poly, col)
-	var outline := poly.duplicate()
-	outline.append(poly[0])
-	draw_polyline(outline, Color(0, 0, 0, 0.07), 1.0)
-	# The lip along the cut: bright on the visible (front or side) cliffs, dark on a back edge.
-	var a := poly[poly.size() - 1]
-	var b := poly[0]
-	var n := poly.size()
-	for i in n:
-		var pa := poly[i]
-		var pb := poly[(i + 1) % n]
-		if absf((pa - p).dot(cut)) < 0.5 and absf((pb - p).dot(cut)) < 0.5:
-			a = pa
-			b = pb
-	if cut.y < 0.0:
-		draw_polyline(PackedVector2Array([a, b]), Color(0.40, 0.58, 0.30), 2.0)
-	else:
-		draw_polyline(PackedVector2Array([a, b]), Color(0.62, 0.82, 0.45), 3.0)
-
-
-## Horizontal strata lines and stones on a cliff face between top-edge points a and b.
-func _draw_strata(a: Vector2, b: Vector2, band: Vector2, c: Vector2i, k: int, base: Color) -> void:
-	var dark := base.darkened(0.25)
-	for i in 2:
-		var y := (i + 1) * Tuning.THICKNESS / 3.0
-		draw_line(a + Vector2(0, y), b + Vector2(0, y), dark, 1.0)
-	var t := 0.25 + 0.5 * _hash(c, k)
-	var stone := a.lerp(b, t) + Vector2(0, Tuning.THICKNESS * (0.3 + 0.4 * _hash(c, k + 5)))
-	draw_circle(stone, 2.2, base.lightened(0.18))
+## Draws tile `piece` from the tile atlas (art/tiles/tiles_atlas.png). False if this piece has no
+## art (a blank cell or an unknown name), so the code-drawn placeholder is used for it alone.
+func _draw_atlas_tile(atlas: Art.Sheet, piece: String, c: Vector2i, p: Vector2) -> bool:
+	var want := piece
+	if piece == "interior":
+		want = "interior_%d" % ((c.x + c.y) % 2)
+		# About one interior tile in eight uses the third (rare) variant, if the art has one.
+		var rare := atlas.index_of("interior_2")
+		if _hash(c, 21) > 0.875 and rare >= 0 and not atlas.is_blank(rare):
+			want = "interior_2"
+	var i := atlas.index_of(want)
+	if i < 0 or atlas.is_blank(i):
+		return false
+	return Art.draw(self, "tiles.atlas", i, p)
 
 
 ## The hanging rock: a cone from every cliff edge down to one point under the island,
 ## faceted, with roots trailing down the face. Placeholder for art/island/underside.png.
 func _draw_underside(hx: float, hy: float, band: Vector2) -> void:
 	var apex := map.underside_apex
-	var tex := IslandArt.underside()
-	if tex != null:
-		draw_texture(tex, apex - Vector2(tex.get_width() * 0.5, tex.get_height()))
+	if Art.draw(self, "tiles.underside", 0, apex):
 		return
 	# One facet per outline edge that faces the viewer (or is edge-on). The outline is built from
 	# the true cell shapes, so straight cliffs, steps and diagonals all join with no gaps.
@@ -986,7 +915,7 @@ func _draw_underside(hx: float, hy: float, band: Vector2) -> void:
 			"c": Vector2i(roundi(mid.x / 11.0), roundi(mid.y / 11.0))})
 	# Solid cone first, so no sky shows between the facets.
 	for s in segs:
-		draw_colored_polygon(PackedVector2Array([s["a"], s["b"], apex]), _ROCK_RIGHT if s["right"] else _ROCK_LEFT)
+		draw_colored_polygon(PackedVector2Array([s["a"], s["b"], apex]), IslandPlaceholder.ROCK_RIGHT if s["right"] else IslandPlaceholder.ROCK_LEFT)
 	# Facets with jittered points, lighter and darker, give it a chiselled look.
 	for s in segs:
 		var c: Vector2i = s["c"]
@@ -994,7 +923,7 @@ func _draw_underside(hx: float, hy: float, band: Vector2) -> void:
 		var b: Vector2 = s["b"]
 		var mid := a.lerp(b, 0.5)
 		var tip := mid.lerp(apex, 0.55 + 0.2 * _hash(c, 3)) + Vector2((_hash(c, 4) - 0.5) * 14.0, 0)
-		var base: Color = _ROCK_RIGHT if s["right"] else _ROCK_LEFT
+		var base: Color = IslandPlaceholder.ROCK_RIGHT if s["right"] else IslandPlaceholder.ROCK_LEFT
 		var shade := base.lightened(0.10) if _hash(c, 6) > 0.5 else base.darkened(0.12)
 		draw_colored_polygon(PackedVector2Array([a, b, tip]), shade)
 		# Roots trailing down the rock.
@@ -1018,14 +947,7 @@ func _draw_underside(hx: float, hy: float, band: Vector2) -> void:
 			draw_line(m + Vector2(0, 3), m.lerp(apex, 0.25) + Vector2((_hash(s["c"], 11) - 0.5) * 8.0, 0), crack, 1.5)
 
 
-## A small static cloud puff. `side` mirrors the shape (1 left, -1 right).
-## Keep it inside Tuning.MASK_SIDE_PAD: on Windows anything outside the click-through
-## shape is not drawn.
 func _draw_cloud(c: Vector2, side: float) -> void:
-	var puffs := [
-		[Vector2(0, 0), 15.0], [Vector2(-13 * side, 5), 10.5],
-		[Vector2(11 * side, 4.5), 11.0], [Vector2(1.5 * side, 8), 12.5]]
-	for p in puffs:
-		draw_circle(c + p[0], p[1], Color(1, 1, 1, 0.50))
-	for p in puffs:
-		draw_circle(c + p[0] + Vector2(0, -2), p[1] * 0.72, Color(1, 1, 1, 0.45))
+	if Art.draw(self, "effects.cloud", 0, c, side < 0.0):
+		return
+	IslandPlaceholder.draw_cloud(self, c, side)

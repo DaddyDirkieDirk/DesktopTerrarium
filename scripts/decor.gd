@@ -5,6 +5,8 @@ extends Node2D
 
 ## Kinds that take up their cell (plants will not spawn there).
 const BLOCKING := ["rock", "flower"]
+## Placeholder tuft looks (art/sprites.json "grass.tuft" can have any number of frames).
+const TUFT_VARIANTS := 4
 
 const FLOWER_COLORS: Array[Color] = [
 	Color(0.95, 0.55, 0.70), Color(0.98, 0.85, 0.35),
@@ -32,13 +34,17 @@ func _ready() -> void:
 
 
 func _draw() -> void:
+	# Real art (art/grass/*.png, via sprites.json) when present; otherwise the code-drawn look.
 	match kind:
 		"rock":
-			_draw_rock()
+			if not Art.draw_variant(self, "grass.rock", variant):
+				_draw_rock()
 		"flower":
-			_draw_flowers()
+			if not Art.draw_variant(self, "grass.flower", variant):
+				_draw_flowers()
 		_:
-			_draw_tuft()
+			if not Art.draw_variant(self, "grass.tuft", variant, offset_for("tuft", variant)):
+				_draw_tuft()
 
 
 func _draw_rock() -> void:
@@ -67,10 +73,6 @@ func _draw_flowers() -> void:
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2(1.0, 0.5))
 	draw_circle(Vector2.ZERO, 18.0, Color(0, 0, 0, 0.12))
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-	var art := FoliageArt.flower(variant)
-	if art != null:
-		draw_texture(art, Vector2(-art.get_width() * 0.5, -art.get_height()))
-		return
 	for k in 6:
 		var base := Vector2(cos(k * 1.1 + variant) * 15.0, sin(k * 1.1 + variant) * 6.0)
 		var h := 9.0 + (k * 7 + variant) % 6
@@ -82,19 +84,15 @@ func _draw_flowers() -> void:
 		draw_circle(top, 1.6, Color(1.0, 0.9, 0.4))
 
 
-## Placeholder tufts, four looks (FoliageArt.TUFT_VARIANTS): spiky, wide fan, tall reeds, short
+## Placeholder tufts, four looks (TUFT_VARIANTS): spiky, wide fan, tall reeds, short
 ## bushy with a seed head. Blades run from the base (y = 0) upwards, which is what the sway
 ## shader needs.
 func _draw_tuft() -> void:
 	var o := offset_for("tuft", variant)
-	var look := variant % FoliageArt.TUFT_VARIANTS
+	var look := variant % TUFT_VARIANTS
 	draw_set_transform(o, 0.0, Vector2(1.0, 0.5))
 	draw_circle(Vector2.ZERO, 9.0, Color(0, 0, 0, 0.14))
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-	var art := FoliageArt.tuft(variant)
-	if art != null:
-		draw_texture(art, o + Vector2(-art.get_width() * 0.5, -art.get_height()))
-		return
 	var col := Color(0.30, 0.56, 0.28)
 	match look:
 		0:  # spiky

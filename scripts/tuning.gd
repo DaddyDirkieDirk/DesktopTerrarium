@@ -215,8 +215,6 @@ const CAT_TIRED_BELOW := 0.25  # a tired cat goes to nap
 const CAT_MOOD_PER_CLICK := 0.2
 const CAT_MOOD_DRIFT := 0.0015  # per game second
 const CAT_REACT_SECONDS := 1.2  # real seconds
-## Where the placeholder sprite's feet sit when real art is used (see art/cat/README.md).
-const CAT_SPRITE_OFFSET := Vector2(0, -32)
 ## Where the rod tip is, relative to the cat's feet (facing right; mirrored for left).
 ## Phase 3 hangs the fishing line from here.
 const CAT_ROD_TIP := Vector2(40, -50)

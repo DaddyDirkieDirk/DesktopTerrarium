@@ -16,6 +16,8 @@ var wilt := 0.0
 var _t := 0.0
 var _vis_key := -1
 var _bounce := 0.0
+## Set only by tools/make_placeholders.gd: draw without the night glow (it is added in code).
+var bare := false
 
 
 func stage() -> int:
@@ -120,6 +122,33 @@ func simulate(dt: float, light: float, daylight: float, boost := 1.0) -> void:
 
 
 func _draw() -> void:
+	if _draw_art():
+		return
+	_draw_placeholder()
+
+
+## Real art (art/plants/<species id>.png, one frame per growth stage). Wilting tints it and the
+## "watered" wobble leans it; the night glow of mushrooms stays in code. False if there is none.
+func _draw_art() -> bool:
+	var id := "plants." + species.id
+	if Art.sheet(id) == null:
+		return false
+	var tint := Color.WHITE.lerp(Color(0.78, 0.70, 0.50), wilt * 0.75)
+	var sway := _bounce * sin(_t * 30.0) * 4.0
+	if sway != 0.0:
+		draw_set_transform_matrix(Transform2D(Vector2(1, 0), Vector2(-sway / 40.0, 1), Vector2.ZERO))
+	Art.draw(self, id, stage(), Vector2.ZERO, false, tint)
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	if species.shape == "mushroom" and stage() > 0:
+		var glow := (1.0 - TimeSystem.daylight()) * (1.0 - wilt) * (0.4 + 0.6 * float(stage() >= 2))
+		if glow > 0.05:
+			var top := Vector2(0, -16.0 * (0.4 + 0.2 * stage()))
+			draw_circle(top, 30.0, Color(species.accent, 0.12 * glow))
+			draw_circle(top, 16.0, Color(species.accent, 0.14 * glow))
+	return true
+
+
+func _draw_placeholder() -> void:
 	var st := stage()
 	var s := 0.25 + 0.75 * clampf(growth / 3.0, 0.0, 1.0)
 	var sag := 1.0 - 0.45 * wilt
@@ -210,7 +239,7 @@ func _draw_vine(s: float, sag: float, col: Color, accent: Color, sway: float, st
 
 
 func _draw_mushroom(s: float, sag: float, col: Color, accent: Color, st: int) -> void:
-	var glow := (1.0 - TimeSystem.daylight()) * (1.0 - wilt) * (0.4 + 0.6 * float(st >= 2))
+	var glow := 0.0 if bare else (1.0 - TimeSystem.daylight()) * (1.0 - wilt) * (0.4 + 0.6 * float(st >= 2))
 	var clusters := [[-12.0, 2.0, 0.8], [10.0, 4.0, 0.6], [0.0, -4.0, 1.0]]
 	for cl in clusters:
 		var k: float = cl[2]

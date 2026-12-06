@@ -35,11 +35,14 @@ func _draw() -> void:
 			for i in 8:
 				var sd := _seeds[i]
 				var p := Vector2((sd - 0.5) * 44.0, -55.0 + 70.0 * k * (0.6 + sd * 0.4))
-				draw_circle(p, 2.5, Color(0.4, 0.7, 1.0, fade))
+				if not Art.draw(self, "effects.drop", 0, p, false, Color(1, 1, 1, fade)):
+					draw_circle(p, 2.5, Color(0.4, 0.7, 1.0, fade))
 		"fish_pop":
 			_draw_fish_pop(k, fade)
 		"heart":
 			var y := -42.0 - k * 30.0
+			if Art.draw(self, "effects.heart", 0, Vector2(0, y), false, Color(1, 1, 1, fade)):
+				return
 			var col := Color(1.0, 0.45, 0.55, fade)
 			draw_circle(Vector2(-3, y), 3.5, col)
 			draw_circle(Vector2(3, y), 3.5, col)
@@ -51,6 +54,8 @@ func _draw() -> void:
 				var ang := sd * TAU
 				var r := 10.0 + k * 35.0 * (0.5 + sd)
 				var p := Vector2(cos(ang), sin(ang)) * r + Vector2(0, -25)
+				if Art.draw(self, "effects.sparkle", 0, p, false, Color(1, 1, 1, fade)):
+					continue
 				var sz := 3.5 * fade
 				var col := Color(1.0, 0.95, 0.6, fade)
 				draw_line(p - Vector2(sz, 0), p + Vector2(sz, 0), col, 1.5)
@@ -63,12 +68,15 @@ func _draw_fish_pop(k: float, fade: float) -> void:
 	# The fish faces the way it hops: nose up on the way out, nose down on the way back.
 	var tilt := -cos(k * PI) * 0.9 * dir
 	var col := Color(color, minf(1.0, fade * 1.6))
-	draw_set_transform(p, tilt, Vector2(dir, 0.55))
-	draw_circle(Vector2.ZERO, 8.0, col)
-	draw_set_transform(p, tilt, Vector2(dir, 1.0))
-	draw_colored_polygon(PackedVector2Array([
-		Vector2(-6, 0), Vector2(-14, -5), Vector2(-14, 5)]), col)
-	draw_circle(Vector2(4, -1), 1.3, Color(0.1, 0.1, 0.12, col.a))
+	draw_set_transform(p, tilt, Vector2(1.0, 1.0))
+	# The art is a fish facing right in white; it is tinted with the catch's colour.
+	if not Art.draw(self, "fish.pop", 0, Vector2.ZERO, dir < 0.0, col):
+		draw_set_transform(p, tilt, Vector2(dir, 0.55))
+		draw_circle(Vector2.ZERO, 8.0, col)
+		draw_set_transform(p, tilt, Vector2(dir, 1.0))
+		draw_colored_polygon(PackedVector2Array([
+			Vector2(-6, 0), Vector2(-14, -5), Vector2(-14, 5)]), col)
+		draw_circle(Vector2(4, -1), 1.3, Color(0.1, 0.1, 0.12, col.a))
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	if text != "":
 		var font := ThemeDB.fallback_font

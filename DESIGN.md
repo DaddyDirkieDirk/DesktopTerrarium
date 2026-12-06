@@ -12,8 +12,9 @@ species unlocked by pairings), charm (everything reacts to touch, light and time
 | Tunables | `scripts/tuning.gd` - every global number (timers, densities, rates, costs, FPS). Per-species numbers live in the species `.tres` files. |
 | Data | `scripts/data/` (`SpeciesData`, `CombinationData`) and `content/species/*.tres`, `content/combinations/*.tres`. Add content by adding files; no code changes. |
 | Autoloads | `Content` (loads data), `TimeSystem` (day/night, speed, light dial), `Journal` (discovered species), `SaveSystem` (versioned JSON save). |
-| Island | `scripts/terrarium.gd` (`Terrarium`): drawing (cliff edges, hanging rock), slow simulation tick, spawner, combinations, input, save state. `island_shape.gd` generates the land mask from a seed; `island_map.gd` (`IslandMap`) holds everything derived from it: land queries, edge pieces, the obstacle layer, pathfinding, fishing spots, windmill site and the window outline; `island_art.gd` loads optional art (`art/island/README.md`); `island_generator.gd` fills a new island with plants and decor. |
+| Island | `scripts/terrarium.gd` (`Terrarium`): drawing (cliff edges, hanging rock), slow simulation tick, spawner, combinations, input, save state. `island_shape.gd` generates the land mask from a seed; `island_map.gd` (`IslandMap`) holds everything derived from it: land queries, edge pieces, the obstacle layer, pathfinding, fishing spots, windmill site and the window outline; `island_generator.gd` fills a new island with plants and decor. |
 | Things on the island | `plant.gd`, `creature.gd`, `decor.gd`, `fx.gd`. |
+| Art | `scripts/autoload/art.gd` (`Art`) loads every sprite by name from `art/sprites.json`; `island_placeholder.gd` is the code-drawn tile look; `debug_overlay.gd` is the F3 overlay; `tools/make_placeholders.gd` renders the placeholders to PNG. See `ART_GUIDE.md` and "Art pipeline" below. |
 | UI | `scripts/ui/hud.gd` - one dock under the island, plus the journal overlay. |
 | Window | `scripts/desktop_mode.gd` - transparent/borderless/always-on-top window, click-through mask, move and quit, remembered position. F9 toggles a normal window. |
 
@@ -41,8 +42,8 @@ and REACT (a click, which resumes whatever it was doing). Stamina (walking tires
 cheer it up, drifts back to neutral) are minimal. Timed states use a `Timer`; the cat only runs per frame while walking
 or reacting. All its numbers are in `Tuning` (`CAT_*`).
 
-- **Art slots:** `art/cat/README.md`. Drop a `SpriteFrames` at `res://art/cat/cat_frames.tres` with animations
-  `idle`, `walk`, `sit`, `fish`, `nap`, `react`; missing ones fall back to the placeholder drawing.
+- **Art slots:** each animation (`idle`, `walk`, `sit`, `fish`, `nap`, `react`) is a sheet `cat.<name>` in `art/sprites.json`
+  (PNGs in `art/cat/`); missing ones fall back to the placeholder drawing. See `ART_GUIDE.md`.
 - **Sound hooks:** `Sfx.play("id")` plays `res://audio/sfx/<id>.ogg|wav|mp3` if present, else nothing (`audio/sfx/README.md`).
 - **Spots:** fishing happens at cliff-edge cells chosen per island (`IslandMap.fish_spots`): land cells with open sky on the side
   she faces, where the whole line hangs over empty cells, reachable by path. Napping happens in an open cell beside the windmill.
@@ -131,7 +132,7 @@ Everything asks `Terrarium.is_land(c)` (or `map.is_walkable(c)`: land and not bl
 
 **Cliff edges:** each tile is classified by which neighbours are sky (`IslandMap.piece_for`: interior, edge_*, corner_*, strip_*,
 peninsula_*, islet, inner_*). Placeholder art draws cliff faces on the two front sides, a grass lip, strata and a hanging rock cone with
-roots. Drop PNGs named after the pieces into `art/island/` to replace them (`art/island/README.md`).
+roots. The tiles are cells of `art/tiles/tiles_atlas.png` (`ART_GUIDE.md`); a blank or missing cell falls back to the placeholder.
 
 **Layout:** the island node is scaled and centred so its outline fills the window (`ISLAND_SCALE_MIN/MAX`); the dock hangs from the rock
 tip. `Terrarium.layout_changed` tells the HUD and the window shape to update.
@@ -161,6 +162,28 @@ straight vertical edge seen edge-on (`diag_e`, `diag_w`).
   the true cell shapes, so it follows diagonals, steps and straight cliffs with no gaps.
 - **Generator:** `IslandShape.tidy` removes one-cell spikes and fills one-cell gaps and channels.
 - **Windmill:** its 5 x 5 all-land block never contains a diagonal in its 3 x 3 footprint.
+
+## Art pipeline
+
+All sprites are PNG sheets under `art/<folder>/`, listed in `art/sprites.json` (id -> file, frame size, frame count,
+columns, fps, loop, pivot, optional names/symmetry/margin). `Art.sheet(id)` returns the sheet or `null`; every drawing
+site does `if not Art.draw(...): <placeholder code>`, so a missing file, a wrong size (one logged warning, `Art:`),
+or an unlisted sheet falls back to the built-in drawing for that asset only. `Art` reads the PNG straight from disk
+when it can (F6 reloads manifest and images while the game runs) and through the importer otherwise (exports).
+
+- Sheets: `tiles.atlas`, `plants.<species>`, `grass.tuft|flower|rock`, `cat.<anim>`, `creatures.<species>`, `windmill.ground|tower_N|sails_N`,
+  `effects.heart|sparkle|drop|cloud`, `fish.pop`, `icons.*` (not shown yet), `ui.panel` (nine-patch). `tiles.underside` is optional.
+- Placeholders are the old code drawing, rendered by `tools/make_placeholders.gd` (frame size and pivot are measured from the drawing).
+  `Plant.bare`, `Creature.bare` and `Cat.bare` exist only for that tool (no night glow, no ground shadow, no brain).
+- What stays in code even with art: plant wilt tint and the watered lean, mushroom/firefly night glow, creature hop, shadow and "z z",
+  the fishing line, effect fade and motion, the cat's react timing (frame follows progress).
+- Sway: the wind shader works on any art. The vertex origin is the node origin, so the pivot must be the base. A sprite
+  is a 4-vertex quad, so it leans as one piece (the code-drawn placeholders bend at more points).
+- Pixel settings: nearest filter, no mipmaps, lossless import, `snap_2d_*` on, stretch mode `canvas_items` with
+  `scale_mode = integer`, base window 960x820, window scale 1x/2x/3x (`Settings.window_scale`, only sizes that fit the screen).
+- F3 (`DebugOverlay`): tile outlines, diagonal cuts, walkable and blocked cells, sprite pivots, windmill 3x3 footprint.
+- Not done by design: the hanging rock stays procedural unless `tiles.underside` is listed (one image cannot follow every
+  island's outline); edge tiles are one image per piece, so the per-cell checker shade of placeholder edge tiles is gone.
 
 ## Save file
 
