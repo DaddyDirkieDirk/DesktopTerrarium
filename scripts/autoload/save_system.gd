@@ -3,10 +3,17 @@ extends Node
 ##
 ## Format version history (Tuning.SAVE_VERSION):
 ##   1  hand-placed terrarium (no seed, no decorations)
-##   2  seeded island with decorations, spawn counters and a `saved_at` timestamp
-##   3  bigger island (12x12 grid); older islands are regenerated
-## Older saves are archived next to the save file; the journal and clock carry
-## over, the island is regenerated. Saves from a newer game are archived and ignored.
+##   2  seeded island with decorations, spawn counters and a `saved_at` timestamp (7x7 square)
+##   3  bigger square island (12x12 grid), windmill tier
+##   4  irregular island: the land mask is stored (`terrarium.land`). Early builds of this format
+##      still wrote version 3 together with the mask; those load as is.
+## Saves from versions 2 and 3 are migrated: the old file is archived, the island is regenerated
+## from its seed in the new shape, and plants, critters, windmill tier, journal, resources and the
+## clock carry over. Version 1 has no seed, so only the journal, resources and clock carry over.
+## Saves from a newer game and unreadable files are archived and ignored.
+
+## Edge length of the square grid each old version used (for placing plants on the new island).
+const OLD_GRID := {2: 7, 3: 12}
 
 const PATH := "user://terrarium_save.json"
 
@@ -78,13 +85,11 @@ func load_game() -> bool:
 		var kept := _archive("newer-v%d" % version)
 		notice = "That save is from a newer version of the game, so it was set aside as %s. Started a new island." % kept
 		return false
-	if version < Tuning.SAVE_VERSION:
-		var kept := _archive("v%d" % version)
-		TimeSystem.set_state(parsed.get("time", {}))
-		Journal.set_state(parsed.get("journal", []))
-		Inventory.set_state(parsed.get("inventory", {}))
-		notice = "The game was updated: your journal was kept and the island was regenerated. Your old save is archived as %s." % kept
-		return false
+	# A version 3 save that already holds a land mask was written by this island format
+	# (before the version bump), so it loads as is.
+	var island_has_mask: bool = parsed.get("terrarium", {}).has("land")
+	if version < Tuning.SAVE_VERSION and not (version == 3 and island_has_mask):
+		return _migrate(parsed, version)
 
 	saved_at = float(parsed.get("saved_at", 0.0))
 	TimeSystem.set_state(parsed.get("time", {}))
@@ -96,8 +101,29 @@ func load_game() -> bool:
 
 ## Copies the current save to terrarium_save.<tag>.bak.json and returns its file name.
 func _archive(tag: String) -> String:
-	var file_name := "terrarium_save.%s.bak.json" % tag
+	var file_name := "%s.%s.bak.json" % [path.get_file().get_basename(), tag]
 	DirAccess.copy_absolute(
 		ProjectSettings.globalize_path(path),
 		ProjectSettings.globalize_path(path.get_base_dir().path_join(file_name)))
 	return file_name
+
+
+## Brings a save from an older version onto the current format. Returns true if an island was
+## carried over (the caller then loads nothing more); false means a new island is needed.
+func _migrate(parsed: Dictionary, version: int) -> bool:
+	var archived := _archive("v%d" % version)
+	TimeSystem.set_state(parsed.get("time", {}))
+	Journal.set_state(parsed.get("journal", []))
+	Inventory.set_state(parsed.get("inventory", {}))
+	var island: Dictionary = parsed.get("terrarium", {})
+	if not OLD_GRID.has(version) or not island.has("seed"):
+		notice = "The game was updated: your journal, resources and clock were kept and a new island was made. Your old save is archived as %s." % archived
+		return false
+	saved_at = float(parsed.get("saved_at", 0.0))
+	var result := terrarium.migrate_state(island, int(OLD_GRID[version]))
+	notice = "The island has a new natural shape! Your %d plants (and their critters) moved over to it, and your journal, resources and windmill carried over." % int(result["kept"])
+	if int(result["dropped"]) > 0:
+		notice += " %d plants had no room left." % int(result["dropped"])
+	notice += " The old save is archived as %s." % archived
+	save_game.call_deferred()  # write the new format once the window is back where it was
+	return true

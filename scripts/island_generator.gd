@@ -39,19 +39,7 @@ static func generate(seed_value: int, island: Terrarium) -> void:
 			"nutrients": rng.randf_range(0.6, 1.0),
 		})
 
-	# Rocks and flower patches take up a cell; grass tufts do not.
-	for kind in ["rock", "flower"]:
-		var n := roundi(land * (Tuning.INITIAL_ROCKS_FRAC if kind == "rock" else Tuning.INITIAL_FLOWER_FRAC))
-		for i in n:
-			var c := _next_obstacle_cell(island, cells)
-			if c == IslandMap.NO_CELL:
-				break
-			island.add_decor(kind, c, rng.randi_range(0, 99))
-	for i in roundi(land * Tuning.INITIAL_TUFTS_FRAC):
-		var c: Vector2i = island.map.land_cells[rng.randi_range(0, land - 1)]
-		if not island.is_reserved(c):
-			island.add_decor("tuft", c, rng.randi_range(0, 99))
-
+	_scatter_decor(rng, island, cells)
 	# A few critters.
 	var creature_pool := island.starter_species(SpeciesData.Kind.CREATURE)
 	for i in Tuning.INITIAL_CREATURES:
@@ -104,3 +92,29 @@ static func _next_obstacle_cell(island: Terrarium, cells: Array[Vector2i]) -> Ve
 		if island.map.can_block(c):
 			return c
 	return IslandMap.NO_CELL
+
+
+## Fresh rocks, flower patches and grass tufts for an island whose plants are already placed
+## (used when an old save is migrated onto a new island shape).
+static func scatter_decor(seed_value: int, island: Terrarium) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value + 101
+	var cells := island.free_plant_cells()
+	_shuffle(rng, cells)
+	_scatter_decor(rng, island, cells)
+
+
+## Rocks and flower patches take up a cell (and block walking); grass tufts do not.
+static func _scatter_decor(rng: RandomNumberGenerator, island: Terrarium, cells: Array[Vector2i]) -> void:
+	var land := island.map.land_cells.size()
+	for kind in ["rock", "flower"]:
+		var n := roundi(land * (Tuning.INITIAL_ROCKS_FRAC if kind == "rock" else Tuning.INITIAL_FLOWER_FRAC))
+		for i in n:
+			var c := _next_obstacle_cell(island, cells)
+			if c == IslandMap.NO_CELL:
+				break
+			island.add_decor(kind, c, rng.randi_range(0, 99))
+	for i in roundi(land * Tuning.INITIAL_TUFTS_FRAC):
+		var c: Vector2i = island.map.land_cells[rng.randi_range(0, land - 1)]
+		if not island.is_reserved(c):
+			island.add_decor("tuft", c, rng.randi_range(0, 99))

@@ -771,6 +771,68 @@ func set_state(d: Dictionary) -> void:
 	queue_redraw()
 
 
+## Brings an older save (a square island of `old_grid` x `old_grid` cells) onto a freshly generated
+## island of the same seed. Plants and critters keep their species and growth and move to the
+## nearest free land to where they were, around the middle of the new island; rocks, flowers and
+## grass are scattered afresh; the cat is placed anew (her mood and stamina are kept).
+## Returns {"kept": plants carried over, "dropped": plants with no room left}.
+func migrate_state(d: Dictionary, old_grid: int) -> Dictionary:
+	clear_all()
+	island_seed = int(d.get("seed", 0))
+	set_land(IslandShape.generate(island_seed))
+	_spawn_counter = int(d.get("spawn_counter", 0))
+	_spawn_timer = float(d.get("spawn_timer", 0.0))
+	_creature_timer = float(d.get("creature_timer", 0.0))
+	var shift := map.centroid_cell - Vector2((old_grid - 1) * 0.5, (old_grid - 1) * 0.5)
+	var kept := 0
+	var dropped := 0
+	var creature_entries := []
+	for e in d.get("entities", []):
+		var sp: SpeciesData = Content.species.get(str(e.get("s", "")))
+		var cc: Array = e.get("c", [])
+		if sp == null or cc.size() != 2:
+			continue
+		if sp.kind != SpeciesData.Kind.PLANT:
+			creature_entries.append([sp, cc])
+			continue
+		var want := Vector2i((Vector2(float(cc[0]), float(cc[1])) + shift).round())
+		var cell := _nearest_free_plant_cell(want)
+		if cell == NO_CELL:
+			dropped += 1
+			continue
+		add_entity(sp, cell, e.get("st", {}))
+		kept += 1
+	IslandGenerator.scatter_decor(island_seed, self)
+	for entry in creature_entries:
+		var cc: Array = entry[1]
+		var want := Vector2i((Vector2(float(cc[0]), float(cc[1])) + shift).round())
+		var cell := map.nearest_walkable(want)
+		if cell != NO_CELL:
+			add_entity(entry[0], cell)
+	combo_progress = d.get("combo_progress", {})
+	var cat_state: Dictionary = d.get("cat", {}).duplicate()
+	for key in ["x", "y", "state", "tx", "ty", "spot", "pending", "left"]:
+		cat_state.erase(key)
+	_ensure_cat(cat_state)
+	windmill.set_tier(int(d.get("windmill", 0)))
+	queue_redraw()
+	return {"kept": kept, "dropped": dropped}
+
+
+## The free plant cell nearest `c` (NO_CELL if the island is full).
+func _nearest_free_plant_cell(c: Vector2i) -> Vector2i:
+	var best := NO_CELL
+	var best_d := INF
+	for l in map.land_cells:
+		if not is_free_for_plant(l):
+			continue
+		var dist := Vector2(l - c).length_squared()
+		if dist < best_d:
+			best_d = dist
+			best = l
+	return best
+
+
 # ---------------------------------------------------------------- drawing
 
 const _GRASS_A := Color(0.45, 0.66, 0.34)

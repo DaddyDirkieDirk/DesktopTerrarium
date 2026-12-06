@@ -119,7 +119,7 @@ const OFFLINE_STEP := 30.0
 const OFFLINE_MIN_NOTICE := 60.0
 
 # -------------------------------------------------------------------- saving
-const SAVE_VERSION := 3
+const SAVE_VERSION := 4
 const AUTOSAVE_INTERVAL := 30.0
 
 # ----------------------------------------------------------------------- cat

@@ -118,11 +118,21 @@ tip. `Terrarium.layout_changed` tells the HUD and the window shape to update.
 
 ## Save file
 
-`user://terrarium_save.json`, `version` = `Tuning.SAVE_VERSION` (currently 2). Version 2 stores the
-island seed, spawn counters, plants/critters, decorations, journal, clock, window position and a
-`saved_at` timestamp. A version 1 save keeps its journal and clock, the island is regenerated, and the
-old file is archived as `terrarium_save.v1.bak.json`. Unreadable or newer saves are archived the same
-way and a new island is started, with a message shown to the player.
+`user://terrarium_save.json`, `version` = `Tuning.SAVE_VERSION` (currently 4). It stores the island seed **and the land mask**,
+spawn counters, plants/critters, decorations, the windmill tier, the cat's state, journal, resources, clock, window position and a
+`saved_at` timestamp. The version history is at the top of `scripts/autoload/save_system.gd`.
+
+**Migration** (`SaveSystem._migrate`, `Terrarium.migrate_state`): the old file is archived next to the save as
+`terrarium_save.vN.bak.json`.
+- Versions 2 and 3 (square islands): the island is regenerated from the saved seed in the new shape. Plants and critters keep their
+  species and growth and move to the nearest free land to where they were (around the middle of the new island); the windmill tier,
+  journal, resources, clock and spawn timers carry over; rocks, flowers and grass are scattered afresh; the cat is placed anew.
+  A message says how many plants moved.
+- Version 3 saves that already contain a land mask were written by this island format before the version bump and load as they are.
+- Version 1 has no seed: journal, resources and clock carry over and a new island is made.
+- Unreadable saves and saves from a newer game are archived, ignored, and a new island starts, with a message.
+
+To change the format later: bump `SAVE_VERSION`, add a note to the history, and add a branch in `_migrate`.
 
 ## Roadmap (this is the current plan)
 

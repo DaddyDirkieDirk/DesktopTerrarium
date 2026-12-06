@@ -34,13 +34,14 @@ func _ready() -> void:
 	_desktop.place_window(SaveSystem.window_pos)
 	var message := SaveSystem.notice
 	if loaded:
-		message = _catch_up_offline()
+		var offline := _catch_up_offline()
+		message = message if offline == "" else (offline if message == "" else message + "\n" + offline)
 	else:
 		_terrarium.new_island(randi() % 2000000000)
 		if message == "":
 			message = "Welcome! Your island is growing on its own. Water a plant to help it along."
 	if message != "":
-		_hud.show_toast(message, 6.0)
+		_hud.show_toast(message, 6.0 if SaveSystem.notice == "" else 10.0)
 
 	# The day/night tint repaints the whole island, so refresh it a couple of times
 	# a second instead of every frame.

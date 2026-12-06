@@ -11,6 +11,8 @@ const G := Tuning.GRID
 const TILE := Tuning.TILE
 const NO_CELL := Vector2i(-1, -1)
 const DIRS4: Array[Vector2i] = [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
+## Offsets (island px) around a walker that must also be walkable when smoothing a path.
+const WALK_MARGIN: Array[Vector2] = [Vector2.ZERO, Vector2(10, 0), Vector2(-10, 0), Vector2(0, 5), Vector2(0, -5)]
 
 var mask := PackedByteArray()
 var land_cells: Array[Vector2i] = []
@@ -205,12 +207,15 @@ func _build_nav() -> void:
 	_walkable_dirty = true
 
 
-## True if a straight walk from a to b stays on walkable cells.
+## True if a straight walk from a to b stays on walkable cells, with a small margin on each side
+## (so cutting a corner between two land cells never squeezes a walker out over the sky).
 func segment_clear(a: Vector2, b: Vector2) -> bool:
-	var n := maxi(1, ceili(a.distance_to(b) / 12.0))
+	var n := maxi(1, ceili(a.distance_to(b) / 8.0))
 	for i in range(n + 1):
-		if not is_walkable(pos_to_cell(a.lerp(b, float(i) / n))):
-			return false
+		var p := a.lerp(b, float(i) / n)
+		for off in WALK_MARGIN:
+			if not is_walkable(pos_to_cell(p + off)):
+				return false
 	return true
 
 
