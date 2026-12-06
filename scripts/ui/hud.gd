@@ -172,6 +172,13 @@ func _build_dock() -> void:
 	motion_btn.pressed.connect(Settings.cycle_motion)
 	Settings.changed.connect(refresh_motion)
 	sys.add_child(motion_btn)
+	var scale_btn := Button.new()
+	scale_btn.tooltip_text = "Window size in whole-number multiples, so pixel art stays crisp"
+	var refresh_scale := func() -> void: scale_btn.text = "Window: %dx" % Settings.effective_scale()
+	refresh_scale.call()
+	scale_btn.pressed.connect(Settings.cycle_window_scale)
+	Settings.changed.connect(refresh_scale)
+	sys.add_child(scale_btn)
 	var journal_btn := Button.new()
 	journal_btn.text = "Journal (J)"
 	journal_btn.pressed.connect(func() -> void: _journal_panel.visible = not _journal_panel.visible)

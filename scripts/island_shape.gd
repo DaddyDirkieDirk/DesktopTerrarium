@@ -35,9 +35,17 @@ static func count(mask: PackedByteArray) -> int:
 static func generate(seed_value: int) -> PackedByteArray:
 	for attempt in 60:
 		var mask := _attempt(seed_value * 7919 + attempt, attempt)
-		if is_good_shape(mask):
+		if is_good_shape(mask) and fits_window(mask, seed_value):
 			return mask
 	return _ellipse_only(seed_value)
+
+
+## True if the island, drawn 1:1 with its headroom, rock and fishing gear, fits the base window.
+static func fits_window(mask: PackedByteArray, seed_value: int) -> bool:
+	var m := IslandMap.new()
+	m.setup(mask, seed_value)
+	return m.bounds.size.x <= Tuning.WINDOW_SIZE.x - 2.0 * Tuning.WINDOW_MARGIN \
+		and m.bounds.size.y <= Tuning.TIP_MAX_Y - Tuning.WINDOW_MARGIN
 
 
 static func is_good_shape(mask: PackedByteArray) -> bool:

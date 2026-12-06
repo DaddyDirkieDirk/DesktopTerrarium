@@ -27,6 +27,8 @@ func setup(t: Terrarium, h: Node, bg: CanvasItem) -> void:
 	h.move_pressed.connect(_start_drag)
 	h.quit_pressed.connect(quit_game)
 	set_process(false)
+	Settings.changed.connect(apply_window_scale)
+	apply_window_scale()
 	var timer := Timer.new()
 	timer.wait_time = 0.2
 	timer.autostart = true
@@ -47,6 +49,21 @@ func apply(on: bool) -> void:
 	_last_inputs = []
 	if not on:
 		DisplayServer.window_set_mouse_passthrough(PackedVector2Array())
+
+
+## Sizes the window to a whole multiple of the base size (so pixel art is never resampled
+## unevenly) and keeps it on screen. The click-through shape is rebuilt for the new size.
+func apply_window_scale() -> void:
+	var w := get_window()
+	var want := Vector2i(Tuning.WINDOW_SIZE) * Settings.effective_scale()
+	if w.size == want:
+		return
+	w.size = want
+	var area := DisplayServer.screen_get_usable_rect(w.current_screen)
+	w.position = Vector2i(
+		clampi(w.position.x, area.position.x, maxi(area.position.x, area.end.x - want.x)),
+		clampi(w.position.y, area.position.y, maxi(area.position.y, area.end.y - want.y)))
+	_last_inputs = []
 
 
 func quit_game() -> void:

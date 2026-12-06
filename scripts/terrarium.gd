@@ -127,13 +127,12 @@ func _apply_layout() -> void:
 	var b := map.bounds
 	var room := Vector2(Tuning.WINDOW_SIZE.x - 2.0 * Tuning.WINDOW_MARGIN,
 		Tuning.TIP_MAX_Y - Tuning.WINDOW_MARGIN)
-	var s := clampf(minf(room.x / b.size.x, room.y / b.size.y),
-		Tuning.ISLAND_SCALE_MIN, Tuning.ISLAND_SCALE_MAX)
-	scale = Vector2.ONE * s
-	var used := b.size * s
+	# Always 1:1 (crisp pixels). The generator only makes islands that fit; an old save whose
+	# island is bigger than the room is just centred and its far edges may be clipped.
+	scale = Vector2.ONE
 	position = Vector2(
-		Tuning.WINDOW_CENTER_X - (b.position.x + b.size.x * 0.5) * s,
-		Tuning.WINDOW_MARGIN + (room.y - used.y) * 0.5 - b.position.y * s)
+		Tuning.WINDOW_CENTER_X - (b.position.x + b.size.x * 0.5),
+		Tuning.WINDOW_MARGIN + (room.y - b.size.y) * 0.5 - b.position.y).round()
 	if windmill != null and map.site != IslandMap.NO_CELL:
 		windmill.position = cell_to_pos(map.site)
 	Wind.set_island(global_position, global_scale.x)

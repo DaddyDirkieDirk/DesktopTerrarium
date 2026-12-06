@@ -8,12 +8,57 @@ const PATH := "user://settings.cfg"
 
 ## Index into Tuning.MOTION_LEVELS: 0 = Full, 1 = Calm, 2 = Off ("reduce motion").
 var motion := 0
+## Whole-number window scale (1x, 2x, 3x of Tuning.WINDOW_SIZE); pixels stay crisp.
+var window_scale := 1
 
 
 func _ready() -> void:
 	var cfg := ConfigFile.new()
 	if cfg.load(PATH) == OK:
 		motion = clampi(int(cfg.get_value("display", "motion", 0)), 0, Tuning.MOTION_LEVELS.size() - 1)
+		window_scale = int(cfg.get_value("display", "window_scale", 1))
+	if not Tuning.WINDOW_SCALES.has(window_scale):
+		window_scale = 1
+
+
+## The window scales that fit the current screen (always includes 1).
+func available_scales() -> Array[int]:
+	var area := DisplayServer.screen_get_usable_rect(DisplayServer.window_get_current_screen())
+	var out: Array[int] = []
+	for k in Tuning.WINDOW_SCALES:
+		if k == 1 or (Tuning.WINDOW_SIZE.x * k <= area.size.x and Tuning.WINDOW_SIZE.y * k <= area.size.y):
+			out.append(k)
+	return out
+
+
+## The scale actually used: the chosen one, or the biggest that fits the screen.
+func effective_scale() -> int:
+	var best := 1
+	for k in available_scales():
+		if k <= window_scale:
+			best = k
+	return best
+
+
+func cycle_window_scale() -> void:
+	var scales := available_scales()
+	var i := scales.find(effective_scale())
+	set_window_scale(scales[(i + 1) % scales.size()])
+
+
+func set_window_scale(k: int) -> void:
+	if k == window_scale:
+		return
+	window_scale = k
+	_save_key("window_scale", k)
+	changed.emit()
+
+
+func _save_key(key: String, value: Variant) -> void:
+	var cfg := ConfigFile.new()
+	cfg.load(PATH)  # keep any other keys; a missing file is fine
+	cfg.set_value("display", key, value)
+	cfg.save(PATH)
 
 
 func motion_name() -> String:
@@ -29,8 +74,5 @@ func set_motion(level: int) -> void:
 	if level == motion:
 		return
 	motion = level
-	var cfg := ConfigFile.new()
-	cfg.load(PATH)  # keep any other keys; a missing file is fine
-	cfg.set_value("display", "motion", motion)
-	cfg.save(PATH)
+	_save_key("motion", motion)
 	changed.emit()

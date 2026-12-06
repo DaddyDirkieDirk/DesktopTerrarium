@@ -118,14 +118,14 @@ const OBJECT_PAD := 90.0
 ## ... room beside a fishing spot for the rod and line, and the cloud under it.
 const MASK_SIDE_PAD := 40.0
 const MASK_LINE_DEPTH := 90.0
-## The whole island is scaled to fill the window: the allowed range and the room around it.
-const ISLAND_SCALE_MIN := 0.45
-const ISLAND_SCALE_MAX := 0.85
-const WINDOW_SIZE := Vector2(740, 680)
+## The island is drawn 1:1 (never scaled), so pixel art stays crisp. BASE window size in game
+## pixels; the player picks a whole-number window scale (Settings.window_scale) on top of it.
+const WINDOW_SIZE := Vector2(960, 820)
+const WINDOW_SCALES: Array[int] = [1, 2, 3]
 const WINDOW_MARGIN := 12.0
 ## Lowest window y the rock tip may reach (the dock hangs below it).
-const TIP_MAX_Y := 540.0
-const WINDOW_CENTER_X := 370.0
+const TIP_MAX_Y := 680.0
+const WINDOW_CENTER_X := 480.0
 ## How far the dock overlaps the rock tip so the click-through mask is one shape.
 const DOCK_OVERLAP := 10.0
 ## Fishing spots: cliff-edge cells where the cat can sit with the line hanging in open sky.
