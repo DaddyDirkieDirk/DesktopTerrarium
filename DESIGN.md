@@ -57,6 +57,27 @@ mode skips frames where nothing changed, the frame cap is `IDLE_FPS` unless ther
 keyboard input in the last `INTERACTIVE_HOLD` seconds, critters rest 10-30 game seconds between
 strolls, and the clock and day/night tint refresh every couple of seconds.
 
+Wind is the exception: it needs steady redraws, so with motion on the idle cap is the level's `fps`
+(`Tuning.MOTION_LEVELS`: Full 24, Calm 15). The **Motion** button cycles Full / Calm / Off and is
+stored in `user://settings.cfg` (not the save). **Off** stops the wind clock and the redraw pulse, so
+the game goes back to `IDLE_FPS` with redraws only on change. A minimised window pauses the wind and
+caps frames at `HIDDEN_FPS`.
+
+## Wind and foliage reaction
+
+- `Wind` (autoload) publishes the wind as global shader parameters (`wind_dir`, `wind_time`,
+  `wind_base`, `wind_gust`, ...), all from `Tuning`. The gust wave and per-plant phase are computed in
+  `shaders/sway.gdshader`, so no script runs per plant.
+- The shader weights each vertex by its height above the node origin (`-VERTEX.y`); vertices with
+  alpha under 0.5 (shadows) stay put. Real sprites need their origin at the plant's base.
+- Which kinds sway, how much, and how much they react to walkers: `Tuning.SWAY` (key = decor kind or
+  plant shape). `Wind.material_for(key)` shares one material per distinct setting, so batching holds.
+- Walk-through reaction: 2D has no per-instance shader parameters (tested on 4.7.2), so movers call
+  `Wind.touch()` when they enter a tile or walk `PUSH_STEP_DISTANCE`. That writes a 32x16 float data
+  texture (`push_map`) for the 3x3 tiles around them; the shader reads its tile's touch time, direction
+  and mover position and computes the damped wobble from `wind_time`.
+- Motion level scales `wind_sway_pixels` and `push_pixels`; at Off, `Wind.touch` does nothing.
+
 ## Fishing
 
 At a side corner the cat sits with a rod; the line and bobber hang below the island in open air. While in the FISH state
