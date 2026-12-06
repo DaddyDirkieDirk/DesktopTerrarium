@@ -23,6 +23,16 @@ island node is scaled to fit the window).
 | `peninsula_se`, `_sw`, `_nw`, `_ne` | only that side is land |
 | `islet` | a single tile |
 | `inner_s`, `inner_e`, `inner_w`, `inner_n` | inner corner: all sides land, only the diagonal beyond is sky |
+| `diag_s`, `diag_n` | 45-degree cut: the cell is cut along its own E-W diagonal. `diag_s` keeps the **north** half (a flat cliff face faces the viewer, so it is 88 x 70 like the edges); `diag_n` keeps the **south** half (back edge, no face) |
+| `diag_e`, `diag_w` | 45-degree cut along the N-S diagonal. `diag_e` keeps the **west** half, `diag_w` the **east** half. The cut is edge-on in this view: just a lip, no face |
+
+### Diagonal pieces
+
+A diagonal piece is the 88 x 44 diamond with half of it missing (a triangle: 88 wide at the cut,
+22 tall for the flat cuts, 44 tall for the vertical ones). Leave the cut-away half **transparent**.
+They appear where the coast steps along a diagonal (two or more neighbouring corner cells in a
+row); a lone corner keeps its square `corner_*` piece. Which piece goes where is the lookup table
+`IslandMap.DIAGONALS` in `scripts/island_map.gd`.
 
 ## Underside: `underside.png`
 

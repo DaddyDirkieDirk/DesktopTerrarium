@@ -12,6 +12,27 @@ const TILE := Tuning.TILE
 const NO_CELL := Vector2i(-1, -1)
 const DIRS4: Array[Vector2i] = [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
 ## Offsets (island px) around a walker that must also be walkable when smoothing a path.
+## ---- Diagonal (45-degree) pieces: derived from the mask, never stored.
+## A diagonal piece is a cell cut across its own diagonal; the land is the half-diamond left.
+## On an isometric grid such a cut shows up as a flat horizontal cliff (diag_s, diag_n) or a
+## straight vertical edge seen edge-on (diag_e, diag_w).
+## Lookup table: a convex corner piece (two neighbouring sides open) becomes a diagonal when the
+## boundary steps along a diagonal, i.e. a cell offset by one of `along` has the same corner
+## piece. A lone corner stays square. To add a variant, add a row here and a name in DIAG_CUT.
+const DIAGONALS := {
+	"corner_s": {"piece": "diag_s", "along": [Vector2i(-1, 1), Vector2i(1, -1)]},
+	"corner_n": {"piece": "diag_n", "along": [Vector2i(-1, 1), Vector2i(1, -1)]},
+	"corner_e": {"piece": "diag_e", "along": [Vector2i(1, 1), Vector2i(-1, -1)]},
+	"corner_w": {"piece": "diag_w", "along": [Vector2i(1, 1), Vector2i(-1, -1)]},
+}
+## Screen direction of the removed (open sky) half of each diagonal piece.
+const DIAG_CUT := {
+	"diag_s": Vector2(0, 1), "diag_n": Vector2(0, -1),
+	"diag_e": Vector2(1, 0), "diag_w": Vector2(-1, 0),
+}
+## How far in from the cut line a fishing cat sits (px).
+const DIAG_INSET := 12.0
+
 const WALK_MARGIN: Array[Vector2] = [Vector2.ZERO, Vector2(10, 0), Vector2(-10, 0), Vector2(0, 5), Vector2(0, -5)]
 
 var mask := PackedByteArray()
@@ -36,6 +57,10 @@ var hull := PackedVector2Array()
 var bounds := Rect2()
 var underside_apex := Vector2.ZERO
 var centroid_pos := Vector2.ZERO
+
+## The island's outline edges that face the viewer (or edge-on), derived from the true cell
+## shapes, diagonals included: [{a, b, n}]. The hanging rock is drawn from these.
+var front_edges: Array[Dictionary] = []
 
 var _nav: AStarGrid2D
 var _walkable_cache: Array[Vector2i] = []
@@ -72,6 +97,7 @@ func setup(new_mask: PackedByteArray, seed_value: int) -> void:
 	centroid_cell = IslandShape.centroid(mask)
 	centroid_pos = corner(centroid_cell.x, centroid_cell.y)
 	_compute_pieces()
+	_compute_outline()
 	_build_nav()
 	_place_structures()
 	_find_fish_spots(seed_value)
@@ -187,8 +213,130 @@ func piece_for(c: Vector2i) -> String:
 
 func _compute_pieces() -> void:
 	pieces.clear()
+	var base := {}
 	for c in land_cells:
-		pieces[c] = piece_for(c)
+		base[c] = piece_for(c)
+	for c in land_cells:
+		var b: String = base[c]
+		pieces[c] = b
+		if DIAGONALS.has(b):
+			for d in DIAGONALS[b]["along"]:
+				if base.get(c + d, "") == b:
+					pieces[c] = DIAGONALS[b]["piece"]
+					break
+
+
+# ------------------------------------------------------------ diagonal geometry
+
+## Screen direction of the cut-away half for a diagonal cell, or ZERO for an ordinary cell.
+func diag_cut(c: Vector2i) -> Vector2:
+	return DIAG_CUT.get(pieces.get(c, ""), Vector2.ZERO)
+
+
+func is_diagonal(c: Vector2i) -> bool:
+	return diag_cut(c) != Vector2.ZERO
+
+
+## The cell's land outline: the full diamond, or the half-diamond for a diagonal piece.
+func cell_polygon(c: Vector2i) -> PackedVector2Array:
+	var p := cell_to_pos(c)
+	var hx := TILE.x * 0.5
+	var hy := TILE.y * 0.5
+	var top := p + Vector2(0, -hy)
+	var right := p + Vector2(hx, 0)
+	var bottom := p + Vector2(0, hy)
+	var left := p + Vector2(-hx, 0)
+	match pieces.get(c, ""):
+		"diag_s":
+			return PackedVector2Array([top, right, left])
+		"diag_n":
+			return PackedVector2Array([right, bottom, left])
+		"diag_e":
+			return PackedVector2Array([top, bottom, left])
+		"diag_w":
+			return PackedVector2Array([top, right, bottom])
+	return PackedVector2Array([top, right, bottom, left])
+
+
+## True if the screen point `p` (island-local) is on land, counting the cut-away half of a
+## diagonal cell as open sky. The one rule movement, spawning and fishing all follow.
+func land_at(p: Vector2) -> bool:
+	var c := pos_to_cell(p)
+	if not is_land(c):
+		return false
+	var cut: Vector2 = diag_cut(c)
+	return cut == Vector2.ZERO or (p - cell_to_pos(c)).dot(cut) <= 0.001
+
+
+## Walkable at this exact point (on land, on the land half of a diagonal, not an obstacle).
+func walkable_at(p: Vector2) -> bool:
+	return land_at(p) and not blocked.has(pos_to_cell(p))
+
+
+## Where things stand in a cell: its centre, or for a diagonal the middle of its land half,
+## so plants, creatures and path waypoints never sit over the cut-away sky.
+func anchor(c: Vector2i) -> Vector2:
+	var cut := diag_cut(c)
+	var p := cell_to_pos(c)
+	if cut == Vector2.ZERO:
+		return p
+	var reach := TILE.y * 0.25 if cut.y != 0.0 else TILE.x * 0.25
+	return p - cut * reach
+
+
+## Builds `front_edges` from the union of every cell's true shape (so diagonals, steps and
+## straight cliffs all join up with no gaps). Cells are merged breadth-first so each one touches
+## what is already merged.
+func _compute_outline() -> void:
+	front_edges.clear()
+	if land_cells.is_empty():
+		return
+	var first: Vector2i = land_cells[0]
+	var seen := {first: true}
+	var queue: Array[Vector2i] = [first]
+	var acc := cell_polygon(first)
+	var qi := 0
+	while qi < queue.size():
+		var c := queue[qi]
+		qi += 1
+		if c != first:
+			acc = _merge_outer(acc, cell_polygon(c))
+		for d in DIRS4:
+			var n: Vector2i = c + d
+			if not seen.has(n) and is_land(n):
+				seen[n] = true
+				queue.append(n)
+	var orient := 1.0 if _signed_area(acc) > 0.0 else -1.0
+	for i in acc.size():
+		var a := acc[i]
+		var b := acc[(i + 1) % acc.size()]
+		var d := b - a
+		if d.length() < 0.5:
+			continue
+		var nrm := Vector2(d.y, -d.x).normalized() * orient
+		if nrm.y > -0.01:  # facing down or edge-on; edges that face up are never seen
+			front_edges.append({"a": a, "b": b, "n": nrm})
+
+
+static func _signed_area(poly: PackedVector2Array) -> float:
+	var s := 0.0
+	for i in poly.size():
+		var a := poly[i]
+		var b := poly[(i + 1) % poly.size()]
+		s += a.x * b.y - b.x * a.y
+	return s * 0.5
+
+
+## Union of two polygons, keeping the biggest piece (holes come back as separate polygons).
+static func _merge_outer(a: PackedVector2Array, b: PackedVector2Array) -> PackedVector2Array:
+	var best := a
+	var best_area := 0.0
+	for poly in Geometry2D.merge_polygons(a, b):
+		var area := absf(_signed_area(poly))
+		if area > best_area:
+			best_area = area
+			best = poly
+	return best
 
 
 # ----------------------------------------------------------------- pathfinding
@@ -214,7 +362,7 @@ func segment_clear(a: Vector2, b: Vector2) -> bool:
 	for i in range(n + 1):
 		var p := a.lerp(b, float(i) / n)
 		for off in WALK_MARGIN:
-			if not is_walkable(pos_to_cell(p + off)):
+			if not walkable_at(p + off):
 				return false
 	return true
 
@@ -233,8 +381,8 @@ func find_path(from: Vector2, to: Vector2) -> PackedVector2Array:
 		return PackedVector2Array()
 	var pts := PackedVector2Array([from])
 	for i in range(1, ids.size()):
-		pts.append(cell_to_pos(ids[i]))
-	var end := to if tcell == tc else cell_to_pos(tc)
+		pts.append(anchor(ids[i]))
+	var end := to if tcell == tc else anchor(tc)
 	if ids.size() == 1:
 		pts.append(end)
 	else:
@@ -297,7 +445,7 @@ func ring_cells() -> Array[Vector2i]:
 ## True if an obstacle (rock, flower patch, later a pot) may go on `c`: free land, not in the
 ## windmill's clear ring, and not so that it would cut the walkable island in two.
 func can_block(c: Vector2i) -> bool:
-	if not is_walkable(c) or reserved.has(c) or keep_clear.has(c):
+	if not is_walkable(c) or reserved.has(c) or keep_clear.has(c) or is_diagonal(c):
 		return false
 	set_blocked(c, true)
 	var ok := _walkable_connected()
@@ -348,21 +496,33 @@ func _find_fish_spots(seed_value: int) -> void:
 	for c in land_cells:
 		if reserved.has(c) or blocked.has(c):
 			continue
+		var cut := diag_cut(c)
 		for f in [1.0, -1.0]:
-			# Facing right = the south-east side must be sky; facing left = the south-west side.
-			var open_side := c + (Vector2i(1, 0) if f > 0.0 else Vector2i(0, 1))
-			if is_land(open_side):
-				continue
-			var pos := cell_to_pos(c) + Vector2(f * SPOT_SIDE, 0)
-			if pos_to_cell(pos) != c:
+			var offset: Vector2
+			if cut == Vector2.ZERO:
+				# Facing right = the south-east side must be sky; facing left = the south-west side.
+				var open_side := c + (Vector2i(1, 0) if f > 0.0 else Vector2i(0, 1))
+				if is_land(open_side):
+					continue
+				offset = Vector2(f * SPOT_SIDE, 0)
+			elif cut.x != 0.0:
+				# A vertical diagonal cliff: sit just inside the edge, facing out over it.
+				if f != signf(cut.x):
+					continue
+				offset = -cut * DIAG_INSET
+			else:
+				# A flat diagonal cliff: sit on the land half near the cut, to one side.
+				offset = Vector2(f * 16.0, -cut.y * DIAG_INSET * 0.8)
+			var pos := cell_to_pos(c) + offset
+			if pos_to_cell(pos) != c or (cut != Vector2.ZERO and not walkable_at(pos)):
 				continue
 			var clear := true
 			for d in [-16.0, 0.0, 16.0, 32.0, 48.0]:
-				if is_land(pos_to_cell(pos + Vector2(f * Tuning.CAT_ROD_TIP.x, d))):
+				if land_at(pos + Vector2(f * Tuning.CAT_ROD_TIP.x, d)):
 					clear = false
 					break
 			if clear and (from == NO_CELL or is_reachable(from, c)):
-				cands.append({"cell": c, "facing": f, "offset": Vector2(f * SPOT_SIDE, 0), "pos": pos})
+				cands.append({"cell": c, "facing": f, "offset": offset, "pos": pos})
 	# Seeded shuffle, then pick spots that are spread out around the coast.
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value + 17

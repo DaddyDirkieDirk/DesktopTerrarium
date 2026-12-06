@@ -149,7 +149,8 @@ func is_reserved(c: Vector2i) -> bool:
 
 
 func is_free_for_plant(c: Vector2i) -> bool:
-	return is_land(c) and not plants.has(c) and not blocked.has(c) and not is_reserved(c)
+	return is_land(c) and not plants.has(c) and not blocked.has(c) and not is_reserved(c) \
+			and not map.is_diagonal(c)
 
 
 ## Free cells in row-major order (deterministic).
@@ -204,7 +205,7 @@ func add_entity(sp: SpeciesData, c: Vector2i, state: Dictionary = {}) -> Node2D:
 		var p := Plant.new()
 		p.species = sp
 		p.cell = c
-		p.position = cell_to_pos(c)
+		p.position = map.anchor(c)
 		p.set_state(state)
 		_entities.add_child(p)
 		plants[c] = p
@@ -213,7 +214,7 @@ func add_entity(sp: SpeciesData, c: Vector2i, state: Dictionary = {}) -> Node2D:
 	cr.species = sp
 	cr.terrarium = self
 	cr.cell = c
-	cr.position = cell_to_pos(c) + Vector2(randf_range(-8, 8), randf_range(-4, 4))
+	cr.position = map.anchor(c) + Vector2(randf_range(-8, 8), randf_range(-4, 4))
 	_entities.add_child(cr)
 	creatures.append(cr)
 	return cr
@@ -224,7 +225,7 @@ func add_decor(kind: String, c: Vector2i, variant: int) -> Decor:
 	d.kind = kind
 	d.variant = variant
 	d.cell = c
-	d.position = cell_to_pos(c) + Decor.offset_for(kind, variant)
+	d.position = map.anchor(c) + (Vector2.ZERO if map.is_diagonal(c) else Decor.offset_for(kind, variant))
 	_entities.add_child(d)
 	decor_nodes.append(d)
 	if Decor.is_blocking(kind):
@@ -308,8 +309,7 @@ func _ensure_cat(state: Dictionary) -> void:
 	var saved := state.duplicate()
 	if saved.has("x") and saved.has("y"):
 		var at := Vector2(float(saved["x"]), float(saved["y"]))
-		var cell := pos_to_cell(at)
-		if not map.is_walkable(cell):
+		if not map.walkable_at(at):
 			# The island changed shape (or an obstacle appeared): stand somewhere sensible.
 			saved.erase("x")
 			saved.erase("y")
@@ -874,6 +874,10 @@ func _draw() -> void:
 		if tex != null:
 			draw_texture(tex, p - Vector2(hx, hy))
 			continue
+		var cut := map.diag_cut(c)
+		if cut != Vector2.ZERO:
+			_draw_diagonal_tile(c, cut, p, band)
+			continue
 		var top := p + Vector2(0, -hy)
 		var right := p + Vector2(hx, 0)
 		var bottom := p + Vector2(0, hy)
@@ -921,6 +925,38 @@ func _draw() -> void:
 			draw_circle(c + Vector2(0, -10), 7.0, Color(held.color, 0.7))
 
 
+## Placeholder for a diagonal piece: the half-diamond of land, with the cliff face on a flat
+## (south-facing) cut. A cut facing east or west is edge-on in this view, so it is only a lip.
+func _draw_diagonal_tile(c: Vector2i, cut: Vector2, p: Vector2, band: Vector2) -> void:
+	var hx := TILE.x * 0.5
+	var left := p + Vector2(-hx, 0)
+	var right := p + Vector2(hx, 0)
+	if cut.y > 0.0:
+		var wall := _WALL_LEFT.lerp(_WALL_RIGHT, 0.5)
+		draw_colored_polygon(PackedVector2Array([left, right, right + band, left + band]), wall)
+		_draw_strata(left, right, band, c, 3, wall)
+	var col := (_GRASS_A if (c.x + c.y) % 2 == 0 else _GRASS_B).lightened(0.04)
+	var poly := map.cell_polygon(c)
+	draw_colored_polygon(poly, col)
+	var outline := poly.duplicate()
+	outline.append(poly[0])
+	draw_polyline(outline, Color(0, 0, 0, 0.07), 1.0)
+	# The lip along the cut: bright on the visible (front or side) cliffs, dark on a back edge.
+	var a := poly[poly.size() - 1]
+	var b := poly[0]
+	var n := poly.size()
+	for i in n:
+		var pa := poly[i]
+		var pb := poly[(i + 1) % n]
+		if absf((pa - p).dot(cut)) < 0.5 and absf((pb - p).dot(cut)) < 0.5:
+			a = pa
+			b = pb
+	if cut.y < 0.0:
+		draw_polyline(PackedVector2Array([a, b]), Color(0.40, 0.58, 0.30), 2.0)
+	else:
+		draw_polyline(PackedVector2Array([a, b]), Color(0.62, 0.82, 0.45), 3.0)
+
+
 ## Horizontal strata lines and stones on a cliff face between top-edge points a and b.
 func _draw_strata(a: Vector2, b: Vector2, band: Vector2, c: Vector2i, k: int, base: Color) -> void:
 	var dark := base.darkened(0.25)
@@ -940,13 +976,15 @@ func _draw_underside(hx: float, hy: float, band: Vector2) -> void:
 	if tex != null:
 		draw_texture(tex, apex - Vector2(tex.get_width() * 0.5, tex.get_height()))
 		return
+	# One facet per outline edge that faces the viewer (or is edge-on). The outline is built from
+	# the true cell shapes, so straight cliffs, steps and diagonals all join with no gaps.
 	var segs: Array[Dictionary] = []
-	for c in map.land_cells:
-		var p := cell_to_pos(c)
-		if not is_land(c + Vector2i(1, 0)):
-			segs.append({"a": p + Vector2(hx, 0) + band, "b": p + Vector2(0, hy) + band, "c": c, "right": true})
-		if not is_land(c + Vector2i(0, 1)):
-			segs.append({"a": p + Vector2(0, hy) + band, "b": p + Vector2(-hx, 0) + band, "c": c, "right": false})
+	for e in map.front_edges:
+		var a: Vector2 = e["a"]
+		var b: Vector2 = e["b"]
+		var mid := (a + b) * 0.5
+		segs.append({"a": a + band, "b": b + band, "right": (e["n"] as Vector2).x >= 0.0,
+			"c": Vector2i(roundi(mid.x / 11.0), roundi(mid.y / 11.0))})
 	# Solid cone first, so no sky shows between the facets.
 	for s in segs:
 		draw_colored_polygon(PackedVector2Array([s["a"], s["b"], apex]), _ROCK_RIGHT if s["right"] else _ROCK_LEFT)

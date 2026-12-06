@@ -78,9 +78,39 @@ static func _attempt(seed: int, attempt: int) -> PackedByteArray:
 			mask[y * G + x] = 1 if r + n * Tuning.SHAPE_NOISE_AMOUNT * 2.0 < 1.0 else 0
 	for i in Tuning.SHAPE_SMOOTH_PASSES:
 		mask = _smooth(mask)
+	mask = tidy(mask)
 	mask = largest_region(mask)
 	mask = fill_holes(mask)
+	mask = largest_region(tidy(mask))
 	return mask
+
+
+## Removes fragile one-cell features that look bad next to diagonal edges: land cells hanging off
+## by a single neighbour (spikes) are cut off, and sky cells squeezed between land on three sides,
+## or on two opposite sides (one-cell gaps and channels), are filled. Repeats until stable.
+static func tidy(mask: PackedByteArray) -> PackedByteArray:
+	var out := mask.duplicate()
+	for pass_i in 4:
+		var changed := false
+		var src := out.duplicate()
+		for y in G:
+			for x in G:
+				var c := Vector2i(x, y)
+				var e := at(src, c + Vector2i(1, 0))
+				var w := at(src, c + Vector2i(-1, 0))
+				var s := at(src, c + Vector2i(0, 1))
+				var n := at(src, c + Vector2i(0, -1))
+				var lands := int(e) + int(w) + int(s) + int(n)
+				if src[idx(c)] == 1:
+					if lands <= 1:
+						out[idx(c)] = 0
+						changed = true
+				elif lands >= 3 or (e and w) or (s and n):
+					out[idx(c)] = 1
+					changed = true
+		if not changed:
+			break
+	return out
 
 
 static func _ellipse_only(seed_value: int) -> PackedByteArray:

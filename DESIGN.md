@@ -137,6 +137,31 @@ roots. Drop PNGs named after the pieces into `art/island/` to replace them (`art
 tip. `Terrarium.layout_changed` tells the HUD and the window shape to update.
 
 
+## Diagonal edges
+
+The mask stays whole cells and the source of truth; diagonal pieces are derived from it (nothing is
+saved). A convex corner piece (`corner_s/e/w/n`) becomes a diagonal (`diag_s/e/w/n`) when a
+neighbouring cell along the staircase (table `IslandMap.DIAGONALS`) has the same corner piece, so a
+lone corner stays square. A diagonal cell is cut across its own diagonal and keeps a half-diamond of
+land. On this isometric grid that appears as a flat horizontal cliff (`diag_s`, `diag_n`) or a
+straight vertical edge seen edge-on (`diag_e`, `diag_w`).
+
+- **Choice of autotiling:** a neighbour lookup table, not Godot's terrain system. The pieces are a
+  pure function of the mask, the table is five readable lines, and nothing needs the editor.
+- **Movement rule:** `IslandMap.land_at(p)` / `walkable_at(p)` test an exact screen point, with the
+  cut-away half of a diagonal cell counted as sky. Path waypoints use `anchor(c)` (the middle of the
+  land half), line-of-sight smoothing (`segment_clear`) checks the real shape with a small margin,
+  and spawning, wandering and fishing all use the same two functions. New plants and obstacles are
+  not put on diagonal cells (`is_free_for_plant`, `can_block`); plants already saved there are drawn
+  at the anchor.
+- **Fishing:** a vertical diagonal cliff is fishable facing outward (diag_e faces right, diag_w
+  left). A flat diagonal is tried too, but the line test usually rejects it (neighbouring land is in
+  the way), so it is rare. The line must hang over empty sky on every sample.
+- **Underside:** the hanging rock is drawn from `IslandMap.front_edges`, the outline of the union of
+  the true cell shapes, so it follows diagonals, steps and straight cliffs with no gaps.
+- **Generator:** `IslandShape.tidy` removes one-cell spikes and fills one-cell gaps and channels.
+- **Windmill:** its 5 x 5 all-land block never contains a diagonal in its 3 x 3 footprint.
+
 ## Save file
 
 `user://terrarium_save.json`, `version` = `Tuning.SAVE_VERSION` (currently 4). It stores the island seed **and the land mask**,
