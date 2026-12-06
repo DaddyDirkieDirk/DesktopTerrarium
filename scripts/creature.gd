@@ -64,6 +64,20 @@ func _on_wait_done() -> void:
 	set_process(true)
 
 
+var _touch_cell := Vector2i(-99, -99)
+var _touch_pos := Vector2.ZERO
+
+
+## The foliage bends as it passes: on entering a tile, or after a short walk. Faster
+## critters push a little harder.
+func _touch_grass(dir: Vector2) -> void:
+	if cell != _touch_cell or position.distance_to(_touch_pos) >= Tuning.PUSH_STEP_DISTANCE:
+		_touch_cell = cell
+		_touch_pos = position
+		var weight := Tuning.CREATURE_PUSH * clampf(species.speed / Tuning.PUSH_SPEED_REF, 0.5, 1.5)
+		Wind.touch(position, dir.normalized(), weight)
+
+
 func _process(delta: float) -> void:
 	_t += delta
 	_react_t = maxf(0.0, _react_t - delta * 1.6)
@@ -75,6 +89,7 @@ func _process(delta: float) -> void:
 		if to.length() <= step:
 			position = _target
 			cell = terrarium.pos_to_cell(position)
+			_touch_grass(to)
 			_path.remove_at(0)
 			if _path.is_empty():
 				_begin_wait(randf_range(Tuning.CREATURE_WAIT_MIN, Tuning.CREATURE_WAIT_MAX) / maxf(act, 0.2))
@@ -83,6 +98,7 @@ func _process(delta: float) -> void:
 		else:
 			position += to.normalized() * step
 			cell = terrarium.pos_to_cell(position)
+			_touch_grass(to)
 			if absf(to.x) > 1.0:
 				_facing = signf(to.x)
 

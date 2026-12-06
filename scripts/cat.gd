@@ -417,6 +417,18 @@ func _process(delta: float) -> void:
 	queue_redraw()
 
 
+var _touch_cell := Vector2i(-99, -99)
+var _touch_pos := Vector2.ZERO
+
+
+## The foliage bends when she enters a new tile, or after she has walked a short way.
+func _touch_grass(dir: Vector2) -> void:
+	if cell != _touch_cell or position.distance_to(_touch_pos) >= Tuning.PUSH_STEP_DISTANCE:
+		_touch_cell = cell
+		_touch_pos = position
+		Wind.touch(position, dir.normalized(), Tuning.CAT_PUSH)
+
+
 func _walk() -> void:
 	var dt := TimeSystem.game_delta
 	var tired_factor := lerpf(0.6, 1.0, stamina)
@@ -430,11 +442,13 @@ func _walk() -> void:
 		position = _path[0]
 		_path.remove_at(0)
 		cell = terrarium.pos_to_cell(position)
+		_touch_grass(to)
 		if _path.is_empty():
 			_arrive()
 		return
 	position += to.normalized() * step
 	cell = terrarium.pos_to_cell(position)
+	_touch_grass(to)
 	if absf(to.x) > 1.0:
 		facing = signf(to.x)
 	if _sprite != null:

@@ -15,6 +15,11 @@ var _time := 0.0
 var _dir := Vector2.RIGHT
 var _materials := {}
 var _pulse: Node2D
+## Seconds left of redrawing that was asked for (a push wobble) even with the wind off.
+var _kick := 0.0
+## Touch data for the walk-through reaction, see shaders/sway.gdshader.
+var _push_img: Image
+var _push_tex: ImageTexture
 
 
 func _ready() -> void:
@@ -27,6 +32,19 @@ func _ready() -> void:
 	_add("wind_gust_wavelength", RenderingServer.GLOBAL_VAR_TYPE_FLOAT, Tuning.WIND_GUST_WAVELENGTH)
 	_add("wind_flutter_speed", RenderingServer.GLOBAL_VAR_TYPE_FLOAT, Tuning.WIND_FLUTTER_SPEED)
 	_add("wind_sway_pixels", RenderingServer.GLOBAL_VAR_TYPE_FLOAT, Tuning.WIND_SWAY_PIXELS)
+	_push_img = Image.create(Tuning.GRID * 2, Tuning.GRID, false, Image.FORMAT_RGBAF)
+	_push_img.fill(Color(-1000.0, 0, 0, 0))  # "touched long ago": no reaction
+	_push_tex = ImageTexture.create_from_image(_push_img)
+	_add("push_map", RenderingServer.GLOBAL_VAR_TYPE_SAMPLER2D, _push_tex)
+	_add("island_origin", RenderingServer.GLOBAL_VAR_TYPE_VEC2, Vector2.ZERO)
+	_add("island_scale", RenderingServer.GLOBAL_VAR_TYPE_FLOAT, 1.0)
+	_add("push_tile", RenderingServer.GLOBAL_VAR_TYPE_VEC2, Tuning.TILE)
+	_add("push_pixels", RenderingServer.GLOBAL_VAR_TYPE_FLOAT, Tuning.PUSH_PIXELS * Tuning.PUSH_STRENGTH)
+	_add("push_freq", RenderingServer.GLOBAL_VAR_TYPE_FLOAT, Tuning.PUSH_FREQ)
+	_add("push_damping", RenderingServer.GLOBAL_VAR_TYPE_FLOAT, Tuning.PUSH_DAMPING)
+	_add("push_duration", RenderingServer.GLOBAL_VAR_TYPE_FLOAT, Tuning.PUSH_DURATION)
+	_add("push_radius", RenderingServer.GLOBAL_VAR_TYPE_FLOAT, Tuning.PUSH_RADIUS)
+	_add("push_wind_bend", RenderingServer.GLOBAL_VAR_TYPE_FLOAT, Tuning.PUSH_WIND_BEND)
 	_pulse = _Pulse.new()
 	add_child(_pulse)
 	set_process(enabled)
@@ -40,6 +58,35 @@ func _process(delta: float) -> void:
 	_time += delta
 	RenderingServer.global_shader_parameter_set("wind_time", _time)
 	_pulse.queue_redraw()
+	if _kick > 0.0:
+		_kick -= delta
+	if not enabled and _kick <= 0.0:
+		set_process(false)
+
+
+## Tells the shaders where the island sits (call when the layout changes).
+func set_island(origin: Vector2, island_scale: float) -> void:
+	RenderingServer.global_shader_parameter_set("island_origin", origin)
+	RenderingServer.global_shader_parameter_set("island_scale", island_scale)
+
+
+## Something walked into the foliage at `island_pos` (island-local pixels), heading `dir`.
+## Event-driven: writes the nine tiles around it and returns; the shader does the rest.
+func touch(island_pos: Vector2, dir: Vector2, strength: float) -> void:
+	if strength <= 0.0 or dir == Vector2.ZERO:
+		return
+	var c := IslandMap.pos_to_cell(island_pos)
+	var hit := Color(_time, dir.x, dir.y, strength)
+	var where := Color(island_pos.x, island_pos.y, 0.0, 1.0)
+	for dy in range(-1, 2):
+		for dx in range(-1, 2):
+			var n := Vector2i(c.x + dx, c.y + dy)
+			if n.x >= 0 and n.y >= 0 and n.x < Tuning.GRID and n.y < Tuning.GRID:
+				_push_img.set_pixel(n.x * 2, n.y, hit)
+				_push_img.set_pixel(n.x * 2 + 1, n.y, where)
+	_push_tex.update(_push_img)
+	_kick = Tuning.PUSH_DURATION
+	set_process(true)
 
 
 ## The material for a kind of decor or a plant shape (a key of Tuning.SWAY), or null if it
@@ -48,12 +95,13 @@ func material_for(key: String) -> ShaderMaterial:
 	var cfg: Dictionary = Tuning.SWAY.get(key, {})
 	if cfg.is_empty() or float(cfg.get("amount", 0.0)) <= 0.0:
 		return null
-	var mkey := "%s/%s" % [cfg["amount"], cfg["height"]]
+	var mkey := "%s/%s/%s" % [cfg["amount"], cfg["height"], cfg.get("push", 0.0)]
 	if not _materials.has(mkey):
 		var m := ShaderMaterial.new()
 		m.shader = preload("res://shaders/sway.gdshader")
 		m.set_shader_parameter("sway_amount", float(cfg["amount"]))
 		m.set_shader_parameter("sway_height", float(cfg["height"]))
+		m.set_shader_parameter("push_scale", float(cfg.get("push", 0.0)))
 		_materials[mkey] = m
 	return _materials[mkey]
 

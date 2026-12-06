@@ -136,6 +136,7 @@ func _apply_layout() -> void:
 		Tuning.WINDOW_MARGIN + (room.y - used.y) * 0.5 - b.position.y * s)
 	if windmill != null and map.site != IslandMap.NO_CELL:
 		windmill.position = cell_to_pos(map.site)
+	Wind.set_island(global_position, global_scale.x)
 	layout_version += 1
 	layout_changed.emit()
 	queue_redraw()

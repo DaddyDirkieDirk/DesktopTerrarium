@@ -42,14 +42,39 @@ const WIND_SWAY_PIXELS := 11.0
 ## Sway per kind of decor (the key is the decor kind) or plant shape. `amount`
 ## scales the sway (0 = still), `height` is the blade height in local px that counts
 ## as "full tip": a bigger plant needs a bigger value so it does not whip around.
-## Anything not listed does not sway (big plants, rocks, the windmill).
+## `push` is how strongly it bends when the cat or a critter walks past (0 = not at all).
+## Anything not listed does not sway (rocks, the windmill).
 const SWAY := {
-	"tuft": {"amount": 1.0, "height": 14.0},
-	"flower": {"amount": 0.6, "height": 16.0},
-	"moss": {"amount": 0.4, "height": 18.0},
-	"vine": {"amount": 0.25, "height": 40.0},
-	"fern": {"amount": 0.2, "height": 52.0},
+	"tuft": {"amount": 1.0, "height": 14.0, "push": 1.0},
+	"flower": {"amount": 0.6, "height": 16.0, "push": 0.6},
+	"moss": {"amount": 0.5, "height": 18.0, "push": 0.4},
+	"vine": {"amount": 0.7, "height": 40.0, "push": 0.3},
+	"fern": {"amount": 0.7, "height": 52.0, "push": 0.4},
+	"mushroom": {"amount": 0.3, "height": 20.0, "push": 0.0},
 }
+
+# ------------------------------------------------------- walk-through reaction
+## Foliage bends away from the cat and critters as they pass and springs back with a damped
+## wobble. The shader computes the wobble from the time of the touch: nothing runs per frame.
+## Overall strength knob (1.0 = default, 0 = no reaction).
+const PUSH_STRENGTH := 1.0
+## Peak bend in local pixels at strength 1.0 (the first swing peaks near 70% of this).
+const PUSH_PIXELS := 10.0
+## Wobble frequency (Hz) and how fast it dies away (1/s); the effect ends after PUSH_DURATION.
+const PUSH_FREQ := 2.2
+const PUSH_DAMPING := 3.5
+const PUSH_DURATION := 1.6
+## Foliage within this many island pixels of the mover bends, fading smoothly with distance
+## (so neighbouring tiles blend instead of stepping). A tile is 88 px wide.
+const PUSH_RADIUS := 75.0
+## How much of the wind direction is added to the push direction.
+const PUSH_WIND_BEND := 0.35
+## A mover touches the grass on entering a tile, or after walking this far (island px).
+const PUSH_STEP_DISTANCE := 28.0
+## Push weight of the cat; critters use CREATURE_PUSH scaled by speed / PUSH_SPEED_REF.
+const CAT_PUSH := 1.0
+const CREATURE_PUSH := 0.6
+const PUSH_SPEED_REF := 40.0
 ## Windmill sail speed follows the wind: this multiplier at calm and at a gust crest.
 const WINDMILL_WIND_MIN := 0.5
 const WINDMILL_WIND_MAX := 1.5
