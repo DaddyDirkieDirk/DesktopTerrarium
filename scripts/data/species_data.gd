@@ -18,6 +18,9 @@ enum Kind { PLANT, CREATURE }
 ## Starters are available (and in the journal) from the beginning.
 @export var starter := true
 @export var sort_order := 0
+## How likely this species is to appear on its own (0 = never spawns naturally).
+## Starters appear on new islands; others spawn only after being discovered.
+@export var spawn_weight := 1.0
 
 @export_group("Plant needs")
 ## Water lost per second (water runs 0..1).

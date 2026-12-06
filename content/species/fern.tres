@@ -14,6 +14,7 @@ color = Color(0.28, 0.62, 0.32, 1)
 accent = Color(0.75, 0.9, 0.5, 1)
 starter = true
 sort_order = 0
+spawn_weight = 1.0
 water_use = 0.012
 light_min = 0.15
 light_max = 0.8

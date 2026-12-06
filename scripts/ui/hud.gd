@@ -34,9 +34,17 @@ func _ready() -> void:
 	_build_toast()
 	_build_journal()
 	Journal.changed.connect(_on_journal_changed)
-	TimeSystem.speed_changed.connect(_update_speed_label)
+	TimeSystem.speed_changed.connect(_on_time_changed)
 	_on_journal_changed()
 	_update_speed_label()
+
+	# Every label change repaints the window, so the clock only ticks every couple of seconds.
+	var clock_timer := Timer.new()
+	clock_timer.wait_time = Tuning.CLOCK_TICK
+	clock_timer.autostart = true
+	clock_timer.timeout.connect(_update_clock)
+	add_child(clock_timer)
+	_update_clock()
 
 
 func setup(t: Terrarium) -> void:
@@ -45,7 +53,13 @@ func setup(t: Terrarium) -> void:
 	t.toast.connect(show_toast)
 	t.hover_info.connect(func(s: String) -> void: _info.text = s)
 	t.mode_changed.connect(_refresh_tool_buttons)
+	t.manual_placement_changed.connect(_apply_manual_visibility)
+	# The dock hangs from a fixed spot just under the island so the click-through
+	# mask can join it to the rock tip, whatever its height.
+	_dock.offset_top = t.dock_top_y()
+	_dock.offset_bottom = t.dock_top_y()
 	_refresh_tool_buttons()
+	_apply_manual_visibility()
 
 
 func is_over_ui(p: Vector2) -> bool:
@@ -63,20 +77,33 @@ func is_journal_open() -> bool:
 	return _journal_panel.visible
 
 
-func show_toast(text: String) -> void:
+func show_toast(text: String, hold := 3.0) -> void:
 	_toast.text = text
 	_toast.modulate.a = 1.0
 	if _toast_tween != null:
 		_toast_tween.kill()
 	_toast_tween = create_tween()
-	_toast_tween.tween_interval(3.0)
+	_toast_tween.tween_interval(hold)
 	_toast_tween.tween_property(_toast, "modulate:a", 0.0, 1.0)
 
 
-func _process(_delta: float) -> void:
+func _update_clock() -> void:
 	_clock.text = TimeSystem.clock_text()
-	if absf(_lamp_slider.value - TimeSystem.lamp) > 0.001:
-		_lamp_slider.set_value_no_signal(TimeSystem.lamp)
+
+
+## Time state was loaded or the speed changed: refresh everything that mirrors it.
+func _on_time_changed() -> void:
+	_update_speed_label()
+	_lamp_slider.set_value_no_signal(TimeSystem.lamp)
+	_update_clock()
+
+
+## Palette rows and the scoop only exist while manual placement is allowed.
+func _apply_manual_visibility() -> void:
+	var on := terrarium != null and terrarium.allow_manual_placement
+	_plant_row.visible = on
+	_creature_row.visible = on
+	_tool_buttons["remove"].visible = on
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
@@ -94,11 +121,11 @@ func _unhandled_key_input(event: InputEvent) -> void:
 func _build_dock() -> void:
 	_dock = PanelContainer.new()
 	_root.add_child(_dock)
-	_dock.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	_dock.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
 	_dock.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_dock.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_dock.grow_vertical = Control.GROW_DIRECTION_END
 	_dock.offset_top = 0.0
-	_dock.offset_bottom = -4.0
+	_dock.offset_bottom = 0.0
 	_dock.add_theme_stylebox_override("panel", _panel_box())
 	_panels.append(_dock)
 

@@ -1,7 +1,11 @@
 extends Node
 ## Desktop-pet mode: a borderless, transparent, always-on-top window that is only
-## clickable over the glass box and the control dock. Clicks anywhere else go to
+## clickable over the island and the control dock. Clicks anywhere else go to
 ## the programs behind it. F9 toggles back to a normal window (handy for development).
+##
+## Idle cost: the click-through shape is only rebuilt when the dock or journal
+## changes (checked a few times a second), and the per-frame callback only runs
+## while the window is being dragged.
 
 var terrarium: Terrarium
 var hud: Node
@@ -10,6 +14,7 @@ var background: CanvasItem
 var desktop := true
 
 var _last_poly := PackedVector2Array()
+var _last_inputs := []
 var _dragging := false
 var _drag_mouse := Vector2i.ZERO
 var _drag_win := Vector2i.ZERO
@@ -21,6 +26,12 @@ func setup(t: Terrarium, h: Node, bg: CanvasItem) -> void:
 	background = bg
 	h.move_pressed.connect(_start_drag)
 	h.quit_pressed.connect(quit_game)
+	set_process(false)
+	var timer := Timer.new()
+	timer.wait_time = 0.2
+	timer.autostart = true
+	timer.timeout.connect(_update_passthrough)
+	add_child(timer)
 	apply(true)
 
 
@@ -33,6 +44,7 @@ func apply(on: bool) -> void:
 	get_viewport().transparent_bg = on
 	background.visible = not on
 	_last_poly = PackedVector2Array()
+	_last_inputs = []
 	if not on:
 		DisplayServer.window_set_mouse_passthrough(PackedVector2Array())
 
@@ -59,67 +71,73 @@ func _start_drag() -> void:
 	_dragging = true
 	_drag_mouse = DisplayServer.mouse_get_position()
 	_drag_win = get_window().position
+	set_process(true)
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
 	var k := event as InputEventKey
 	if k != null and k.pressed and not k.echo and k.keycode == KEY_F9:
 		apply(not desktop)
-
-
-func _process(_delta: float) -> void:
-	if _dragging:
-		if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
-			get_window().position = _drag_win + (DisplayServer.mouse_get_position() - _drag_mouse)
-		else:
-			_dragging = false
-	if desktop:
 		_update_passthrough()
 
 
+## Only runs while dragging the window.
+func _process(_delta: float) -> void:
+	if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+		get_window().position = _drag_win + (DisplayServer.mouse_get_position() - _drag_mouse)
+	else:
+		_dragging = false
+		set_process(false)
+
+
 func _update_passthrough() -> void:
+	if not desktop:
+		return
+	var journal_open: bool = hud.is_journal_open()
+	var dock: Rect2 = hud.dock_rect()
+	var inputs := [journal_open, dock, terrarium.global_position]
+	if inputs == _last_inputs:
+		return
+	_last_inputs = inputs
 	var poly := PackedVector2Array()  # empty = the whole window is clickable
-	if not hud.is_journal_open():
-		poly = _interactive_polygon()
+	if not journal_open:
+		poly = _interactive_polygon(dock)
 	if poly != _last_poly:
 		_last_poly = poly
 		DisplayServer.window_set_mouse_passthrough(poly)
 
 
-## One polygon: the silhouette of the glass box merged with the dock rectangle,
-## following the sloped underside of the base so the V-shaped gap stays click-through.
-func _interactive_polygon() -> PackedVector2Array:
-	var t := terrarium
-	var up := Vector2(0, -Terrarium.WALL_H)
-	var tray := Vector2(0, 16)
-	var origin := t.global_position
-	var top_c := origin + t.corner(-0.5, -0.5)
-	var right_c := origin + t.corner(Terrarium.GRID - 0.5, -0.5)
-	var left_c := origin + t.corner(-0.5, Terrarium.GRID - 0.5)
-	var bottom_c := origin + t.corner(Terrarium.GRID - 0.5, Terrarium.GRID - 0.5)
-	var rb := right_c + tray
-	var bb := bottom_c + tray
-	var lb := left_c + tray
-	var dock: Rect2 = hud.dock_rect()
+## One polygon: the island silhouette merged with the dock rectangle, following the
+## sloped underside so the empty corners beside the dock stay click-through.
+func _interactive_polygon(dock: Rect2) -> PackedVector2Array:
+	# Island silhouette: [headroom apex, right, right+band, rock tip, left+band, left].
+	var shape := terrarium.mask_polygon()
+	var origin := terrarium.global_position
+	var apex := origin + shape[0]
+	var right := origin + shape[1]
+	var rb := origin + shape[2]
+	var bb := origin + shape[3]
+	var lb := origin + shape[4]
+	var left := origin + shape[5]
 
-	# The dock must overlap the tip of the base so both shapes form one polygon.
+	# The dock must overlap the tip of the rock so both shapes form one polygon.
 	var x_r := _edge_x(rb, bb, dock.position.y)
 	var x_l := _edge_x(lb, bb, dock.position.y)
 	var joined := dock.size.x > 0.0 and dock.position.y >= rb.y and dock.position.y <= bb.y \
 			and x_r <= dock.end.x and x_l >= dock.position.x
 	if not joined:
-		push_warning("Dock does not overlap the terrarium base; the whole window stays clickable.")
+		push_warning("Dock does not overlap the island's rock tip; the whole window stays clickable.")
 		return PackedVector2Array()
 
 	var pts := PackedVector2Array([
-		top_c + up, right_c + up, rb,
+		apex, right, rb,
 		Vector2(x_r, dock.position.y),
 		Vector2(dock.end.x, dock.position.y),
 		dock.end,
 		Vector2(dock.position.x, dock.end.y),
 		Vector2(dock.position.x, dock.position.y),
 		Vector2(x_l, dock.position.y),
-		lb, left_c + up])
+		lb, left])
 
 	# Window pixels differ from canvas units if the window was scaled.
 	var win := get_window()

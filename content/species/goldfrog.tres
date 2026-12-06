@@ -14,6 +14,7 @@ color = Color(0.95, 0.75, 0.2, 1)
 accent = Color(1.0, 0.95, 0.6, 1)
 starter = false
 sort_order = 3
+spawn_weight = 0.0
 speed = 50.0
 night_active = false
 attracted_to = "glowcap"

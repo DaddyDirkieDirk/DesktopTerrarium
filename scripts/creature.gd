@@ -8,15 +8,28 @@ var terrarium: Terrarium
 var cell := Vector2i.ZERO
 
 var _target := Vector2.ZERO
-var _wait := randf_range(0.0, 2.0)
 var _moving := false
 var _facing := 1.0
 var _t := randf() * 10.0
 var _react_t := 0.0
+var _timer: Timer
+## Fireflies keep a gentle glow animation going; everything else is still while waiting.
+var _ambient := false
+
+
+func _ready() -> void:
+	_ambient = species.shape == "firefly"
+	_timer = Timer.new()
+	_timer.one_shot = true
+	_timer.timeout.connect(_on_wait_done)
+	add_child(_timer)
+	set_process(_ambient)
+	_begin_wait(randf_range(0.2, 2.0))
 
 
 func react() -> void:
 	_react_t = 1.0
+	set_process(true)
 	terrarium.spawn_fx("heart", position)
 
 
@@ -32,32 +45,40 @@ func _activity() -> float:
 	return 1.0 if species.night_active == TimeSystem.is_night() else 0.3
 
 
+## Standing still costs nothing: a timer, not a per-frame countdown.
+func _begin_wait(game_seconds: float) -> void:
+	_moving = false
+	_timer.start(maxf(0.05, game_seconds / TimeSystem.speed()))
+	queue_redraw()
+
+
+func _on_wait_done() -> void:
+	_pick_target()
+	_moving = true
+	set_process(true)
+
+
 func _process(delta: float) -> void:
 	_t += delta
 	_react_t = maxf(0.0, _react_t - delta * 1.6)
-	var dt := TimeSystem.game_delta
 	var act := _activity()
 
-	if _wait > 0.0:
-		_moving = false
-		_wait -= dt
-		if _wait <= 0.0:
-			_pick_target()
-	else:
+	if _moving:
 		var to := _target - position
-		var step := species.speed * act * dt
+		var step := species.speed * act * TimeSystem.game_delta
 		if to.length() <= step:
 			position = _target
-			_moving = false
-			_wait = randf_range(1.5, 4.0) / maxf(act, 0.2)
+			cell = terrarium.pos_to_cell(position)
+			_begin_wait(randf_range(Tuning.CREATURE_WAIT_MIN, Tuning.CREATURE_WAIT_MAX) / maxf(act, 0.2))
 		else:
 			position += to.normalized() * step
-			_moving = true
+			cell = terrarium.pos_to_cell(position)
 			if absf(to.x) > 1.0:
 				_facing = signf(to.x)
 
-	cell = terrarium.pos_to_cell(position)
 	queue_redraw()
+	if not _moving and _react_t <= 0.0 and not _ambient:
+		set_process(false)
 
 
 func _pick_target() -> void:
@@ -68,7 +89,6 @@ func _pick_target() -> void:
 			var p: Node2D = fav.pick_random()
 			tcell = terrarium.clamp_cell(p.cell + Vector2i(randi_range(-1, 1), randi_range(-1, 1)))
 	_target = terrarium.cell_to_pos(tcell) + Vector2(randf_range(-10, 10), randf_range(-5, 5))
-	_wait = 0.0
 
 
 func _draw() -> void:

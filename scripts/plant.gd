@@ -13,7 +13,8 @@ var nutrients := 0.8
 var growth := 0.0
 var wilt := 0.0
 
-var _t := randf() * 10.0
+var _t := 0.0
+var _vis_key := -1
 var _bounce := 0.0
 
 
@@ -21,9 +22,10 @@ func stage() -> int:
 	return mini(int(growth), 3)
 
 
-func water_it(amount := 0.45) -> void:
+func water_it(amount := Tuning.WATER_AMOUNT) -> void:
 	water = minf(1.0, water + amount)
 	_bounce = 1.0
+	set_process(true)
 
 
 func status() -> String:
@@ -57,13 +59,28 @@ func set_state(d: Dictionary) -> void:
 	wilt = clampf(float(d.get("wilt", wilt)), 0.0, 1.0)
 
 
+func _ready() -> void:
+	# Deterministic pose, so the same island always looks the same.
+	_t = cell.x * 1.37 + cell.y * 2.11
+	set_process(false)  # only runs for the short "watered" wobble
+
+
+## The "watered" wobble: the only per-frame work a plant ever does.
 func _process(delta: float) -> void:
 	_t += delta
 	_bounce = maxf(0.0, _bounce - delta * 2.5)
-	var dt := TimeSystem.game_delta
-	var light := TimeSystem.light_level()
+	queue_redraw()
+	if _bounce <= 0.0:
+		set_process(false)
 
+
+## Advance by `dt` game seconds. Called from the island's slow tick (and the
+## offline catch-up), not every frame. Repaints only if something visible changed.
+func simulate(dt: float, light: float, daylight: float) -> void:
 	water = maxf(0.0, water - species.water_use * dt)
+	# Rain and dew top plants up to a modest level on their own.
+	if water < Tuning.AMBIENT_WATER_CAP:
+		water = minf(Tuning.AMBIENT_WATER_CAP, water + Tuning.AMBIENT_WATER_RATE * dt)
 
 	var unmet := 0
 	if water < 0.2:
@@ -75,19 +92,28 @@ func _process(delta: float) -> void:
 	var rate := pow(0.3, unmet)
 	if water < 0.05:
 		rate = 0.0
+	elif unmet == 0 and water >= Tuning.WATER_BONUS_THRESHOLD:
+		rate *= 1.0 + Tuning.WATER_BONUS
 
 	if growth < 3.0:
 		growth = minf(3.0, growth + rate * dt / species.stage_time)
-		nutrients -= 0.008 * rate * dt
-	nutrients = clampf(nutrients + 0.004 * dt, 0.0, 1.0)
+		nutrients -= Tuning.NUTRIENT_USE * rate * dt
+	nutrients = clampf(nutrients + Tuning.NUTRIENT_REGEN * dt, 0.0, 1.0)
 
 	# Neglect wilts slowly; a drink brings it back.
 	if water < 0.15:
-		wilt = minf(1.0, wilt + 0.01 * dt)
+		wilt = minf(1.0, wilt + Tuning.WILT_RATE * dt)
 	elif water > 0.3:
-		wilt = maxf(0.0, wilt - 0.05 * dt)
+		wilt = maxf(0.0, wilt - Tuning.WILT_RECOVER * dt)
 
-	queue_redraw()
+	# Repaint only when growth, wilt or (for glowing mushrooms) the night glow
+	# changed enough to see.
+	var key := int(growth * 40.0) * 100000 + int(wilt * 20.0) * 100
+	if species.shape == "mushroom":
+		key += int(daylight * 6.0)
+	if key != _vis_key:
+		_vis_key = key
+		queue_redraw()
 
 
 func _draw() -> void:
