@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="SpeciesData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/species_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "fern"
+display_name = "Fern"
+description = "Feathery fronds that love gentle light and damp soil."
+hint = ""
+kind = 0
+shape = "fern"
+color = Color(0.28, 0.62, 0.32, 1)
+accent = Color(0.75, 0.9, 0.5, 1)
+starter = true
+sort_order = 0
+water_use = 0.012
+light_min = 0.15
+light_max = 0.8
+nutrient_min = 0.2
+stage_time = 25.0

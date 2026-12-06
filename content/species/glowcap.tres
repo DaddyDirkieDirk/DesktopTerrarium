@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="SpeciesData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/species_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "glowcap"
+display_name = "Glowcap"
+description = "A mushroom that glows softly after dark. Prefers dim, damp corners."
+hint = "Where fern and moss touch in the damp shade, something may start to glow..."
+kind = 0
+shape = "mushroom"
+color = Color(0.55, 0.45, 0.8, 1)
+accent = Color(0.5, 1.0, 0.8, 1)
+starter = false
+sort_order = 3
+water_use = 0.01
+light_min = 0.0
+light_max = 0.4
+nutrient_min = 0.2
+stage_time = 25.0

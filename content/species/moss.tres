@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="SpeciesData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/species_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "moss"
+display_name = "Moss"
+description = "A soft green carpet. Thrives in shade and moisture."
+hint = ""
+kind = 0
+shape = "moss"
+color = Color(0.4, 0.7, 0.3, 1)
+accent = Color(0.95, 0.95, 0.7, 1)
+starter = true
+sort_order = 1
+water_use = 0.015
+light_min = 0.05
+light_max = 0.55
+nutrient_min = 0.15
+stage_time = 20.0

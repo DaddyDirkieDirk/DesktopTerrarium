@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="SpeciesData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/species_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "firefly"
+display_name = "Firefly"
+description = "A glowing flyer that dances around blossoms at night."
+hint = "A beetle that lingers among the vine blossoms might take to the air..."
+kind = 1
+shape = "firefly"
+color = Color(0.95, 0.9, 0.4, 1)
+accent = Color(1.0, 1.0, 0.7, 1)
+starter = false
+sort_order = 2
+speed = 35.0
+night_active = true
+attracted_to = "vine"
