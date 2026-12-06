@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="WindmillTierData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/windmill_tier_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+tier = 2
+display_name = "Windmill with grindstone"
+description = "Four broad sails turn a stone that grinds a little flour."
+cost = {"fish": 40}
+growth_mult = 1.3
+flour_per_minute = 1.0
+blade_count = 4
+blade_length = 30.0
+tower_color = Color(0.72, 0.6, 0.46, 1)
+roof_color = Color(0.72, 0.33, 0.27, 1)
+sail_color = Color(0.96, 0.92, 0.82, 1)
+damage = 0.0

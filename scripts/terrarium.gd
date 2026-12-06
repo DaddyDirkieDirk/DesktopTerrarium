@@ -11,6 +11,7 @@ signal toast(text: String)
 signal hover_info(text: String)
 signal mode_changed
 signal manual_placement_changed
+signal windmill_clicked
 
 const GRID := Tuning.GRID
 const TILE := Tuning.TILE
@@ -37,6 +38,8 @@ var hover := NO_CELL
 var island_seed := 0
 var plants := {}  # Vector2i -> Plant
 var decor_nodes: Array[Decor] = []
+var house: House
+var windmill: Windmill
 var blocked := {}  # Vector2i -> true, cells taken by rocks / flower patches
 var creatures: Array[Creature] = []
 var combo_progress := {}  # combination id -> seconds
@@ -58,6 +61,12 @@ func _ready() -> void:
 	_entities = Node2D.new()
 	_entities.y_sort_enabled = true
 	add_child(_entities)
+	house = House.new()
+	house.position = cell_to_pos(Tuning.HOUSE_CELL)
+	_entities.add_child(house)
+	windmill = Windmill.new()
+	windmill.position = cell_to_pos(Tuning.WINDMILL_CELL)
+	_entities.add_child(windmill)
 	_tick = Timer.new()
 	_tick.wait_time = Tuning.SIM_TICK
 	_tick.autostart = true
@@ -272,6 +281,7 @@ func new_island(seed_value: int) -> void:
 	clear_all()
 	island_seed = seed_value
 	IslandGenerator.generate(seed_value, self)
+	windmill.set_tier(0)
 	_ensure_cat({})
 	queue_redraw()
 
@@ -415,6 +425,9 @@ func _input(event: InputEvent) -> void:
 		if held == null and cat != null and cat.hit_test(get_local_mouse_position()):
 			cat.react()
 			return
+		if held == null and windmill != null and windmill.hit_test(get_local_mouse_position()):
+			windmill_clicked.emit()
+			return
 		var c := _cell_at_mouse()
 		if c != NO_CELL:
 			_click(c)
@@ -468,8 +481,11 @@ func _on_tick() -> void:
 func _sim_step(dt: float) -> void:
 	var light := TimeSystem.light_level()
 	var day := TimeSystem.daylight()
+	var boost := windmill.growth_mult() if windmill != null else 1.0
 	for p in plants.values():
-		p.simulate(dt, light, day)
+		p.simulate(dt, light, day, boost)
+	if windmill != null:
+		windmill.produce(dt)
 	_spawn_step(dt)
 
 
@@ -663,6 +679,7 @@ func get_state() -> Dictionary:
 		"decor": decor,
 		"combo_progress": combo_progress,
 		"cat": cat.get_state() if cat != null else {},
+		"windmill": windmill.tier if windmill != null else 0,
 	}
 
 
@@ -689,6 +706,7 @@ func set_state(d: Dictionary) -> void:
 		add_entity(sp, c, e.get("st", {}))
 	combo_progress = d.get("combo_progress", {})
 	_ensure_cat(d.get("cat", {}))  # saves from before the cat existed just get a new one
+	windmill.set_tier(int(d.get("windmill", 0)))
 	queue_redraw()
 
 

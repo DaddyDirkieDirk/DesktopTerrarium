@@ -70,6 +70,22 @@ plays the `fish_catch` sound hook. Rare catches also show a toast. Offline, fish
 **Window mask note:** on Windows the click-through mask is a window region, which clips drawing as well as input.
 Everything visible (cat, rod, line, future windmill blades) must fit inside `Terrarium.mask_polygon()`; tune `MASK_*` in `Tuning`.
 
+## House and windmill
+
+`scripts/house.gd` is the cat's cosmetic cottage (reserved cell `Tuning.HOUSE_CELL`). `scripts/windmill.gd` sits on `Tuning.WINDMILL_CELL`
+and starts **broken** (tier 0: crooked planks, one ragged sail, no spinning). Click it to open a small panel with the next
+tier's effect and cost and a Repair/Upgrade button; the cost is paid from `Inventory`.
+
+Tiers are data: `content/windmill/tier_N.tres` (`WindmillTierData`) set the cost, the effects (`growth_mult` for all plants, and
+`flour_per_minute`, a slow passive resource), and the look (sail count and length, colours, damage). Add a tier by adding a file.
+The growth boost is passed into `Plant.simulate`, and flour is produced in the island tick, so offline catch-up covers both.
+The saved tier is `terrarium.windmill`. The sails turn in short gusts (`WINDMILL_GUST_*`) so the window only repaints now and then.
+
+## Island size
+
+The grid is `Tuning.GRID` (12). The window is fixed, so the whole island node is scaled by `Tuning.ISLAND_SCALE = 7 / GRID`;
+all geometry stays in island-local units and the mask/dock use `to_global`. Save version 3 regenerates older (7x7) islands.
+
 ## Save file
 
 `user://terrarium_save.json`, `version` = `Tuning.SAVE_VERSION` (currently 2). Version 2 stores the
@@ -83,4 +99,4 @@ way and a new island is started, with a message shown to the player.
 1. Auto-populated island, placement behind a flag - done.
 2. Cat character with a state machine and swappable art slots - done.
 3. Fishing off the island edge and a fish resource (fish types as data) - done.
-4. House, then a broken windmill with data-defined upgrade tiers.
+4. House, then a broken windmill with data-defined upgrade tiers - done.

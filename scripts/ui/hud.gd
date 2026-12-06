@@ -62,6 +62,7 @@ func setup(t: Terrarium) -> void:
 	_dock.offset_bottom = t.dock_top_y()
 	_refresh_tool_buttons()
 	_apply_manual_visibility()
+	_build_windmill_panel()
 
 
 func is_over_ui(p: Vector2) -> bool:
@@ -95,6 +96,9 @@ func _update_clock() -> void:
 
 func _on_inventory_changed() -> void:
 	_fish_label.text = "Fish: %d" % Inventory.get_amount("fish")
+	if Inventory.get_amount("flour") > 0:
+		_fish_label.text += "  Flour: %d" % Inventory.get_amount("flour")
+	_refresh_mill()
 	_rebuild_journal()
 
 
@@ -417,3 +421,98 @@ func _fish_entry(fd: FishData) -> Control:
 		desc.text = fd.description
 		box.add_child(desc)
 	return row
+
+
+# ---------------------------------------------------------------- windmill panel
+
+var _mill_panel: PanelContainer
+var _mill_title: Label
+var _mill_info: Label
+var _mill_cost: Label
+var _mill_button: Button
+
+
+func _build_windmill_panel() -> void:
+	_mill_panel = PanelContainer.new()
+	_root.add_child(_mill_panel)
+	# Inside the island's outline, so the clickable window shape already covers it.
+	_mill_panel.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
+	_mill_panel.offset_left = 165.0
+	_mill_panel.offset_top = 170.0
+	_mill_panel.custom_minimum_size = Vector2(250, 0)
+	_mill_panel.grow_horizontal = Control.GROW_DIRECTION_END
+	_mill_panel.visible = false
+	_mill_panel.add_theme_stylebox_override("panel", _panel_box())
+	_panels.append(_mill_panel)
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 6)
+	_mill_panel.add_child(col)
+	var head := HBoxContainer.new()
+	col.add_child(head)
+	_mill_title = Label.new()
+	_mill_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_mill_title.add_theme_font_size_override("font_size", 16)
+	head.add_child(_mill_title)
+	var close := Button.new()
+	close.text = "x"
+	close.pressed.connect(func() -> void: _mill_panel.visible = false)
+	head.add_child(close)
+	_mill_info = Label.new()
+	_mill_info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_mill_info.custom_minimum_size = Vector2(230, 0)
+	col.add_child(_mill_info)
+	_mill_cost = Label.new()
+	_mill_cost.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_mill_cost.custom_minimum_size = Vector2(230, 0)
+	col.add_child(_mill_cost)
+	_mill_button = Button.new()
+	_mill_button.pressed.connect(_on_mill_button)
+	col.add_child(_mill_button)
+	terrarium.windmill_clicked.connect(func() -> void:
+		_mill_panel.visible = not _mill_panel.visible
+		_refresh_mill())
+	terrarium.windmill.tier_changed.connect(_refresh_mill)
+	_refresh_mill()
+
+
+func _on_mill_button() -> void:
+	var m := terrarium.windmill
+	if m.upgrade():
+		show_toast("%s!" % m.data().display_name, 3.0)
+
+
+func _effect_text(d: WindmillTierData) -> String:
+	var parts: Array[String] = []
+	if d.growth_mult > 1.0:
+		parts.append("plants grow %d%% faster" % roundi((d.growth_mult - 1.0) * 100.0))
+	if d.flour_per_minute > 0.0:
+		parts.append("%s flour per minute" % String.num(d.flour_per_minute, 1))
+	return ", ".join(parts) if not parts.is_empty() else "no effect yet"
+
+
+func _cost_text(costs: Dictionary) -> String:
+	var parts: Array[String] = []
+	for id in costs:
+		parts.append("%d %s (have %d)" % [int(costs[id]), str(id), Inventory.get_amount(str(id))])
+	return ", ".join(parts)
+
+
+func _refresh_mill() -> void:
+	if _mill_panel == null or not _mill_panel.visible:
+		return
+	var m := terrarium.windmill
+	var d := m.data()
+	var n := m.next_data()
+	_mill_title.text = d.display_name
+	_mill_info.tooltip_text = d.description
+	_mill_info.mouse_filter = Control.MOUSE_FILTER_STOP
+	_mill_info.text = "Now: %s." % _effect_text(d)
+	if n == null:
+		_mill_cost.text = "Fully upgraded."
+		_mill_button.visible = false
+	else:
+		_mill_button.visible = true
+		_mill_cost.text = "Next: %s (%s)
+Cost: %s" % [n.display_name, _effect_text(n), _cost_text(n.cost)]
+		_mill_button.text = "Repair" if m.is_broken() else "Upgrade"
+		_mill_button.disabled = not m.can_upgrade()

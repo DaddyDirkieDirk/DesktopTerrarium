@@ -76,7 +76,7 @@ func _process(delta: float) -> void:
 
 ## Advance by `dt` game seconds. Called from the island's slow tick (and the
 ## offline catch-up), not every frame. Repaints only if something visible changed.
-func simulate(dt: float, light: float, daylight: float) -> void:
+func simulate(dt: float, light: float, daylight: float, boost := 1.0) -> void:
 	water = maxf(0.0, water - species.water_use * dt)
 	# Rain and dew top plants up to a modest level on their own.
 	if water < Tuning.AMBIENT_WATER_CAP:
@@ -94,6 +94,7 @@ func simulate(dt: float, light: float, daylight: float) -> void:
 		rate = 0.0
 	elif unmet == 0 and water >= Tuning.WATER_BONUS_THRESHOLD:
 		rate *= 1.0 + Tuning.WATER_BONUS
+	rate *= boost
 
 	if growth < 3.0:
 		growth = minf(3.0, growth + rate * dt / species.stage_time)

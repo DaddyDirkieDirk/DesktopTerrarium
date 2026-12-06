@@ -162,3 +162,11 @@ const FISH_TOAST_MIN_RARITY := 2
 ## Offline fishing: the share of away time the cat spends fishing, and a safety cap.
 const FISH_OFFLINE_FRACTION := 0.3
 const FISH_OFFLINE_MAX_CATCHES := 600
+
+# ------------------------------------------------------------------- windmill
+## Tiers (cost, effect, look) are data: content/windmill/tier_N.tres.
+## The sails turn in short gusts (cheap), every few seconds of real time.
+const WINDMILL_GUST_MIN := 20.0
+const WINDMILL_GUST_MAX := 45.0
+const WINDMILL_GUST_SECONDS := 4.0
+const WINDMILL_SPIN_SPEED := 2.4  # radians per second at full gust

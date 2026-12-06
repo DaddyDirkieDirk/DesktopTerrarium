@@ -1,0 +1,171 @@
+class_name Windmill
+extends Node2D
+## The windmill: starts broken, then is repaired and upgraded in tiers (WindmillTierData)
+## using resources the cat collects. Its effects are growth_mult and a flour trickle.
+##
+## Cheap on the CPU: the sails only turn in short "gusts" every so often, and the node
+## runs _process only during a gust.
+
+signal tier_changed
+
+var tier := 0
+var tiers: Array[WindmillTierData] = []
+
+var _angle := 0.3
+var _gust_left := 0.0
+var _gust_timer: Timer
+var _flour_frac := 0.0
+
+
+func _ready() -> void:
+	tiers = Content.sorted_windmill_tiers()
+	set_process(false)
+	_gust_timer = Timer.new()
+	_gust_timer.one_shot = true
+	_gust_timer.timeout.connect(_on_gust_timer)
+	add_child(_gust_timer)
+	_schedule_gust()
+
+
+func data() -> WindmillTierData:
+	return tiers[clampi(tier, 0, tiers.size() - 1)] if not tiers.is_empty() else null
+
+
+func next_data() -> WindmillTierData:
+	return tiers[tier + 1] if tier + 1 < tiers.size() else null
+
+
+func is_broken() -> bool:
+	return tier == 0
+
+
+func growth_mult() -> float:
+	var d := data()
+	return d.growth_mult if d != null else 1.0
+
+
+func can_upgrade() -> bool:
+	var n := next_data()
+	return n != null and Inventory.can_afford(n.cost)
+
+
+## Pays for and builds the next tier. Returns false if it is maxed out or too expensive.
+func upgrade() -> bool:
+	var n := next_data()
+	if n == null or not Inventory.spend(n.cost):
+		return false
+	set_tier(tier + 1)
+	Sfx.play("windmill_upgrade")
+	_gust_left = Tuning.WINDMILL_GUST_SECONDS  # a happy spin to celebrate
+	set_process(true)
+	return true
+
+
+func set_tier(t: int) -> void:
+	tier = clampi(t, 0, maxi(tiers.size() - 1, 0))
+	queue_redraw()
+	_schedule_gust()
+	tier_changed.emit()
+
+
+## Passive output for `game_seconds` of game time (also called for offline catch-up).
+func produce(game_seconds: float) -> void:
+	var d := data()
+	if d == null or d.flour_per_minute <= 0.0:
+		return
+	_flour_frac += d.flour_per_minute * game_seconds / 60.0
+	var whole := int(_flour_frac)
+	if whole > 0:
+		_flour_frac -= whole
+		Inventory.add("flour", whole)
+
+
+func hit_test(local_p: Vector2) -> bool:
+	var p := local_p - position
+	var d := data()
+	var reach := (d.blade_length if d != null else 20.0) + 6.0
+	return Rect2(-22, -66, 44, 70).has_point(p) or p.distance_to(HUB) < reach
+
+
+# ------------------------------------------------------------------ gusts
+
+const HUB := Vector2(0, -62)
+
+
+func _schedule_gust() -> void:
+	if _gust_timer == null:
+		return
+	_gust_timer.stop()
+	if is_broken():
+		return  # too rickety to turn
+	_gust_timer.start(randf_range(Tuning.WINDMILL_GUST_MIN, Tuning.WINDMILL_GUST_MAX))
+
+
+func _on_gust_timer() -> void:
+	_gust_left = Tuning.WINDMILL_GUST_SECONDS
+	set_process(true)
+
+
+func _process(delta: float) -> void:
+	_gust_left -= delta
+	# Ease in and out so the sails don't snap into motion.
+	var k := clampf(minf(_gust_left, Tuning.WINDMILL_GUST_SECONDS - _gust_left) / 0.6, 0.0, 1.0)
+	_angle += Tuning.WINDMILL_SPIN_SPEED * (0.25 + 0.75 * k) * delta
+	queue_redraw()
+	if _gust_left <= 0.0:
+		set_process(false)
+		_schedule_gust()
+
+
+# ---------------------------------------------------------------- drawing
+
+func _draw() -> void:
+	var d := data()
+	if d == null:
+		return
+	var dmg := d.damage
+	# Tower: a tapered body, with planks askew when damaged.
+	var lean := 3.0 * dmg
+	var body := PackedVector2Array([Vector2(-17, 4), Vector2(17, 4), Vector2(10 + lean, -58), Vector2(-10 + lean, -58)])
+	draw_colored_polygon(PackedVector2Array([Vector2(-19, 8), Vector2(19, 8), Vector2(0, 14)]), Color(0, 0, 0, 0.18))
+	draw_colored_polygon(body, d.tower_color)
+	draw_polyline(PackedVector2Array([body[0], body[3], body[2], body[1]]), d.tower_color.darkened(0.35), 1.5)
+	# Plank lines.
+	for i in 4:
+		var y := -6.0 - i * 13.0
+		var tilt := (1.5 if i % 2 == 0 else -2.0) * dmg
+		draw_line(Vector2(-14 + i * 1.5, y + tilt), Vector2(14 - i * 1.5, y - tilt), d.tower_color.darkened(0.25), 1.0)
+	# Door and window.
+	draw_rect(Rect2(-5, -14, 10, 18), d.tower_color.darkened(0.45))
+	draw_rect(Rect2(-3 + lean * 0.5, -40, 6, 8), Color(0.98, 0.86, 0.5) if dmg < 0.5 else Color(0.2, 0.18, 0.18))
+	if dmg > 0.5:  # a missing plank
+		draw_rect(Rect2(4, -30, 6, 5), Color(0.15, 0.13, 0.13))
+	# Roof.
+	var apex := Vector2(lean * 0.8, -78 + 2 * dmg)
+	draw_colored_polygon(PackedVector2Array([Vector2(-14 + lean, -56), Vector2(14 + lean, -56), apex]), d.roof_color)
+	draw_polyline(PackedVector2Array([Vector2(-14 + lean, -56), apex, Vector2(14 + lean, -56)]), d.roof_color.darkened(0.35), 1.5)
+	# Sails.
+	var hub := HUB + Vector2(lean * 0.9, 0)
+	for i in d.blade_count:
+		var a := _angle + TAU * i / maxf(d.blade_count, 1)
+		if dmg > 0.5:  # a lone broken sail dangling at an angle
+			a = 1.15
+		_draw_sail(hub, a, d, dmg > 0.5)
+	draw_circle(hub, 4.0, d.tower_color.darkened(0.5))
+	draw_circle(hub, 2.0, d.sail_color)
+
+
+func _draw_sail(hub: Vector2, a: float, d: WindmillTierData, broken: bool) -> void:
+	var dir := Vector2.from_angle(a)
+	var side := dir.orthogonal()
+	var len := d.blade_length
+	var tip := hub + dir * len
+	draw_line(hub, tip, d.tower_color.darkened(0.45), 2.0)
+	var w := 6.5 if not broken else 5.0
+	var s0 := hub + dir * (len * 0.25)
+	var quad := PackedVector2Array([s0, tip, tip + side * w, s0 + side * w])
+	if broken:  # ragged: the outer part has fallen off
+		quad = PackedVector2Array([s0, hub + dir * len * 0.65, hub + dir * len * 0.6 + side * w, s0 + side * w * 0.8])
+		draw_line(hub + dir * len * 0.65, tip, d.tower_color.darkened(0.45), 1.0)
+	draw_colored_polygon(quad, d.sail_color)
+	draw_polyline(PackedVector2Array([quad[0], quad[1], quad[2], quad[3], quad[0]]), d.tower_color.darkened(0.4), 1.0)

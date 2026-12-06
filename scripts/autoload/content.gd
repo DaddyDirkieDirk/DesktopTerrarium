@@ -4,10 +4,12 @@ extends Node
 const SPECIES_DIR := "res://content/species"
 const COMBO_DIR := "res://content/combinations"
 const FISH_DIR := "res://content/fish"
+const WINDMILL_DIR := "res://content/windmill"
 
 var species := {}  # String id -> SpeciesData
 var combinations: Array[CombinationData] = []
 var fish := {}  # String id -> FishData
+var windmill_tiers: Array[WindmillTierData] = []
 
 
 func _ready() -> void:
@@ -23,6 +25,10 @@ func _ready() -> void:
 		var fd := load(path) as FishData
 		if fd != null and fd.id != "":
 			fish[fd.id] = fd
+	for path in _resource_paths(WINDMILL_DIR):
+		var wt := load(path) as WindmillTierData
+		if wt != null:
+			windmill_tiers.append(wt)
 
 
 func sorted_species() -> Array[SpeciesData]:
@@ -72,3 +78,9 @@ func pick_fish(rng: RandomNumberGenerator, night: bool) -> FishData:
 		if r <= 0.0:
 			return fd
 	return list.back()
+
+
+func sorted_windmill_tiers() -> Array[WindmillTierData]:
+	var out := windmill_tiers.duplicate()
+	out.sort_custom(func(a: WindmillTierData, b: WindmillTierData) -> bool: return a.tier < b.tier)
+	return out

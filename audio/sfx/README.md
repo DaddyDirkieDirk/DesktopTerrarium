@@ -7,3 +7,4 @@ Drop `.ogg`, `.wav` or `.mp3` files here, named after a hook id, and they play a
 |---|---|
 | `cat_react` | the cat is clicked |
 | `fish_catch` | the cat lands a fish |
+| `windmill_upgrade` | the windmill is repaired or upgraded |

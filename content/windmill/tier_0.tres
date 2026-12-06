@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="WindmillTierData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/windmill_tier_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+tier = 0
+display_name = "Broken windmill"
+description = "Rickety and missing most of its sails. It could be fixed up."
+cost = {}
+growth_mult = 1.0
+flour_per_minute = 0.0
+blade_count = 1
+blade_length = 20.0
+tower_color = Color(0.5, 0.42, 0.36, 1)
+roof_color = Color(0.42, 0.3, 0.27, 1)
+sail_color = Color(0.75, 0.7, 0.6, 1)
+damage = 1.0
