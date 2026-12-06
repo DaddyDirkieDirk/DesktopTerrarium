@@ -23,8 +23,6 @@ const CLOCK_TICK := 2.0
 # ----------------------------------------------------------------------- wind
 ## Air moving across the floating island. All sway shaders read the same global
 ## parameters, set once from these values by the Wind autoload.
-## Frame rate while idle with wind on (ambient animation needs steady redraws).
-const AMBIENT_FPS := 24
 ## Direction the wind blows towards, degrees in screen space (0 = right, 90 = down).
 const WIND_DIRECTION_DEG := 12.0
 ## Steady breeze, 0..1 of the full sway.
@@ -75,6 +73,16 @@ const PUSH_STEP_DISTANCE := 28.0
 const CAT_PUSH := 1.0
 const CREATURE_PUSH := 0.6
 const PUSH_SPEED_REF := 40.0
+## "Reduce motion" levels, cycled by the Motion button. `amount` scales wind sway and the
+## walk-through push; `fps` is the idle frame cap while the wind blows. Off stops the ambient
+## animation completely (no wind, no push), so the window goes back to near-zero idle redraws.
+const MOTION_LEVELS := [
+	{"name": "Full", "amount": 1.0, "fps": 24},
+	{"name": "Calm", "amount": 0.5, "fps": 15},
+	{"name": "Off", "amount": 0.0, "fps": 0},
+]
+## Frame cap while the window is minimised (nothing is visible, so almost nothing is drawn).
+const HIDDEN_FPS := 2
 ## Windmill sail speed follows the wind: this multiplier at calm and at a gust crest.
 const WINDMILL_WIND_MIN := 0.5
 const WINDMILL_WIND_MAX := 1.5

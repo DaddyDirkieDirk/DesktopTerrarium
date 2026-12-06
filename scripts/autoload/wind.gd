@@ -6,10 +6,13 @@ extends Node
 ## While `enabled`, a tiny invisible redraw every frame keeps the window repainting at the
 ## ambient frame rate (Godot would otherwise skip frames where nothing changed).
 
-var enabled := true:
+## False when motion is set to Off: no ambient sway and no push, so no steady redraws.
+var enabled := true
+## True while the window is minimised: the wind clock and redraws stop.
+var paused := false:
 	set(v):
-		enabled = v
-		set_process(v)
+		paused = v
+		_refresh()
 
 var _time := 0.0
 var _dir := Vector2.RIGHT
@@ -47,7 +50,30 @@ func _ready() -> void:
 	_add("push_wind_bend", RenderingServer.GLOBAL_VAR_TYPE_FLOAT, Tuning.PUSH_WIND_BEND)
 	_pulse = _Pulse.new()
 	add_child(_pulse)
-	set_process(enabled)
+	Settings.changed.connect(_apply_motion)
+	_apply_motion()
+
+
+## Applies the chosen motion level (Tuning.MOTION_LEVELS): scales the sway and the push.
+func _apply_motion() -> void:
+	var amount: float = Tuning.MOTION_LEVELS[Settings.motion]["amount"]
+	enabled = amount > 0.0
+	if not enabled:
+		_kick = 0.0
+	RenderingServer.global_shader_parameter_set("wind_sway_pixels", Tuning.WIND_SWAY_PIXELS * amount)
+	RenderingServer.global_shader_parameter_set("push_pixels", Tuning.PUSH_PIXELS * Tuning.PUSH_STRENGTH * amount)
+	_refresh()
+
+
+## Idle frame cap for the ambient animation (or the plain idle cap when motion is Off).
+func idle_fps() -> int:
+	if paused:
+		return Tuning.HIDDEN_FPS
+	return Tuning.MOTION_LEVELS[Settings.motion]["fps"] if enabled else Tuning.IDLE_FPS
+
+
+func _refresh() -> void:
+	set_process(not paused and (enabled or _kick > 0.0))
 
 
 func _add(pname: String, type: int, value: Variant) -> void:
@@ -61,7 +87,7 @@ func _process(delta: float) -> void:
 	if _kick > 0.0:
 		_kick -= delta
 	if not enabled and _kick <= 0.0:
-		set_process(false)
+		_refresh()
 
 
 ## Tells the shaders where the island sits (call when the layout changes).
@@ -73,7 +99,7 @@ func set_island(origin: Vector2, island_scale: float) -> void:
 ## Something walked into the foliage at `island_pos` (island-local pixels), heading `dir`.
 ## Event-driven: writes the nine tiles around it and returns; the shader does the rest.
 func touch(island_pos: Vector2, dir: Vector2, strength: float) -> void:
-	if strength <= 0.0 or dir == Vector2.ZERO:
+	if not enabled or paused or strength <= 0.0 or dir == Vector2.ZERO:
 		return
 	var c := IslandMap.pos_to_cell(island_pos)
 	var hit := Color(_time, dir.x, dir.y, strength)
@@ -86,7 +112,7 @@ func touch(island_pos: Vector2, dir: Vector2, strength: float) -> void:
 				_push_img.set_pixel(n.x * 2 + 1, n.y, where)
 	_push_tex.update(_push_img)
 	_kick = Tuning.PUSH_DURATION
-	set_process(true)
+	_refresh()
 
 
 ## The material for a kind of decor or a plant shape (a key of Tuning.SWAY), or null if it

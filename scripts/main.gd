@@ -20,6 +20,7 @@ func _ready() -> void:
 	OS.low_processor_usage_mode = true
 	OS.low_processor_usage_mode_sleep_usec = Tuning.LOW_PROCESSOR_SLEEP_USEC
 	_set_fast(true)
+	Settings.changed.connect(func() -> void: _set_fast(_fast))
 	var pace_timer := Timer.new()
 	pace_timer.wait_time = 0.5
 	pace_timer.autostart = true
@@ -61,6 +62,11 @@ func _input(event: InputEvent) -> void:
 
 
 func _check_pace() -> void:
+	# A minimised window shows nothing: stop the wind and drop to a trickle of frames.
+	var hidden := DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_MINIMIZED
+	if hidden != Wind.paused:
+		Wind.paused = hidden
+		_set_fast(_fast)
 	if _fast and Time.get_ticks_msec() - _last_input_ms > Tuning.INTERACTIVE_HOLD * 1000.0:
 		_set_fast(false)
 
@@ -69,8 +75,7 @@ func _set_fast(fast: bool) -> void:
 	_fast = fast
 	# With wind on, the idle rate is the ambient animation rate; without it, the island
 	# only needs to repaint when something changes.
-	var idle := Tuning.AMBIENT_FPS if Wind.enabled else Tuning.IDLE_FPS
-	Engine.max_fps = Tuning.INTERACTIVE_FPS if fast else idle
+	Engine.max_fps = Wind.idle_fps() if (not fast or Wind.paused) else Tuning.INTERACTIVE_FPS
 
 
 ## Plants grow and spawn for the time the game was closed (capped, at reduced rate).

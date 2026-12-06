@@ -165,6 +165,13 @@ func _build_dock() -> void:
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sys.add_child(spacer)
+	var motion_btn := Button.new()
+	motion_btn.tooltip_text = "Wind and grass animation: Full, Calm (gentler, fewer frames) or Off (still, uses the least power)"
+	var refresh_motion := func() -> void: motion_btn.text = "Motion: " + Settings.motion_name()
+	refresh_motion.call()
+	motion_btn.pressed.connect(Settings.cycle_motion)
+	Settings.changed.connect(refresh_motion)
+	sys.add_child(motion_btn)
 	var journal_btn := Button.new()
 	journal_btn.text = "Journal (J)"
 	journal_btn.pressed.connect(func() -> void: _journal_panel.visible = not _journal_panel.visible)
