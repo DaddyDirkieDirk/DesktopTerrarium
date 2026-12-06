@@ -111,7 +111,11 @@ func _process(delta: float) -> void:
 	_gust_left -= delta
 	# Ease in and out so the sails don't snap into motion.
 	var k := clampf(minf(_gust_left, Tuning.WINDMILL_GUST_SECONDS - _gust_left) / 0.6, 0.0, 1.0)
-	_angle += Tuning.WINDMILL_SPIN_SPEED * (0.25 + 0.75 * k) * delta
+	# The sails follow the wind passing over the windmill: calm air turns them slowly,
+	# a gust crest turns them fast.
+	var wind := remap(clampf(Wind.strength_at(global_position), 0.0, 1.0), 0.0, 1.0,
+		Tuning.WINDMILL_WIND_MIN, Tuning.WINDMILL_WIND_MAX) if Wind.enabled else 1.0
+	_angle += Tuning.WINDMILL_SPIN_SPEED * (0.25 + 0.75 * k) * wind * delta
 	queue_redraw()
 	if _gust_left <= 0.0:
 		set_process(false)

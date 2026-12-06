@@ -62,6 +62,8 @@ func set_state(d: Dictionary) -> void:
 func _ready() -> void:
 	# Deterministic pose, so the same island always looks the same.
 	_t = cell.x * 1.37 + cell.y * 2.11
+	# Light foliage sways a little (Tuning.SWAY by plant shape); other plants stay still.
+	material = Wind.material_for(species.shape)
 	set_process(false)  # only runs for the short "watered" wobble
 
 
@@ -123,7 +125,8 @@ func _draw() -> void:
 	var sag := 1.0 - 0.45 * wilt
 	var col := species.color.lerp(Color(0.62, 0.55, 0.32), wilt * 0.75)
 	var accent := species.accent
-	var sway := sin(_t * 1.4 + cell.x * 1.7) * 3.0 * s + _bounce * sin(_t * 30.0) * 4.0
+	# Ambient sway now comes from the wind shader; only the "watered" wobble is drawn here.
+	var sway := _bounce * sin(_t * 30.0) * 4.0
 
 	# Ground shadow.
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2(1.0, 0.5))

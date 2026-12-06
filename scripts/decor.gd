@@ -26,6 +26,11 @@ static func offset_for(k: String, v: int) -> Vector2:
 	return Vector2((v % 5 - 2) * 6.0, ((v / 5) % 3 - 1) * 3.0)
 
 
+func _ready() -> void:
+	# Grass and flowers sway in the wind; rocks have no entry in Tuning.SWAY and stay still.
+	material = Wind.material_for(kind)
+
+
 func _draw() -> void:
 	match kind:
 		"rock":
@@ -62,6 +67,10 @@ func _draw_flowers() -> void:
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2(1.0, 0.5))
 	draw_circle(Vector2.ZERO, 18.0, Color(0, 0, 0, 0.12))
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	var art := FoliageArt.flower(variant)
+	if art != null:
+		draw_texture(art, Vector2(-art.get_width() * 0.5, -art.get_height()))
+		return
 	for k in 6:
 		var base := Vector2(cos(k * 1.1 + variant) * 15.0, sin(k * 1.1 + variant) * 6.0)
 		var h := 9.0 + (k * 7 + variant) % 6
@@ -73,11 +82,44 @@ func _draw_flowers() -> void:
 		draw_circle(top, 1.6, Color(1.0, 0.9, 0.4))
 
 
+## Placeholder tufts, four looks (FoliageArt.TUFT_VARIANTS): spiky, wide fan, tall reeds, short
+## bushy with a seed head. Blades run from the base (y = 0) upwards, which is what the sway
+## shader needs.
 func _draw_tuft() -> void:
 	var o := offset_for("tuft", variant)
+	var look := variant % FoliageArt.TUFT_VARIANTS
+	draw_set_transform(o, 0.0, Vector2(1.0, 0.5))
+	draw_circle(Vector2.ZERO, 9.0, Color(0, 0, 0, 0.14))
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	var art := FoliageArt.tuft(variant)
+	if art != null:
+		draw_texture(art, o + Vector2(-art.get_width() * 0.5, -art.get_height()))
+		return
 	var col := Color(0.30, 0.56, 0.28)
-	for k in 5:
-		var a := (k - 2) * 0.35
-		var h := 10.0 + ((k + variant) % 3) * 3.0
-		var tip := o + Vector2(sin(a) * h * 0.8, -cos(a) * h)
-		draw_line(o + Vector2((k - 2) * 1.5, 0), tip, col.lightened(0.07 * (k % 3)), 2.0)
+	match look:
+		0:  # spiky
+			for k in 5:
+				var a := (k - 2) * 0.35
+				var h := 10.0 + ((k + variant) % 3) * 3.0
+				var tip := o + Vector2(sin(a) * h * 0.8, -cos(a) * h)
+				draw_line(o + Vector2((k - 2) * 1.5, 0), tip, col.lightened(0.07 * (k % 3)), 2.0)
+		1:  # wide fan
+			for k in 7:
+				var a := (k - 3) * 0.5
+				var h := 8.0 + (k % 2) * 3.0
+				draw_line(o + Vector2((k - 3) * 1.8, 0), o + Vector2(sin(a) * h * 1.3, -cos(a) * h),
+					col.lightened(0.05 * (k % 3)), 1.8)
+		2:  # tall reeds
+			for k in 4:
+				var a := (k - 1.5) * 0.18
+				var h := 15.0 + ((k + variant) % 3) * 3.0
+				draw_line(o + Vector2((k - 1.5) * 2.5, 0), o + Vector2(sin(a) * h, -cos(a) * h),
+					col.darkened(0.05).lightened(0.06 * (k % 2)), 1.6)
+		_:  # short and bushy, with a seed head
+			for k in 6:
+				var a := (k - 2.5) * 0.4
+				var h := 6.0 + (k % 3) * 2.0
+				draw_line(o + Vector2((k - 2.5) * 1.6, 0), o + Vector2(sin(a) * h, -cos(a) * h),
+					col.lightened(0.1 * (k % 2)), 2.4)
+			draw_line(o, o + Vector2(1, -13), col.darkened(0.1), 1.4)
+			draw_circle(o + Vector2(1, -14), 2.0, Color(0.85, 0.78, 0.45))

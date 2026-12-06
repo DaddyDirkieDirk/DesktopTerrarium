@@ -67,7 +67,10 @@ func _check_pace() -> void:
 
 func _set_fast(fast: bool) -> void:
 	_fast = fast
-	Engine.max_fps = Tuning.INTERACTIVE_FPS if fast else Tuning.IDLE_FPS
+	# With wind on, the idle rate is the ambient animation rate; without it, the island
+	# only needs to repaint when something changes.
+	var idle := Tuning.AMBIENT_FPS if Wind.enabled else Tuning.IDLE_FPS
+	Engine.max_fps = Tuning.INTERACTIVE_FPS if fast else idle
 
 
 ## Plants grow and spawn for the time the game was closed (capped, at reduced rate).

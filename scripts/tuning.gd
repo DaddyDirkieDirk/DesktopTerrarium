@@ -20,6 +20,40 @@ const TINT_TICK := 2.0
 ## Real seconds between clock label updates (each one repaints the window).
 const CLOCK_TICK := 2.0
 
+# ----------------------------------------------------------------------- wind
+## Air moving across the floating island. All sway shaders read the same global
+## parameters, set once from these values by the Wind autoload.
+## Frame rate while idle with wind on (ambient animation needs steady redraws).
+const AMBIENT_FPS := 24
+## Direction the wind blows towards, degrees in screen space (0 = right, 90 = down).
+const WIND_DIRECTION_DEG := 12.0
+## Steady breeze, 0..1 of the full sway.
+const WIND_BASE_STRENGTH := 0.35
+## Extra push at the crest of a gust, 0..1.
+const WIND_GUST_STRENGTH := 0.75
+## How fast gust crests travel across the island (screen px per second) and the
+## distance between crests (px). Longer wavelength = rarer, broader gusts.
+const WIND_GUST_SPEED := 70.0
+const WIND_GUST_WAVELENGTH := 520.0
+## Small fast flutter on top of the breeze (radians per second).
+const WIND_FLUTTER_SPEED := 2.2
+## Tip offset in local pixels at strength 1.0 for a sway amount of 1.0.
+const WIND_SWAY_PIXELS := 6.0
+## Sway per kind of decor (the key is the decor kind) or plant shape. `amount`
+## scales the sway (0 = still), `height` is the blade height in local px that counts
+## as "full tip": a bigger plant needs a bigger value so it does not whip around.
+## Anything not listed does not sway (big plants, rocks, the windmill).
+const SWAY := {
+	"tuft": {"amount": 1.0, "height": 14.0},
+	"flower": {"amount": 0.45, "height": 16.0},
+	"moss": {"amount": 0.30, "height": 18.0},
+	"vine": {"amount": 0.18, "height": 40.0},
+	"fern": {"amount": 0.12, "height": 52.0},
+}
+## Windmill sail speed follows the wind: this multiplier at calm and at a gust crest.
+const WINDMILL_WIND_MIN := 0.5
+const WINDMILL_WIND_MAX := 1.5
+
 # ---------------------------------------------------------------------- time
 const DAY_LENGTH := 180.0  # real seconds per in-game day at 1x
 const SPEEDS: Array[float] = [1.0, 4.0, 16.0]
