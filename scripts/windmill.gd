@@ -80,8 +80,9 @@ func produce(game_seconds: float) -> void:
 		Inventory.add("flour", whole)
 
 
+## `local_p` is island-local. The windmill is drawn WINDMILL_SCALE times its design size.
 func hit_test(local_p: Vector2) -> bool:
-	var p := local_p - position
+	var p := (local_p - position) / Tuning.WINDMILL_SCALE
 	var d := data()
 	var reach := (d.blade_length if d != null else 20.0) + 6.0
 	return Rect2(-22, -66, 44, 70).has_point(p) or p.distance_to(HUB) < reach
@@ -124,6 +125,11 @@ func _draw() -> void:
 	if d == null:
 		return
 	var dmg := d.damage
+	# A worn patch of ground over the 3x3 footprint, then everything below at the larger size.
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2(1.0, 0.5))
+	draw_circle(Vector2.ZERO, 112.0, Color(0.52, 0.42, 0.30, 0.45))
+	draw_circle(Vector2.ZERO, 82.0, Color(0.58, 0.47, 0.33, 0.45))
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE * Tuning.WINDMILL_SCALE)
 	# Tower: a tapered body, with planks askew when damaged.
 	var lean := 3.0 * dmg
 	var body := PackedVector2Array([Vector2(-17, 4), Vector2(17, 4), Vector2(10 + lean, -58), Vector2(-10 + lean, -58)])

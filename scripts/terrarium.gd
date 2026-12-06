@@ -40,7 +40,6 @@ var hover := NO_CELL
 var island_seed := 0
 var plants := {}  # Vector2i -> Plant
 var decor_nodes: Array[Decor] = []
-var house: House
 var windmill: Windmill
 ## Land mask, cliff edges, obstacle layer, pathfinding, fishing spots and outline.
 var map := IslandMap.new()
@@ -69,8 +68,6 @@ func _ready() -> void:
 	_entities = Node2D.new()
 	_entities.y_sort_enabled = true
 	add_child(_entities)
-	house = House.new()
-	_entities.add_child(house)
 	windmill = Windmill.new()
 	_entities.add_child(windmill)
 	_tick = Timer.new()
@@ -137,10 +134,6 @@ func _apply_layout() -> void:
 	position = Vector2(
 		Tuning.WINDOW_CENTER_X - (b.position.x + b.size.x * 0.5) * s,
 		Tuning.WINDOW_MARGIN + (room.y - used.y) * 0.5 - b.position.y * s)
-	if house != null:
-		house.visible = map.house_cell != IslandMap.NO_CELL
-		if house.visible:
-			house.position = cell_to_pos(map.house_cell)
 	if windmill != null and map.site != IslandMap.NO_CELL:
 		windmill.position = cell_to_pos(map.site)
 	layout_version += 1
@@ -377,15 +370,15 @@ func cat_edge_spot(from: Vector2i) -> Dictionary:
 	return {"cell": s["cell"], "facing": s["facing"], "offset": s["offset"]}
 
 
-## A cosy empty cell beside the windmill (or near the middle of the island) for napping.
+## A cosy cell right beside the windmill (the clear ring around it) for napping, or an open
+## cell near the middle of the island if the island has no windmill ring.
 func cat_nap_spot() -> Dictionary:
-	var anchor := map.site if map.site != IslandMap.NO_CELL else Vector2i(roundi(map.centroid_cell.x), roundi(map.centroid_cell.y))
-	var free := free_plant_cells()
-	free.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
-		return (a - anchor).length_squared() < (b - anchor).length_squared())
-	if free.is_empty():
+	var ring := map.ring_cells()
+	if not ring.is_empty():
+		return {"cell": ring.pick_random(), "facing": [-1.0, 1.0].pick_random(), "offset": Vector2.ZERO}
+	var c := open_cell_near(Vector2i(roundi(map.centroid_cell.x), roundi(map.centroid_cell.y)))
+	if c == IslandMap.NO_CELL:
 		return {}
-	var c: Vector2i = free[randi_range(0, mini(3, free.size() - 1))]
 	return {"cell": c, "facing": [-1.0, 1.0].pick_random(), "offset": Vector2.ZERO}
 
 
@@ -761,7 +754,7 @@ func set_state(d: Dictionary) -> void:
 		if cc.size() == 2:
 			var c := Vector2i(int(cc[0]), int(cc[1]))
 			var kind := str(e.get("k", "tuft"))
-			if is_land(c) and not (Decor.is_blocking(kind) and is_reserved(c)):
+			if is_land(c) and not (Decor.is_blocking(kind) and (is_reserved(c) or map.keep_clear.has(c) or blocked.has(c))):
 				add_decor(kind, c, int(e.get("v", 0)))
 	for e in d.get("entities", []):
 		var sp: SpeciesData = Content.species.get(str(e.get("s", "")))

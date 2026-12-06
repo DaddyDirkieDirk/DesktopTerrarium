@@ -12,7 +12,7 @@ species unlocked by pairings), charm (everything reacts to touch, light and time
 | Tunables | `scripts/tuning.gd` - every global number (timers, densities, rates, costs, FPS). Per-species numbers live in the species `.tres` files. |
 | Data | `scripts/data/` (`SpeciesData`, `CombinationData`) and `content/species/*.tres`, `content/combinations/*.tres`. Add content by adding files; no code changes. |
 | Autoloads | `Content` (loads data), `TimeSystem` (day/night, speed, light dial), `Journal` (discovered species), `SaveSystem` (versioned JSON save). |
-| Island | `scripts/terrarium.gd` (`Terrarium`): drawing (cliff edges, hanging rock), slow simulation tick, spawner, combinations, input, save state. `island_shape.gd` generates the land mask from a seed; `island_map.gd` (`IslandMap`) holds everything derived from it: land queries, edge pieces, the obstacle layer, pathfinding, fishing spots, windmill/house sites and the window outline; `island_art.gd` loads optional art (`art/island/README.md`); `island_generator.gd` fills a new island with plants and decor. |
+| Island | `scripts/terrarium.gd` (`Terrarium`): drawing (cliff edges, hanging rock), slow simulation tick, spawner, combinations, input, save state. `island_shape.gd` generates the land mask from a seed; `island_map.gd` (`IslandMap`) holds everything derived from it: land queries, edge pieces, the obstacle layer, pathfinding, fishing spots, windmill site and the window outline; `island_art.gd` loads optional art (`art/island/README.md`); `island_generator.gd` fills a new island with plants and decor. |
 | Things on the island | `plant.gd`, `creature.gd`, `decor.gd`, `fx.gd`. |
 | UI | `scripts/ui/hud.gd` - one dock under the island, plus the journal overlay. |
 | Window | `scripts/desktop_mode.gd` - transparent/borderless/always-on-top window, click-through mask, move and quit, remembered position. F9 toggles a normal window. |
@@ -46,7 +46,7 @@ or reacting. All its numbers are in `Tuning` (`CAT_*`).
 - **Sound hooks:** `Sfx.play("id")` plays `res://audio/sfx/<id>.ogg|wav|mp3` if present, else nothing (`audio/sfx/README.md`).
 - **Spots:** fishing happens at cliff-edge cells chosen per island (`IslandMap.fish_spots`): land cells with open sky on the side
   she faces, where the whole line hangs over empty cells, reachable by path. Napping happens in an open cell beside the windmill.
-  Fishing spots, the windmill site and the house cell are reserved from plant spawning.
+  Fishing spots and the windmill footprint are reserved from plant spawning.
 - **Walking:** the cat and the critters follow grid paths (`AStarGrid2D`, `IslandMap.find_path`) that treat sky and obstacle-layer cells as solid.
 
 ## Idle CPU
@@ -72,11 +72,25 @@ plays the `fish_catch` sound hook. Rare catches also show a toast. Offline, fish
 **Window mask note:** on Windows the click-through mask is a window region, which clips drawing as well as input.
 Everything visible (cat, rod, line, future windmill blades) must fit inside `Terrarium.mask_polygon()`; tune `MASK_*` in `Tuning`.
 
-## House and windmill
+## Windmill
 
-`scripts/house.gd` is the cat's cosmetic cottage (reserved cell `Tuning.HOUSE_CELL`). `scripts/windmill.gd` sits on `Tuning.WINDMILL_CELL`
-and starts **broken** (tier 0: crooked planks, one ragged sail, no spinning). Click it to open a small panel with the next
-tier's effect and cost and a Repair/Upgrade button; the cost is paid from `Inventory`.
+`scripts/windmill.gd` stands on a **3x3 footprint** that `IslandShape.find_site` picks during island generation: the most central
+spot with a full 5x5 block of land, so a ring of land surrounds it and it never touches a cliff. The 9 footprint cells are
+reserved and put on the obstacle layer (`IslandMap.blocked`), so the cat and the critters path around it and nothing spawns inside.
+The 16 ring cells (`IslandMap.keep_clear`) never get rocks or flower patches, and no obstacle may cut the walkable island in two
+(`IslandMap.can_block`), so she can always walk around it. She naps on the ring. It is drawn `Tuning.WINDMILL_SCALE` times its design
+size and y-sorted by its centre, so she appears behind it to the north and in front of it to the south. The window shape gets
+`WINDMILL_HEIGHT` / `WINDMILL_REACH` of extra room above it so the sails are never clipped.
+
+It starts **broken** (tier 0: crooked planks, one ragged sail, no spinning). Click it to open a small panel, placed beside it,
+with the next tier's effect and cost and a Repair/Upgrade button; the cost is paid from `Inventory`.
+
+Tiers are data: `content/windmill/tier_N.tres` (`WindmillTierData`) set the cost, the effects (`growth_mult` for all plants, and
+`flour_per_minute`, a slow passive resource), and the look (sail count and length, colours, damage). Add a tier by adding a file.
+The growth boost is passed into `Plant.simulate`, and flour is produced in the island tick, so offline catch-up covers both.
+The saved tier is `terrarium.windmill`. The sails turn in short gusts (`WINDMILL_GUST_*`) so the window only repaints now and then.
+
+Later obstacles (plant pots, decorations) go through `IslandMap.can_block` and `set_blocked`, and are avoided the same way.
 
 Tiers are data: `content/windmill/tier_N.tres` (`WindmillTierData`) set the cost, the effects (`growth_mult` for all plants, and
 `flour_per_minute`, a slow passive resource), and the look (sail count and length, colours, damage). Add a tier by adding a file.
@@ -115,4 +129,4 @@ way and a new island is started, with a message shown to the player.
 1. Auto-populated island, placement behind a flag - done.
 2. Cat character with a state machine and swappable art slots - done.
 3. Fishing off the island edge and a fish resource (fish types as data) - done.
-4. House, then a broken windmill with data-defined upgrade tiers - done.
+4. A broken windmill with data-defined upgrade tiers - done (the house was removed again in the island rework).

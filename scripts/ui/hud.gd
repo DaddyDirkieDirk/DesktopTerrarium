@@ -535,7 +535,8 @@ func _place_mill_panel() -> void:
 	for p in terrarium.mask_polygon():
 		hull.append(terrarium.to_global(p))
 	var mill := terrarium.to_global(terrarium.windmill.position)
-	var avoid := Rect2(mill + Vector2(-60, -150), Vector2(120, 190))
+	var s := terrarium.scale.x
+	var avoid := Rect2(mill + Vector2(-110, -250) * s, Vector2(220, 300) * s)
 	var best := Vector2(170, 170)
 	var best_d := INF
 	var b := Rect2(hull[0], Vector2.ZERO)

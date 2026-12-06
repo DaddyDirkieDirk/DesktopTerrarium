@@ -176,3 +176,8 @@ const WINDMILL_GUST_MIN := 20.0
 const WINDMILL_GUST_MAX := 45.0
 const WINDMILL_GUST_SECONDS := 4.0
 const WINDMILL_SPIN_SPEED := 2.4  # radians per second at full gust
+## The windmill stands on a 3x3 footprint and is drawn this much larger than its design size.
+const WINDMILL_SCALE := 2.4
+## Headroom and sideways reach the window shape must allow above the windmill (island units).
+const WINDMILL_HEIGHT := 250.0
+const WINDMILL_REACH := 100.0

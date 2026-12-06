@@ -22,9 +22,11 @@ var pieces := {}
 var blocked := {}
 ## Cells kept free of plants and spawns without blocking walking (fishing spots, the windmill ring).
 var reserved := {}
-## Centre cell of the windmill site (NO_CELL if the island has none) and the house cell.
+## Centre cell of the windmill site (NO_CELL if the island has none): the 3x3 footprint around it
+## is reserved and blocked, and `keep_clear` (the ring around it) never gets obstacles.
 var site := NO_CELL
-var house_cell := NO_CELL
+var structure_cells := {}
+var keep_clear := {}
 ## [{cell, facing, offset, pos}] cliff-edge fishing spots; `pos` is where the cat sits.
 var fish_spots: Array[Dictionary] = []
 ## Visible/clickable outline (convex hull, island-local) and the lowest point of the rock.
@@ -103,11 +105,9 @@ func set_blocked(c: Vector2i, on: bool) -> void:
 
 func clear_blocked() -> void:
 	var cells := blocked.keys()
-	blocked.clear()
 	for c in cells:
-		if _nav != null and is_land(c):
-			_nav.set_point_solid(c, false)
-	_walkable_dirty = true
+		if not structure_cells.has(c):  # the windmill stays; it is part of the island
+			set_blocked(c, false)
 
 
 func walkable_cells() -> Array[Vector2i]:
@@ -256,29 +256,65 @@ func is_reachable(from: Vector2i, to: Vector2i) -> bool:
 
 # ----------------------------------------------------------------- structures
 
-## Windmill site (3x3 with a land ring) and the house beside it. Both deterministic from the mask.
+## The windmill's 3x3 footprint is reserved and blocked (the obstacle layer), and the ring of
+## land around it is kept clear of obstacles so she can always walk around it.
+## Deterministic from the mask.
 func _place_structures() -> void:
 	site = IslandShape.find_site(mask)
-	house_cell = NO_CELL
+	structure_cells.clear()
+	keep_clear.clear()
 	if site == NO_CELL:
 		site = nearest_land(Vector2i(roundi(centroid_cell.x), roundi(centroid_cell.y)))
-	else:
-		for dx in range(-1, 2):
-			for dy in range(-1, 2):
-				reserved[site + Vector2i(dx, dy)] = true
-	# House: the interior cell nearest the site, outside its 3x3 footprint and ring.
-	var best_d := INF
-	for c in land_cells:
-		if site != NO_CELL and maxi(absi(c.x - site.x), absi(c.y - site.y)) <= 2:
-			continue
-		if pieces[c] != "interior":
-			continue
-		var d := Vector2(c - site).length_squared() if site != NO_CELL else 0.0
-		if d < best_d:
-			best_d = d
-			house_cell = c
-	if house_cell != NO_CELL:
-		reserved[house_cell] = true
+	if site == NO_CELL:
+		return
+	for dx in range(-2, 3):
+		for dy in range(-2, 3):
+			var c := site + Vector2i(dx, dy)
+			if maxi(absi(dx), absi(dy)) <= 1:
+				reserved[c] = true
+				if is_land(c):
+					structure_cells[c] = true
+					set_blocked(c, true)
+			elif is_land(c):
+				keep_clear[c] = true
+
+
+## The land cells ringing the windmill footprint (where she naps, walks around it).
+func ring_cells() -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	for c in keep_clear:
+		if is_walkable(c):
+			out.append(c)
+	out.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return a.y < b.y or (a.y == b.y and a.x < b.x))
+	return out
+
+
+## True if an obstacle (rock, flower patch, later a pot) may go on `c`: free land, not in the
+## windmill's clear ring, and not so that it would cut the walkable island in two.
+func can_block(c: Vector2i) -> bool:
+	if not is_walkable(c) or reserved.has(c) or keep_clear.has(c):
+		return false
+	set_blocked(c, true)
+	var ok := _walkable_connected()
+	set_blocked(c, false)
+	return ok
+
+
+## True if every walkable cell can reach every other.
+func _walkable_connected() -> bool:
+	var cells := walkable_cells()
+	if cells.size() < 2:
+		return true
+	var seen := {cells[0]: true}
+	var stack: Array[Vector2i] = [cells[0]]
+	while not stack.is_empty():
+		var c: Vector2i = stack.pop_back()
+		for d in DIRS4:
+			var n: Vector2i = c + d
+			if not seen.has(n) and is_walkable(n):
+				seen[n] = true
+				stack.append(n)
+	return seen.size() == cells.size()
 
 
 func nearest_land(c: Vector2i) -> Vector2i:
@@ -374,6 +410,12 @@ func _compute_hull() -> void:
 		pts.append(p + Vector2(hx, 0) + band)
 		pts.append(p + Vector2(0, hy) + band)
 		front_y = maxf(front_y, p.y + hy)
+	if site != NO_CELL:
+		var sp := cell_to_pos(site)
+		pts.append(sp + Vector2(-Tuning.WINDMILL_REACH, -Tuning.WINDMILL_HEIGHT))
+		pts.append(sp + Vector2(Tuning.WINDMILL_REACH, -Tuning.WINDMILL_HEIGHT))
+		pts.append(sp + Vector2(-Tuning.WINDMILL_REACH, -Tuning.WINDMILL_HEIGHT * 0.3))
+		pts.append(sp + Vector2(Tuning.WINDMILL_REACH, -Tuning.WINDMILL_HEIGHT * 0.3))
 	underside_apex = Vector2(centroid_pos.x,
 		front_y + Tuning.THICKNESS + Tuning.UNDERSIDE_DEPTH)
 	pts.append(underside_apex)

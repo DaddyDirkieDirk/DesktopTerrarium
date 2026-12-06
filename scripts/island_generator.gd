@@ -40,14 +40,13 @@ static func generate(seed_value: int, island: Terrarium) -> void:
 		})
 
 	# Rocks and flower patches take up a cell; grass tufts do not.
-	for i in roundi(land * Tuning.INITIAL_ROCKS_FRAC):
-		if cells.is_empty():
-			break
-		island.add_decor("rock", cells.pop_back(), rng.randi_range(0, 99))
-	for i in roundi(land * Tuning.INITIAL_FLOWER_FRAC):
-		if cells.is_empty():
-			break
-		island.add_decor("flower", cells.pop_back(), rng.randi_range(0, 99))
+	for kind in ["rock", "flower"]:
+		var n := roundi(land * (Tuning.INITIAL_ROCKS_FRAC if kind == "rock" else Tuning.INITIAL_FLOWER_FRAC))
+		for i in n:
+			var c := _next_obstacle_cell(island, cells)
+			if c == IslandMap.NO_CELL:
+				break
+			island.add_decor(kind, c, rng.randi_range(0, 99))
 	for i in roundi(land * Tuning.INITIAL_TUFTS_FRAC):
 		var c: Vector2i = island.map.land_cells[rng.randi_range(0, land - 1)]
 		if not island.is_reserved(c):
@@ -95,3 +94,13 @@ static func _shuffle(rng: RandomNumberGenerator, arr: Array) -> void:
 		var tmp = arr[i]
 		arr[i] = arr[j]
 		arr[j] = tmp
+
+
+## Pops cells until one can take an obstacle: not in the windmill's clear ring, and not where
+## it would cut the walkable island in two. NO_CELL if none is left.
+static func _next_obstacle_cell(island: Terrarium, cells: Array[Vector2i]) -> Vector2i:
+	while not cells.is_empty():
+		var c: Vector2i = cells.pop_back()
+		if island.map.can_block(c):
+			return c
+	return IslandMap.NO_CELL
