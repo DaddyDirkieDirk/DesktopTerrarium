@@ -38,7 +38,7 @@ const WIND_GUST_WAVELENGTH := 520.0
 ## Small fast flutter on top of the breeze (radians per second).
 const WIND_FLUTTER_SPEED := 2.2
 ## Tip offset in local pixels at strength 1.0 for a sway amount of 1.0.
-const WIND_SWAY_PIXELS := 11.0
+const WIND_SWAY_PIXELS := 22.0
 ## Sway per kind of decor (the key is the decor kind) or plant shape. `amount`
 ## scales the sway (0 = still), `height` is the blade height in local px that counts
 ## as "full tip": a bigger plant needs a bigger value so it does not whip around.
@@ -59,7 +59,7 @@ const SWAY := {
 ## Overall strength knob (1.0 = default, 0 = no reaction).
 const PUSH_STRENGTH := 1.0
 ## Peak bend in local pixels at strength 1.0 (the first swing peaks near 70% of this).
-const PUSH_PIXELS := 10.0
+const PUSH_PIXELS := 20.0
 ## Wobble frequency (Hz) and how fast it dies away (1/s); the effect ends after PUSH_DURATION.
 const PUSH_FREQ := 2.2
 const PUSH_DAMPING := 3.5
