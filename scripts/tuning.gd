@@ -29,7 +29,9 @@ const SUN_WEIGHT := 0.4
 const LAMP_WEIGHT := 0.6
 
 # ------------------------------------------------------------ island geometry
-const GRID := 7
+const GRID := 12
+## The window stays the same size, so a bigger grid is drawn smaller: the whole island node is scaled.
+const ISLAND_SCALE := 7.0 / GRID
 const TILE := Vector2(88, 44)
 ## Height of the earth band under the grass, and how far the rocky
 ## underside hangs below that.
@@ -50,8 +52,8 @@ const ISLAND_ORIGIN := Vector2(370, 116)
 ## How far the dock overlaps the rock tip so the click-through mask is one shape.
 const DOCK_OVERLAP := 10.0
 ## Cells kept free for later phases (house, windmill).
-const HOUSE_CELL := Vector2i(1, 1)
-const WINDMILL_CELL := Vector2i(4, 1)
+const HOUSE_CELL := Vector2i(3, 3)
+const WINDMILL_CELL := Vector2i(8, 3)
 ## The two side corners: the cat sits here to fish, with the line hanging in open air.
 const FISH_CELL_LEFT := Vector2i(0, GRID - 1)
 const FISH_CELL_RIGHT := Vector2i(GRID - 1, 0)
@@ -79,27 +81,27 @@ const WILT_RECOVER := 0.05
 const COMBO_DECAY := 0.5  # progress lost per second when the pair is apart
 
 # ----------------------------------------------------------- generation/spawn
-const INITIAL_PLANTS_MIN := 9
-const INITIAL_PLANTS_MAX := 12
+const INITIAL_PLANTS_MIN := 24
+const INITIAL_PLANTS_MAX := 32
 ## Chance of seed / sprout / mature / flowering on a freshly generated island.
 const INITIAL_STAGE_WEIGHTS: Array[float] = [0.15, 0.30, 0.35, 0.20]
-const INITIAL_ROCKS := 4
-const INITIAL_FLOWER_PATCHES := 5
-const INITIAL_TUFTS := 8
-const INITIAL_CREATURES := 2
+const INITIAL_ROCKS := 8
+const INITIAL_FLOWER_PATCHES := 10
+const INITIAL_TUFTS := 20
+const INITIAL_CREATURES := 3
 
 ## Density cap for plants on the island.
-const MAX_PLANTS := 18
+const MAX_PLANTS := 50
 ## Game seconds between new plants.
-const SPAWN_INTERVAL := 120.0
+const SPAWN_INTERVAL := 60.0
 ## Chance a new plant grows near a mature plant of its own species.
 const SPAWN_SPREAD_CHANCE := 0.7
 const SPAWN_SPREAD_RADIUS := 2
 ## Game seconds a critter rests between strolls (walking forces repaints, so keep it calm).
 const CREATURE_WAIT_MIN := 10.0
 const CREATURE_WAIT_MAX := 30.0
-const MAX_WILD_CREATURES := 3
-const CREATURE_SPAWN_INTERVAL := 300.0
+const MAX_WILD_CREATURES := 5
+const CREATURE_SPAWN_INTERVAL := 200.0
 
 # ------------------------------------------------------------ offline progress
 const OFFLINE_CAP_SECONDS := 8.0 * 3600.0
@@ -110,12 +112,12 @@ const OFFLINE_STEP := 30.0
 const OFFLINE_MIN_NOTICE := 60.0
 
 # -------------------------------------------------------------------- saving
-const SAVE_VERSION := 2
+const SAVE_VERSION := 3
 const AUTOSAVE_INTERVAL := 30.0
 
 # ----------------------------------------------------------------------- cat
 const CAT_NAME := "Miso"
-const CAT_START_CELL := Vector2i(2, 2)
+const CAT_START_CELL := Vector2i(5, 5)
 const CAT_SPEED := 48.0  # pixels per game second
 ## Game seconds spent in each state (CAT_SIT is one fishing session).
 const CAT_IDLE_MIN := 4.0

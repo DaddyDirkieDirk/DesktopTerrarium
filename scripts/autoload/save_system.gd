@@ -4,6 +4,7 @@ extends Node
 ## Format version history (Tuning.SAVE_VERSION):
 ##   1  hand-placed terrarium (no seed, no decorations)
 ##   2  seeded island with decorations, spawn counters and a `saved_at` timestamp
+##   3  bigger island (12x12 grid); older islands are regenerated
 ## Older saves are archived next to the save file; the journal and clock carry
 ## over, the island is regenerated. Saves from a newer game are archived and ignored.
 
@@ -81,6 +82,7 @@ func load_game() -> bool:
 		var kept := _archive("v%d" % version)
 		TimeSystem.set_state(parsed.get("time", {}))
 		Journal.set_state(parsed.get("journal", []))
+		Inventory.set_state(parsed.get("inventory", {}))
 		notice = "The game was updated: your journal was kept and the island was regenerated. Your old save is archived as %s." % kept
 		return false
 

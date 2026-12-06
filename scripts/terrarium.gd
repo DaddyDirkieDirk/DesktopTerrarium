@@ -54,6 +54,7 @@ var _rng := RandomNumberGenerator.new()
 
 
 func _ready() -> void:
+	scale = Vector2.ONE * Tuning.ISLAND_SCALE
 	_entities = Node2D.new()
 	_entities.y_sort_enabled = true
 	add_child(_entities)
@@ -96,7 +97,7 @@ func tip() -> Vector2:
 
 ## Window y where the dock should start so it overlaps the rock tip.
 func dock_top_y() -> float:
-	return global_position.y + tip().y - Tuning.DOCK_OVERLAP
+	return to_global(tip()).y - Tuning.DOCK_OVERLAP
 
 
 ## The window's visible-and-clickable shape (island-local), clockwise:

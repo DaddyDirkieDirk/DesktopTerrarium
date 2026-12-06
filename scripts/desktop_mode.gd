@@ -112,13 +112,12 @@ func _update_passthrough() -> void:
 func _interactive_polygon(dock: Rect2) -> PackedVector2Array:
 	# Island shape: [left top, apex, right top, right low, rock tip, left low].
 	var shape := terrarium.mask_polygon()
-	var origin := terrarium.global_position
-	var left_top := origin + shape[0]
-	var apex := origin + shape[1]
-	var right_top := origin + shape[2]
-	var rb := origin + shape[3]
-	var bb := origin + shape[4]
-	var lb := origin + shape[5]
+	var left_top := terrarium.to_global(shape[0])
+	var apex := terrarium.to_global(shape[1])
+	var right_top := terrarium.to_global(shape[2])
+	var rb := terrarium.to_global(shape[3])
+	var bb := terrarium.to_global(shape[4])
+	var lb := terrarium.to_global(shape[5])
 
 	# The dock must overlap the tip of the rock so both shapes form one polygon.
 	var x_r := _edge_x(rb, bb, dock.position.y)
