@@ -1,0 +1,64 @@
+extends Node
+## The player's resources and catch log. Resources are plain ids ("fish" for now);
+## later phases add more (windmill upgrades spend them via can_afford / spend).
+
+signal changed
+
+## Resource id -> amount.
+var amounts := {}
+## Fish id -> how many of that kind have been caught.
+var caught := {}
+
+
+func get_amount(id: String) -> int:
+	return int(amounts.get(id, 0))
+
+
+func add(id: String, amount: int) -> void:
+	amounts[id] = get_amount(id) + amount
+	changed.emit()
+
+
+func can_afford(costs: Dictionary) -> bool:
+	for id in costs:
+		if get_amount(str(id)) < int(costs[id]):
+			return false
+	return true
+
+
+## Spends `costs` ({"fish": 20, ...}) if the player has enough. Returns whether it did.
+func spend(costs: Dictionary) -> bool:
+	if not can_afford(costs):
+		return false
+	for id in costs:
+		amounts[str(id)] = get_amount(str(id)) - int(costs[id])
+	changed.emit()
+	return true
+
+
+## Records one catch: bumps the catch log and adds the fish's value to "fish".
+func record_catch(fish: FishData) -> void:
+	caught[fish.id] = int(caught.get(fish.id, 0)) + 1
+	add("fish", fish.value)
+
+
+func reset() -> void:
+	amounts.clear()
+	caught.clear()
+	changed.emit()
+
+
+func get_state() -> Dictionary:
+	return {"amounts": amounts, "caught": caught}
+
+
+func set_state(d: Dictionary) -> void:
+	amounts.clear()
+	caught.clear()
+	var a: Dictionary = d.get("amounts", {})
+	for id in a:
+		amounts[str(id)] = int(a[id])
+	var c: Dictionary = d.get("caught", {})
+	for id in c:
+		caught[str(id)] = int(c[id])
+	changed.emit()

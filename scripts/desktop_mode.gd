@@ -110,15 +110,15 @@ func _update_passthrough() -> void:
 ## One polygon: the island silhouette merged with the dock rectangle, following the
 ## sloped underside so the empty corners beside the dock stay click-through.
 func _interactive_polygon(dock: Rect2) -> PackedVector2Array:
-	# Island silhouette: [headroom apex, right, right+band, rock tip, left+band, left].
+	# Island shape: [left top, apex, right top, right low, rock tip, left low].
 	var shape := terrarium.mask_polygon()
 	var origin := terrarium.global_position
-	var apex := origin + shape[0]
-	var right := origin + shape[1]
-	var rb := origin + shape[2]
-	var bb := origin + shape[3]
-	var lb := origin + shape[4]
-	var left := origin + shape[5]
+	var left_top := origin + shape[0]
+	var apex := origin + shape[1]
+	var right_top := origin + shape[2]
+	var rb := origin + shape[3]
+	var bb := origin + shape[4]
+	var lb := origin + shape[5]
 
 	# The dock must overlap the tip of the rock so both shapes form one polygon.
 	var x_r := _edge_x(rb, bb, dock.position.y)
@@ -130,14 +130,14 @@ func _interactive_polygon(dock: Rect2) -> PackedVector2Array:
 		return PackedVector2Array()
 
 	var pts := PackedVector2Array([
-		apex, right, rb,
+		left_top, apex, right_top, rb,
 		Vector2(x_r, dock.position.y),
 		Vector2(dock.end.x, dock.position.y),
 		dock.end,
 		Vector2(dock.position.x, dock.end.y),
 		Vector2(dock.position.x, dock.position.y),
 		Vector2(x_l, dock.position.y),
-		lb, left])
+		lb])
 
 	# Window pixels differ from canvas units if the window was scaled.
 	var win := get_window()

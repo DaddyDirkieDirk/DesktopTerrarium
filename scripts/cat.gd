@@ -1,0 +1,577 @@
+class_name Cat
+extends Node2D
+## The cat who lives on the island: a humanoid cat driven by a small state machine.
+##
+##   IDLE ──> WANDER ───────────────┐
+##     │  └─> WALK_TO_SPOT ─> FISH  ├─> back to IDLE
+##     │  └─> WALK_TO_SPOT ─> NAP ──┘
+##     └── (click, from any state) ─> REACT ─> resumes what it was doing
+##
+## Art: if res://art/cat/cat_frames.tres exists (a SpriteFrames with the animations in
+## ANIMATIONS) it is used; otherwise the placeholder shapes below are drawn. See
+## art/cat/README.md. Cost: nothing runs per frame while the cat sits, naps or idles.
+
+signal reacted
+signal caught(fish: FishData)
+
+enum State { IDLE, WANDER, WALK_TO_SPOT, FISH, NAP, REACT }
+
+const FRAMES_PATH := "res://art/cat/cat_frames.tres"
+## The animation slots real art should provide.
+const ANIMATIONS := ["idle", "walk", "sit", "fish", "nap", "react"]
+
+const FUR := Color(0.93, 0.62, 0.28)
+const FUR_DARK := Color(0.76, 0.44, 0.17)
+const CREAM := Color(0.99, 0.91, 0.76)
+const TUNIC := Color(0.28, 0.56, 0.62)
+const TUNIC_DARK := Color(0.20, 0.42, 0.48)
+const PANTS := Color(0.36, 0.32, 0.50)
+const INK := Color(0.16, 0.12, 0.12)
+const PINK := Color(0.96, 0.60, 0.65)
+
+var terrarium: Terrarium
+var display_name := Tuning.CAT_NAME
+var state := State.IDLE
+var facing := 1.0  # 1 = right, -1 = left
+var stamina := 1.0
+var mood := 0.5
+## When on, the sitting cat plays "fish" (rod out, line hanging) instead of "sit".
+var fishing_enabled := Tuning.FISHING_ENABLED
+var cell := Vector2i.ZERO
+
+var _pending := State.IDLE  # what to do on arriving at a spot
+var _spot := {}
+var _target := Vector2.ZERO
+var _state_len := 0.0  # game seconds the current timed state was set for
+var _resume := State.IDLE  # state to go back to after a click
+var _resume_left := 0.0  # game seconds that state had left when the click interrupted it
+var _saved := {}  # state from the save file, applied in _ready
+var _last_pick := -1  # last activity chosen (0 wander, 1 fish, 2 nap), to avoid repeats
+var _timer: Timer
+var _bite_timer: Timer
+var _bite_t := 0.0  # 1 -> 0 while the bobber is bobbing, before the catch comes up
+var _rng := RandomNumberGenerator.new()
+var _t := 0.0
+var _react_t := 0.0
+var _anim := "idle"
+var _sprite: AnimatedSprite2D
+var _f := 1.0  # facing used while drawing
+
+
+func _ready() -> void:
+	_timer = Timer.new()
+	_timer.one_shot = true
+	_timer.timeout.connect(_on_timer)
+	add_child(_timer)
+	_bite_timer = Timer.new()
+	_bite_timer.one_shot = true
+	_bite_timer.timeout.connect(_on_bite_timer)
+	add_child(_bite_timer)
+	_rng.randomize()
+	if ResourceLoader.exists(FRAMES_PATH):
+		var frames := load(FRAMES_PATH) as SpriteFrames
+		if frames != null:
+			_sprite = AnimatedSprite2D.new()
+			_sprite.sprite_frames = frames
+			_sprite.offset = Tuning.CAT_SPRITE_OFFSET
+			add_child(_sprite)
+	set_process(false)
+	cell = terrarium.pos_to_cell(position)
+	if not _restore():
+		_enter(State.IDLE)
+
+
+# ------------------------------------------------------------------ public
+
+func react() -> void:
+	if state != State.REACT:
+		_resume = state
+		_resume_left = _timer.time_left * TimeSystem.speed() if not _timer.is_stopped() else 0.0
+	_timer.stop()
+	mood = minf(1.0, mood + Tuning.CAT_MOOD_PER_CLICK)
+	terrarium.spawn_fx("heart", position + Vector2(0, -14))
+	Sfx.play("cat_react")
+	_enter(State.REACT)
+	reacted.emit()
+
+
+## True if a point (island-local) is on the cat's body.
+func hit_test(local_pos: Vector2) -> bool:
+	return Rect2(position + Vector2(-22, -66), Vector2(44, 76)).has_point(local_pos)
+
+
+func status_text() -> String:
+	var s := ""
+	match state:
+		State.IDLE:
+			s = "Standing around"
+		State.WANDER:
+			s = "Out for a stroll"
+		State.WALK_TO_SPOT:
+			s = "Heading to the edge" if _pending == State.FISH else "Looking for a cosy spot"
+		State.FISH:
+			s = "Fishing" if fishing_enabled else "Sitting at the edge"
+		State.NAP:
+			s = "Napping"
+		State.REACT:
+			s = "Delighted"
+	if mood > 0.75:
+		s += " (happy)"
+	elif mood < 0.25:
+		s += " (grumpy)"
+	return s
+
+
+## Saved so that closing and reopening the game puts her back doing the same thing.
+func get_state() -> Dictionary:
+	# A click mid-reaction saves what she was doing before it.
+	var s := _resume if state == State.REACT else state
+	var spot_data := {}
+	if not _spot.is_empty():
+		var off: Vector2 = _spot["offset"]
+		spot_data = {"cell": [_spot["cell"].x, _spot["cell"].y], "facing": _spot["facing"],
+			"offset": [off.x, off.y]}
+	return {
+		"x": position.x, "y": position.y, "facing": facing,
+		"stamina": stamina, "mood": mood,
+		"state": s, "pending": _pending,
+		"tx": _target.x, "ty": _target.y, "spot": spot_data,
+		# Game seconds left on the current timed state.
+		"left": _resume_left if state == State.REACT else (_timer.time_left * TimeSystem.speed() if not _timer.is_stopped() else 0.0),
+		"last_pick": _last_pick,
+	}
+
+
+## Called before the cat enters the tree; the state is applied in _ready (see _restore).
+func set_state(d: Dictionary) -> void:
+	_saved = d
+	if d.has("x") and d.has("y"):
+		position = Vector2(float(d["x"]), float(d["y"]))
+	var f := float(d.get("facing", facing))
+	facing = 1.0 if f >= 0.0 else -1.0
+	stamina = clampf(float(d.get("stamina", stamina)), 0.0, 1.0)
+	mood = clampf(float(d.get("mood", mood)), 0.0, 1.0)
+	_last_pick = int(d.get("last_pick", -1))
+
+
+## Puts her back in the saved state. Returns false if the save has none (older saves).
+func _restore() -> bool:
+	if not _saved.has("state"):
+		return false
+	var s := clampi(int(_saved["state"]), 0, State.size() - 1) as State
+	_resume = State.IDLE
+	match s:
+		State.WANDER, State.WALK_TO_SPOT:
+			_target = Vector2(float(_saved.get("tx", position.x)), float(_saved.get("ty", position.y)))
+			_pending = clampi(int(_saved.get("pending", State.IDLE)), 0, State.size() - 1) as State
+			var sp: Dictionary = _saved.get("spot", {})
+			if s == State.WALK_TO_SPOT:
+				if not (sp.has("cell") and sp.has("offset")):
+					return false  # a walk to a spot without a spot cannot be resumed
+				_spot = {"cell": Vector2i(int(sp["cell"][0]), int(sp["cell"][1])),
+					"facing": float(sp.get("facing", 1.0)),
+					"offset": Vector2(float(sp["offset"][0]), float(sp["offset"][1]))}
+			state = s
+			_begin_walk()
+			_apply_anim()
+		State.IDLE, State.FISH, State.NAP:
+			state = s
+			_start_timer(maxf(1.0, float(_saved.get("left", 5.0))))
+			_apply_anim()
+		_:
+			return false  # REACT is never saved
+	return true
+
+
+# ------------------------------------------------------------ state machine
+
+func _enter(s: State) -> void:
+	state = s
+	_bite_timer.stop()
+	_bite_t = 0.0
+	match s:
+		State.IDLE:
+			_start_timer(randf_range(Tuning.CAT_IDLE_MIN, Tuning.CAT_IDLE_MAX))
+		State.WANDER:
+			_target = terrarium.cell_to_pos(
+				terrarium.cat_wander_cell(cell, Tuning.CAT_WANDER_RADIUS))
+			_begin_walk()
+		State.WALK_TO_SPOT:
+			_begin_walk()
+		State.FISH:
+			_start_timer(randf_range(Tuning.CAT_SIT_MIN, Tuning.CAT_SIT_MAX))
+			_schedule_bite()
+		State.NAP:
+			_start_timer(randf_range(Tuning.CAT_NAP_MIN, Tuning.CAT_NAP_MAX))
+		State.REACT:
+			_react_t = 1.0
+			set_process(true)
+	_apply_anim()
+
+
+## Timed states cost nothing while they wait: a Timer, not a per-frame countdown.
+func _start_timer(game_seconds: float) -> void:
+	_state_len = game_seconds
+	_timer.start(maxf(0.05, game_seconds / TimeSystem.speed()))
+
+
+func _on_timer() -> void:
+	match state:
+		State.IDLE:
+			stamina = maxf(0.0, stamina - Tuning.CAT_STAMINA_REST_DRAIN * _state_len)
+			_drift_mood(_state_len)
+			_choose_next()
+		State.FISH:
+			stamina = maxf(0.0, stamina - Tuning.CAT_STAMINA_REST_DRAIN * _state_len)
+			_drift_mood(_state_len)
+			_enter(State.IDLE)
+		State.NAP:
+			stamina = minf(1.0, stamina + Tuning.CAT_STAMINA_NAP_RESTORE * _state_len)
+			_drift_mood(_state_len)
+			_enter(State.IDLE)
+
+
+func _choose_next() -> void:
+	if stamina < Tuning.CAT_TIRED_BELOW:
+		_go_nap()
+		return
+	var nap_weight := Tuning.CAT_WEIGHT_NAP
+	if TimeSystem.is_night():
+		nap_weight *= Tuning.CAT_NIGHT_NAP_BOOST
+	var weights := [Tuning.CAT_WEIGHT_WANDER, Tuning.CAT_WEIGHT_FISH, nap_weight, Tuning.CAT_WEIGHT_IDLE]
+	# Never fish or nap twice in a row: she should move on to something else.
+	if _last_pick == 1 or _last_pick == 2:
+		weights[_last_pick] = 0.0
+	var total := 0.0
+	for w in weights:
+		total += w
+	var r := randf() * total
+	var pick := weights.size() - 1
+	for i in weights.size():
+		r -= weights[i]
+		if r <= 0.0:
+			pick = i
+			break
+	_last_pick = pick if pick < 3 else -1
+	match pick:
+		0:
+			_enter(State.WANDER)
+		1:
+			_go_fish()
+		2:
+			_go_nap()
+		_:
+			_enter(State.IDLE)
+
+
+func _go_fish() -> void:
+	_walk_to_spot(terrarium.cat_edge_spot(cell), State.FISH)
+
+
+func _go_nap() -> void:
+	_walk_to_spot(terrarium.cat_nap_spot(), State.NAP)
+
+
+func _walk_to_spot(spot: Dictionary, then: State) -> void:
+	_spot = spot
+	_pending = then
+	_target = terrarium.cell_to_pos(spot["cell"]) + spot["offset"]
+	_enter(State.WALK_TO_SPOT)
+
+
+func _begin_walk() -> void:
+	_timer.stop()
+	if absf(_target.x - position.x) > 1.0:
+		facing = signf(_target.x - position.x)
+	set_process(true)
+
+
+func _arrive() -> void:
+	position = _target
+	cell = terrarium.pos_to_cell(position)
+	if state == State.WALK_TO_SPOT and not _spot.is_empty():
+		facing = _spot["facing"]
+		var next := _pending
+		_spot = {}
+		_enter(next)
+	else:
+		_enter(State.IDLE)
+
+
+func _after_react() -> void:
+	match _resume:
+		State.WANDER, State.WALK_TO_SPOT:
+			state = _resume  # keep walking to the same target
+			_apply_anim()
+		_:
+			# IDLE, FISH, NAP carry on with the time they had left.
+			state = _resume
+			_start_timer(maxf(1.0, _resume_left))
+			if state == State.FISH:
+				_schedule_bite()
+			_apply_anim()
+
+
+# ---------------------------------------------------------------- fishing
+
+## The next bite comes after a random wait. A Timer, so waiting costs nothing.
+func _schedule_bite() -> void:
+	if not fishing_enabled:
+		return
+	_bite_t = 0.0
+	_bite_timer.start(maxf(0.05, randf_range(Tuning.FISH_WAIT_MIN, Tuning.FISH_WAIT_MAX)
+		/ TimeSystem.speed()))
+
+
+func _on_bite_timer() -> void:
+	if state == State.FISH:
+		_bite_t = 1.0  # the bobber bobs for a moment, then the catch comes up
+		set_process(true)
+
+
+## Where the hook hangs, relative to the cat's feet.
+func hook_local() -> Vector2:
+	var tip := Vector2(Tuning.CAT_ROD_TIP.x * facing, Tuning.CAT_ROD_TIP.y)
+	var bob := absf(sin(_t * 16.0)) * 6.0 if _bite_t > 0.0 else 0.0
+	return tip + Vector2(0, Tuning.FISH_LINE_LENGTH + bob)
+
+
+func _catch() -> void:
+	var fish := Content.pick_fish(_rng, TimeSystem.is_night())
+	Inventory.record_catch(fish)
+	mood = minf(1.0, mood + 0.04)
+	var at := position + hook_local()
+	terrarium.spawn_fx("fish_pop", at, {"color": fish.color, "text": "+%d" % fish.value, "dir": -facing})
+	if fish.rarity >= Tuning.FISH_TOAST_MIN_RARITY:
+		terrarium.toast.emit("%s caught a %s! (%s)" % [display_name, fish.display_name, fish.rarity_name()])
+		terrarium.spawn_fx("sparkle", at)
+	Sfx.play("fish_catch")
+	caught.emit(fish)
+
+
+## Fishing while the game was closed: she spends a share of the time fishing and
+## lands catches at the normal rate. Returns {"count", "fish", "best"}.
+func simulate_offline(game_seconds: float) -> Dictionary:
+	var cycle := (Tuning.FISH_WAIT_MIN + Tuning.FISH_WAIT_MAX) * 0.5 + Tuning.FISH_BITE_SECONDS
+	var n := mini(int(game_seconds * Tuning.FISH_OFFLINE_FRACTION / cycle), Tuning.FISH_OFFLINE_MAX_CATCHES)
+	var total := 0
+	var best: FishData = null
+	for i in n:
+		var fish := Content.pick_fish(_rng, _rng.randf() < 0.4)  # roughly the night share
+		Inventory.record_catch(fish)
+		total += fish.value
+		if best == null or fish.rarity > best.rarity or (fish.rarity == best.rarity and fish.value > best.value):
+			best = fish
+	return {"count": n, "fish": total, "best": best}
+
+
+func _drift_mood(game_seconds: float) -> void:
+	mood = move_toward(mood, 0.5, Tuning.CAT_MOOD_DRIFT * game_seconds)
+
+
+# --------------------------------------------------------------- per frame
+
+## Only runs while walking or reacting; the cat switches it off otherwise.
+func _process(delta: float) -> void:
+	_t += delta
+	match state:
+		State.REACT:
+			_react_t -= delta / Tuning.CAT_REACT_SECONDS
+			if _react_t <= 0.0:
+				_react_t = 0.0
+				_after_react()
+		State.WANDER, State.WALK_TO_SPOT:
+			_walk()
+		State.FISH:
+			# Per-frame only while the bobber bobs; then the catch comes up.
+			if _bite_t > 0.0:
+				_bite_t -= delta / Tuning.FISH_BITE_SECONDS
+				if _bite_t <= 0.0:
+					_bite_t = 0.0
+					_catch()
+					_schedule_bite()
+					set_process(false)
+			else:
+				set_process(false)
+		_:
+			set_process(false)
+	queue_redraw()
+
+
+func _walk() -> void:
+	var dt := TimeSystem.game_delta
+	var to := _target - position
+	var tired_factor := lerpf(0.6, 1.0, stamina)
+	var step := Tuning.CAT_SPEED * tired_factor * dt
+	stamina = maxf(0.0, stamina - Tuning.CAT_STAMINA_WALK_DRAIN * dt)
+	if to.length() <= step:
+		_arrive()
+		return
+	position += to.normalized() * step
+	cell = terrarium.pos_to_cell(position)
+	if absf(to.x) > 1.0:
+		facing = signf(to.x)
+	if _sprite != null:
+		_sprite.flip_h = facing < 0.0
+
+
+# -------------------------------------------------------------------- art
+
+func _anim_for(s: State) -> String:
+	match s:
+		State.WANDER, State.WALK_TO_SPOT:
+			return "walk"
+		State.FISH:
+			return "fish" if fishing_enabled else "sit"
+		State.NAP:
+			return "nap"
+		State.REACT:
+			return "react"
+	return "idle"
+
+
+func _apply_anim() -> void:
+	_anim = _anim_for(state)
+	if _sprite != null:
+		_sprite.flip_h = facing < 0.0
+		if _sprite.sprite_frames.has_animation(_anim):
+			_sprite.visible = true
+			_sprite.play(_anim)
+		else:
+			_sprite.visible = false  # no art for this slot yet: use the placeholder
+	queue_redraw()
+
+
+# ------------------------------------------------------- placeholder drawing
+
+func _draw() -> void:
+	# The line hangs from Tuning.CAT_ROD_TIP whether the cat is placeholder or real art.
+	if state == State.FISH and fishing_enabled:
+		_draw_line()
+	if _sprite != null and _sprite.visible:
+		return
+	_f = facing
+	_ellipse(Vector2.ZERO, 15, 6, Color(0, 0, 0, 0.2))
+	match _anim:
+		"walk":
+			_pose_stand(true, 0.0, false)
+		"sit":
+			_pose_sit(false)
+		"fish":
+			_pose_sit(true)
+		"nap":
+			_pose_nap()
+		"react":
+			_pose_stand(false, sin(_react_t * PI) * 16.0, true)
+		_:
+			_pose_stand(false, 0.0, false)
+
+
+## Fishing line, bobber and hook, hanging in open air below the island edge.
+func _draw_line() -> void:
+	var tip := Vector2(Tuning.CAT_ROD_TIP.x * facing, Tuning.CAT_ROD_TIP.y)
+	var hook := hook_local()
+	var tug := sin(_t * 22.0) * 2.5 * _bite_t if _bite_t > 0.0 else 0.0
+	hook.x += tug
+	draw_line(tip, hook, Color(1, 1, 1, 0.8), 1.2)
+	var bob := hook - Vector2(0, 14)
+	bob.x = lerpf(tip.x, hook.x, 0.82)
+	draw_circle(bob, 4.5, Color(0.96, 0.96, 0.96))
+	draw_circle(bob + Vector2(0, -1.5), 3.3, Color(0.92, 0.25, 0.25))
+	draw_line(hook, hook + Vector2(0, 5), Color(0.8, 0.8, 0.85), 1.2)
+
+
+## Point in the cat's own space; x is mirrored with the facing.
+func _p(x: float, y: float) -> Vector2:
+	return Vector2(x * _f, y)
+
+
+func _ellipse(c: Vector2, rx: float, ry: float, col: Color) -> void:
+	draw_set_transform(c, 0.0, Vector2(rx, ry))
+	draw_circle(Vector2.ZERO, 1.0, col)
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+func _pose_stand(walking: bool, jump: float, cheering: bool) -> void:
+	var phase := _t * 9.0
+	var swing := sin(phase) * 5.0 if walking else 0.0
+	var lift := -(absf(sin(phase)) * 2.0 if walking else 0.0) - jump
+	# Tail.
+	var tail := PackedVector2Array([
+		_p(-7, -24 + lift), _p(-17, -26 + lift),
+		_p(-23, -36 + lift), _p(-20, -46 + lift + (sin(phase * 0.5) * 3.0 if walking else 0.0))])
+	draw_polyline(tail, FUR_DARK, 5.0, true)
+	draw_circle(tail[3], 3.0, CREAM)
+	# Far arm, legs, body, near arm, head.
+	var far_hand := _p(-12, -57 + lift) if cheering else _p(-9 + swing * 0.6, -28 + lift)
+	draw_line(_p(-6, -40 + lift), far_hand, FUR_DARK, 4.0)
+	draw_line(_p(-3, -20 + lift), _p(-3 + swing, -2), PANTS, 6.0)
+	draw_line(_p(4, -20 + lift), _p(4 - swing, -2), PANTS, 6.0)
+	_ellipse(_p(-3 + swing, -2), 5, 3, FUR_DARK)
+	_ellipse(_p(4 - swing, -2), 5, 3, FUR_DARK)
+	_ellipse(_p(0, -31 + lift), 9, 12, TUNIC)
+	draw_line(_p(-8, -26 + lift), _p(8, -26 + lift), TUNIC_DARK, 2.0)
+	var near_hand := _p(13, -58 + lift) if cheering else _p(9 - swing * 0.6, -27 + lift)
+	draw_line(_p(6, -40 + lift), near_hand, FUR, 4.0)
+	_head(_p(2, -53 + lift), false, cheering)
+	if cheering:
+		draw_string(ThemeDB.fallback_font, _p(-3, -76 + lift), "!", HORIZONTAL_ALIGNMENT_LEFT,
+			-1, 18, Color(1.0, 0.85, 0.3))
+
+
+func _pose_sit(with_rod: bool) -> void:
+	draw_polyline(PackedVector2Array([_p(-8, -6), _p(-20, -4), _p(-27, -11)]), FUR_DARK, 5.0, true)
+	draw_line(_p(-4, -9), _p(14, -4), PANTS, 6.0)
+	_ellipse(_p(17, -3), 5, 3, FUR_DARK)
+	draw_line(_p(-6, -30), _p(-6, -14), FUR_DARK, 4.0)
+	_ellipse(_p(0, -21), 9, 12, TUNIC)
+	draw_line(_p(-8, -16), _p(8, -16), TUNIC_DARK, 2.0)
+	if with_rod:
+		draw_line(_p(6, -30), _p(17, -23), FUR, 4.0)
+		draw_line(_p(14, -24), _p(Tuning.CAT_ROD_TIP.x, Tuning.CAT_ROD_TIP.y), Color(0.45, 0.30, 0.18), 2.0)
+	else:
+		draw_line(_p(6, -30), _p(12, -13), FUR, 4.0)
+	_head(_p(2, -42), false, false)
+
+
+func _pose_nap() -> void:
+	draw_polyline(PackedVector2Array([_p(18, -8), _p(27, -13), _p(23, -21), _p(14, -18)]),
+		FUR_DARK, 5.0, true)
+	_ellipse(_p(2, -8), 17, 8, TUNIC)
+	_ellipse(_p(15, -6), 6, 4, PANTS)
+	draw_line(_p(-4, -10), _p(6, -4), FUR, 4.0)
+	_head(_p(-16, -10), true, false)
+	var font := ThemeDB.fallback_font
+	draw_string(font, _p(-8, -30), "z", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(1, 1, 1, 0.85))
+	draw_string(font, _p(0, -40), "Z", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(1, 1, 1, 0.7))
+
+
+## Head, ears and face centred on `c` (already in cat space).
+func _head(c: Vector2, asleep: bool, open_mouth: bool) -> void:
+	var f := _f
+	# Ears.
+	draw_colored_polygon(PackedVector2Array([
+		c + Vector2(-8 * f, -7), c + Vector2(-6 * f, -18), c + Vector2(0, -9)]), FUR)
+	draw_colored_polygon(PackedVector2Array([
+		c + Vector2(-6.5 * f, -8), c + Vector2(-5.5 * f, -14.5), c + Vector2(-2 * f, -9.5)]), PINK)
+	draw_colored_polygon(PackedVector2Array([
+		c + Vector2(3 * f, -10), c + Vector2(8 * f, -18), c + Vector2(11 * f, -6)]), FUR)
+	draw_colored_polygon(PackedVector2Array([
+		c + Vector2(5 * f, -10.5), c + Vector2(8 * f, -15), c + Vector2(9.5 * f, -8)]), PINK)
+	# Head and face.
+	draw_circle(c, 11.0, FUR)
+	_ellipse(c + Vector2(6 * f, 4), 5, 4, CREAM)
+	for ex in [0.0, 8.0]:
+		var e := c + Vector2(ex * f, -1)
+		if asleep:
+			draw_line(e + Vector2(-2, 0), e + Vector2(2, 0), INK, 1.5)
+		else:
+			draw_circle(e, 2.0, INK)
+			draw_circle(e + Vector2(0.6 * f, -0.7), 0.7, Color.WHITE)
+	draw_circle(c + Vector2(9.5 * f, 2.5), 1.4, PINK)
+	if open_mouth:
+		_ellipse(c + Vector2(7 * f, 6.5), 2, 2.5, INK)
+	else:
+		draw_line(c + Vector2(7 * f, 5), c + Vector2(9 * f, 6.5), INK, 1.0)
+	draw_line(c + Vector2(11 * f, 3), c + Vector2(18 * f, 1), Color(1, 1, 1, 0.6), 1.0)
+	draw_line(c + Vector2(11 * f, 4.5), c + Vector2(18 * f, 5.5), Color(1, 1, 1, 0.6), 1.0)

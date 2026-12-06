@@ -40,6 +40,7 @@ var decor_nodes: Array[Decor] = []
 var blocked := {}  # Vector2i -> true, cells taken by rocks / flower patches
 var creatures: Array[Creature] = []
 var combo_progress := {}  # combination id -> seconds
+var cat: Cat
 
 var _drag := false
 var _entities: Node2D
@@ -98,15 +99,24 @@ func dock_top_y() -> float:
 	return global_position.y + tip().y - Tuning.DOCK_OVERLAP
 
 
-## Clickable silhouette (island-local): the diamond top with headroom for tall
-## things, the earth band, and a simplified rocky underside.
+## The window's visible-and-clickable shape (island-local), clockwise:
+## [left top, apex, right top, right low, rock tip, left low].
+## On Windows everything outside it is not drawn, so it is deliberately generous:
+## headroom for tall plants and the cat, and room beside and under the side corners
+## for the fishing rod and line. Only the empty corners cost clicks on windows behind.
 func mask_polygon() -> PackedVector2Array:
 	var top := corner(-0.5, -0.5)
 	var right := corner(GRID - 0.5, -0.5)
 	var left := corner(-0.5, GRID - 0.5)
-	var band := Vector2(0, Tuning.THICKNESS)
+	var side := Tuning.MASK_SIDE_PAD
+	var low := Tuning.THICKNESS + Tuning.MASK_LINE_DEPTH
 	return PackedVector2Array([
-		top + Vector2(0, -Tuning.OBJECT_PAD), right, right + band, tip(), left + band, left])
+		left + Vector2(-side, -Tuning.MASK_CORNER_HEAD),
+		top + Vector2(0, -Tuning.OBJECT_PAD),
+		right + Vector2(side, -Tuning.MASK_CORNER_HEAD),
+		right + Vector2(side, low),
+		tip(),
+		left + Vector2(-side, low)])
 
 
 # ---------------------------------------------------------------- queries
@@ -246,10 +256,13 @@ func entities_of(species_id: String) -> Array:
 	return out
 
 
-func spawn_fx(kind: String, pos: Vector2) -> void:
+## `opts` can set Fx properties: {"color": Color, "text": String, "dir": float}.
+func spawn_fx(kind: String, pos: Vector2, opts: Dictionary = {}) -> void:
 	var f := Fx.new()
 	f.kind = kind
 	f.position = pos
+	for key in opts:
+		f.set(key, opts[key])
 	add_child(f)
 
 
@@ -258,7 +271,55 @@ func new_island(seed_value: int) -> void:
 	clear_all()
 	island_seed = seed_value
 	IslandGenerator.generate(seed_value, self)
+	_ensure_cat({})
 	queue_redraw()
+
+
+## The cat lives on every island. `state` is its saved state, or empty for a new cat.
+func _ensure_cat(state: Dictionary) -> void:
+	if cat != null:
+		cat.queue_free()
+	cat = Cat.new()
+	cat.terrarium = self
+	cat.position = cell_to_pos(Tuning.CAT_START_CELL)
+	cat.set_state(state)
+	_entities.add_child(cat)
+
+
+# ---------------------------------------------------------------- cat spots
+
+## A random free cell near `from` for the cat to stroll to.
+func cat_wander_cell(from: Vector2i, radius: int) -> Vector2i:
+	var options: Array[Vector2i] = []
+	for dx in range(-radius, radius + 1):
+		for dy in range(-radius, radius + 1):
+			var c := from + Vector2i(dx, dy)
+			if c != from and in_bounds(c) and is_free_for_plant(c):
+				options.append(c)
+	return options.pick_random() if not options.is_empty() else from
+
+
+## Where the cat sits to fish: the two side corners, where a line hangs in open air.
+## Prefers the corner she is not already at, so she actually goes somewhere.
+func cat_edge_spot(from: Vector2i) -> Dictionary:
+	var spots := [
+		{"cell": Tuning.FISH_CELL_LEFT, "facing": -1.0, "offset": Vector2(-30, 0)},
+		{"cell": Tuning.FISH_CELL_RIGHT, "facing": 1.0, "offset": Vector2(30, 0)},
+	]
+	var elsewhere := spots.filter(func(s: Dictionary) -> bool:
+		var d: Vector2i = (s["cell"] - from).abs()
+		return maxi(d.x, d.y) > 1)
+	return (elsewhere if not elsewhere.is_empty() else spots).pick_random()
+
+
+## A cosy empty cell close to the house for napping.
+func cat_nap_spot() -> Dictionary:
+	var free := free_plant_cells()
+	var home := Tuning.HOUSE_CELL
+	free.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
+		return (a - home).length_squared() < (b - home).length_squared())
+	var c: Vector2i = free[randi_range(0, mini(2, free.size() - 1))] if not free.is_empty() else Tuning.CAT_START_CELL
+	return {"cell": c, "facing": [-1.0, 1.0].pick_random(), "offset": Vector2.ZERO}
 
 
 func clear_all() -> void:
@@ -348,6 +409,10 @@ func _input(event: InputEvent) -> void:
 
 	if mb.pressed:
 		if _over_ui(mb.position):
+			return
+		# The cat is taller than a tile, so test its body before looking at the cell.
+		if held == null and cat != null and cat.hit_test(get_local_mouse_position()):
+			cat.react()
 			return
 		var c := _cell_at_mouse()
 		if c != NO_CELL:
@@ -492,6 +557,9 @@ func _emit_info() -> void:
 func _info_text() -> String:
 	if held != null:
 		return "Placing %s - click a tile (right-click or Esc to cancel)" % held.display_name
+	if cat != null and not _over_ui(get_viewport().get_mouse_position()) \
+			and cat.hit_test(get_local_mouse_position()):
+		return "%s - %s. Click to say hi." % [cat.display_name, cat.status_text()]
 	if hover != NO_CELL:
 		var cr := creature_at(hover)
 		if cr != null:
@@ -593,6 +661,7 @@ func get_state() -> Dictionary:
 		"entities": ents,
 		"decor": decor,
 		"combo_progress": combo_progress,
+		"cat": cat.get_state() if cat != null else {},
 	}
 
 
@@ -618,6 +687,7 @@ func set_state(d: Dictionary) -> void:
 			continue
 		add_entity(sp, c, e.get("st", {}))
 	combo_progress = d.get("combo_progress", {})
+	_ensure_cat(d.get("cat", {}))  # saves from before the cat existed just get a new one
 	queue_redraw()
 
 
@@ -630,6 +700,10 @@ func _draw() -> void:
 	var front := corner(GRID - 0.5, GRID - 0.5)
 	var band := Vector2(0, Tuning.THICKNESS)
 	var bottom := tip()
+
+	# Soft clouds beside the side corners, where the fishing line hangs.
+	_draw_cloud(left + Vector2(-14, 50), 1.0)
+	_draw_cloud(right + Vector2(14, 50), -1.0)
 
 	_draw_underside(left + band, front + band, right + band, bottom)
 
@@ -688,3 +762,16 @@ func _draw_underside(left_b: Vector2, front_b: Vector2, right_b: Vector2, bottom
 	draw_line(front_b + Vector2(22, 6), front_b + Vector2(18, 30), crack, 2.0)
 	draw_line(front_b + Vector2(-70, 2), front_b + Vector2(-62, 22), crack, 2.0)
 	draw_line(front_b + Vector2(80, 2), front_b + Vector2(70, 20), crack, 2.0)
+
+
+## A small static cloud puff. `side` mirrors the shape (1 left, -1 right).
+## Keep it inside Tuning.MASK_SIDE_PAD: on Windows anything outside the click-through
+## shape is not drawn.
+func _draw_cloud(c: Vector2, side: float) -> void:
+	var puffs := [
+		[Vector2(0, 0), 15.0], [Vector2(-13 * side, 5), 10.5],
+		[Vector2(11 * side, 4.5), 11.0], [Vector2(1.5 * side, 8), 12.5]]
+	for p in puffs:
+		draw_circle(c + p[0], p[1], Color(1, 1, 1, 0.50))
+	for p in puffs:
+		draw_circle(c + p[0] + Vector2(0, -2), p[1] * 0.72, Color(1, 1, 1, 0.45))

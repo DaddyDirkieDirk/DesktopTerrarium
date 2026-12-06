@@ -34,6 +34,19 @@ species unlocked by pairings), charm (everything reacts to touch, light and time
 - **Offline progress.** On launch the island simulates `min(time away, 8h) * OFFLINE_EFFICIENCY`
   in `OFFLINE_STEP` chunks (plant growth, spawning, day/night). Critters just stay put.
 
+## The cat
+
+`scripts/cat.gd` (`Cat`) is a humanoid cat driven by a state machine: IDLE, WANDER, WALK_TO_SPOT (then FISH or NAP),
+and REACT (a click, which resumes whatever it was doing). Stamina (walking tires, napping restores) and mood (clicks
+cheer it up, drifts back to neutral) are minimal. Timed states use a `Timer`; the cat only runs per frame while walking
+or reacting. All its numbers are in `Tuning` (`CAT_*`).
+
+- **Art slots:** `art/cat/README.md`. Drop a `SpriteFrames` at `res://art/cat/cat_frames.tres` with animations
+  `idle`, `walk`, `sit`, `fish`, `nap`, `react`; missing ones fall back to the placeholder drawing.
+- **Sound hooks:** `Sfx.play("id")` plays `res://audio/sfx/<id>.ogg|wav|mp3` if present, else nothing (`audio/sfx/README.md`).
+- **Spots:** fishing happens at the two side corners (`Tuning.FISH_CELL_LEFT/RIGHT`) so the line can hang in open air;
+  napping happens near the house cell. Both, plus the house and windmill cells, are reserved from plant spawning.
+
 ## Idle CPU
 
 Drawing a frame in a transparent window is the expensive part (about 1% of a core per frame per
@@ -41,6 +54,21 @@ second on the dev machine), so the game draws as few frames as possible: the eng
 mode skips frames where nothing changed, the frame cap is `IDLE_FPS` unless there was mouse or
 keyboard input in the last `INTERACTIVE_HOLD` seconds, critters rest 10-30 game seconds between
 strolls, and the clock and day/night tint refresh every couple of seconds.
+
+## Fishing
+
+At a side corner the cat sits with a rod; the line and bobber hang below the island in open air. While in the FISH state
+a bite timer fires after a random wait (`FISH_WAIT_MIN/MAX`, game seconds), a short tug animation plays, and a fish is
+drawn from `Content.pick_fish` (weighted by rarity; some fish are more common at night). A catch calls
+`Inventory.record_catch` (adds the fish's `value` to the "fish" resource and bumps the catch log), pops a fish effect and
+plays the `fish_catch` sound hook. Rare catches also show a toast. Offline, fishing is simulated at
+`FISH_OFFLINE_FRACTION` of the counted time, capped by `FISH_OFFLINE_MAX_CATCHES`. Fish types are `.tres` files in
+`content/fish/`. The cat's state, position and timers are saved and restored on launch.
+
+`Inventory` (autoload) holds resources and the catch log; `can_afford` / `spend` are for upgrade costs in Phase 4.
+
+**Window mask note:** on Windows the click-through mask is a window region, which clips drawing as well as input.
+Everything visible (cat, rod, line, future windmill blades) must fit inside `Terrarium.mask_polygon()`; tune `MASK_*` in `Tuning`.
 
 ## Save file
 
@@ -53,6 +81,6 @@ way and a new island is started, with a message shown to the player.
 ## Roadmap (this is the current plan)
 
 1. Auto-populated island, placement behind a flag - done.
-2. Cat character with a state machine and swappable art slots.
-3. Fishing off the island edge and a fish resource (fish types as data).
+2. Cat character with a state machine and swappable art slots - done.
+3. Fishing off the island edge and a fish resource (fish types as data) - done.
 4. House, then a broken windmill with data-defined upgrade tiers.

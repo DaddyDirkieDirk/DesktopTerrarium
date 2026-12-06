@@ -5,6 +5,10 @@ extends Node2D
 const LIFETIME := 1.2
 
 var kind := "sparkle"
+## Used by "fish_pop": the fish colour, the "+N" label, and which way it hops (1 = right).
+var color := Color.WHITE
+var text := ""
+var dir := 1.0
 var _t := 0.0
 var _seeds: Array[float] = []
 
@@ -32,6 +36,8 @@ func _draw() -> void:
 				var sd := _seeds[i]
 				var p := Vector2((sd - 0.5) * 44.0, -55.0 + 70.0 * k * (0.6 + sd * 0.4))
 				draw_circle(p, 2.5, Color(0.4, 0.7, 1.0, fade))
+		"fish_pop":
+			_draw_fish_pop(k, fade)
 		"heart":
 			var y := -42.0 - k * 30.0
 			var col := Color(1.0, 0.45, 0.55, fade)
@@ -49,3 +55,23 @@ func _draw() -> void:
 				var col := Color(1.0, 0.95, 0.6, fade)
 				draw_line(p - Vector2(sz, 0), p + Vector2(sz, 0), col, 1.5)
 				draw_line(p - Vector2(0, sz), p + Vector2(0, sz), col, 1.5)
+
+
+## A fish hops up out of the clouds toward the island, with a "+N" that floats away.
+func _draw_fish_pop(k: float, fade: float) -> void:
+	var p := Vector2(dir * k * 26.0, -sin(k * PI) * 42.0)
+	# The fish faces the way it hops: nose up on the way out, nose down on the way back.
+	var tilt := -cos(k * PI) * 0.9 * dir
+	var col := Color(color, minf(1.0, fade * 1.6))
+	draw_set_transform(p, tilt, Vector2(dir, 0.55))
+	draw_circle(Vector2.ZERO, 8.0, col)
+	draw_set_transform(p, tilt, Vector2(dir, 1.0))
+	draw_colored_polygon(PackedVector2Array([
+		Vector2(-6, 0), Vector2(-14, -5), Vector2(-14, 5)]), col)
+	draw_circle(Vector2(4, -1), 1.3, Color(0.1, 0.1, 0.12, col.a))
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	if text != "":
+		var font := ThemeDB.fallback_font
+		var at := Vector2(-10, -52 - k * 22.0)
+		draw_string_outline(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, 4, Color(0, 0, 0, fade * 0.8))
+		draw_string(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(1, 1, 1, fade))

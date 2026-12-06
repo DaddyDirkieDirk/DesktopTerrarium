@@ -35,16 +35,28 @@ const TILE := Vector2(88, 44)
 ## underside hangs below that.
 const THICKNESS := 26.0
 const UNDERSIDE_DEPTH := 70.0
-## Extra clickable height above the island for tall objects (plants, windmill).
+## IMPORTANT: on Windows the click-through shape also CLIPS DRAWING, so it must cover
+## everything visible: plants, the cat, the fishing line and the windmill blades.
+## Headroom above the island apex for tall objects (plants, windmill):
 const OBJECT_PAD := 90.0
+## Headroom above the left/right corners (the cat sits there to fish).
+const MASK_CORNER_HEAD := 75.0
+## Room beside the side corners for the rod and line.
+const MASK_SIDE_PAD := 40.0
+## Room under the side corners for the fishing line to hang.
+const MASK_LINE_DEPTH := 110.0
 ## Where the island sits in the window.
-const ISLAND_ORIGIN := Vector2(350, 116)
+const ISLAND_ORIGIN := Vector2(370, 116)
 ## How far the dock overlaps the rock tip so the click-through mask is one shape.
 const DOCK_OVERLAP := 10.0
 ## Cells kept free for later phases (house, windmill).
 const HOUSE_CELL := Vector2i(1, 1)
 const WINDMILL_CELL := Vector2i(4, 1)
-const RESERVED_CELLS: Array[Vector2i] = [HOUSE_CELL, WINDMILL_CELL]
+## The two side corners: the cat sits here to fish, with the line hanging in open air.
+const FISH_CELL_LEFT := Vector2i(0, GRID - 1)
+const FISH_CELL_RIGHT := Vector2i(GRID - 1, 0)
+const RESERVED_CELLS: Array[Vector2i] = [
+	HOUSE_CELL, WINDMILL_CELL, FISH_CELL_LEFT, FISH_CELL_RIGHT]
 
 # ----------------------------------------------------------- manual placement
 ## Player-placed plants/critters and the scoop. Off for the idle game; the code
@@ -100,3 +112,51 @@ const OFFLINE_MIN_NOTICE := 60.0
 # -------------------------------------------------------------------- saving
 const SAVE_VERSION := 2
 const AUTOSAVE_INTERVAL := 30.0
+
+# ----------------------------------------------------------------------- cat
+const CAT_NAME := "Miso"
+const CAT_START_CELL := Vector2i(2, 2)
+const CAT_SPEED := 48.0  # pixels per game second
+## Game seconds spent in each state (CAT_SIT is one fishing session).
+const CAT_IDLE_MIN := 4.0
+const CAT_IDLE_MAX := 10.0
+const CAT_SIT_MIN := 20.0
+const CAT_SIT_MAX := 50.0
+const CAT_NAP_MIN := 40.0
+const CAT_NAP_MAX := 90.0
+const CAT_WANDER_RADIUS := 3
+## Relative odds of what the cat does after idling.
+const CAT_WEIGHT_WANDER := 0.45
+const CAT_WEIGHT_FISH := 0.30
+const CAT_WEIGHT_NAP := 0.15
+const CAT_WEIGHT_IDLE := 0.10
+const CAT_NIGHT_NAP_BOOST := 3.0  # nap odds multiplier at night
+## Stamina runs 0..1: walking tires the cat, napping restores it.
+const CAT_STAMINA_WALK_DRAIN := 0.004  # per game second walking
+const CAT_STAMINA_REST_DRAIN := 0.0005  # per game second sitting or idling
+const CAT_STAMINA_NAP_RESTORE := 0.01  # per game second napping
+const CAT_TIRED_BELOW := 0.25  # a tired cat goes to nap
+## Mood runs 0..1 and drifts back to 0.5; clicks cheer the cat up.
+const CAT_MOOD_PER_CLICK := 0.2
+const CAT_MOOD_DRIFT := 0.0015  # per game second
+const CAT_REACT_SECONDS := 1.2  # real seconds
+## Where the placeholder sprite's feet sit when real art is used (see art/cat/README.md).
+const CAT_SPRITE_OFFSET := Vector2(0, -32)
+## Where the rod tip is, relative to the cat's feet (facing right; mirrored for left).
+## Phase 3 hangs the fishing line from here.
+const CAT_ROD_TIP := Vector2(40, -50)
+
+# ------------------------------------------------------------------- fishing
+const FISHING_ENABLED := true
+## Game seconds between bites while fishing.
+const FISH_WAIT_MIN := 5.0
+const FISH_WAIT_MAX := 14.0
+## Real seconds the bobber bobs before the catch comes up.
+const FISH_BITE_SECONDS := 1.2
+## How far the line hangs below the rod tip.
+const FISH_LINE_LENGTH := 80.0
+## Rare and better catches get a message (0 common, 1 uncommon, 2 rare, 3 legendary).
+const FISH_TOAST_MIN_RARITY := 2
+## Offline fishing: the share of away time the cat spends fishing, and a safety cap.
+const FISH_OFFLINE_FRACTION := 0.3
+const FISH_OFFLINE_MAX_CATCHES := 600

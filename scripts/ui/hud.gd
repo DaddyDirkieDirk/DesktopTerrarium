@@ -12,6 +12,7 @@ var _root: Control
 var _dock: PanelContainer
 var _clock: Label
 var _speed_btn: Button
+var _fish_label: Label
 var _info: Label
 var _toast: Label
 var _toast_tween: Tween
@@ -34,6 +35,7 @@ func _ready() -> void:
 	_build_toast()
 	_build_journal()
 	Journal.changed.connect(_on_journal_changed)
+	Inventory.changed.connect(_on_inventory_changed)
 	TimeSystem.speed_changed.connect(_on_time_changed)
 	_on_journal_changed()
 	_update_speed_label()
@@ -89,6 +91,11 @@ func show_toast(text: String, hold := 3.0) -> void:
 
 func _update_clock() -> void:
 	_clock.text = TimeSystem.clock_text()
+
+
+func _on_inventory_changed() -> void:
+	_fish_label.text = "Fish: %d" % Inventory.get_amount("fish")
+	_rebuild_journal()
 
 
 ## Time state was loaded or the speed changed: refresh everything that mirrors it.
@@ -147,6 +154,10 @@ func _build_dock() -> void:
 	_speed_btn = Button.new()
 	_speed_btn.pressed.connect(TimeSystem.cycle_speed)
 	sys.add_child(_speed_btn)
+	_fish_label = Label.new()
+	_fish_label.tooltip_text = "Fish the cat has caught"
+	_fish_label.mouse_filter = Control.MOUSE_FILTER_STOP
+	sys.add_child(_fish_label)
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sys.add_child(spacer)
@@ -327,6 +338,9 @@ func _rebuild_journal() -> void:
 	_journal_title.text = "Journal - %d / %d discovered" % [Journal.count(), all.size()]
 	for sp in all:
 		_journal_list.add_child(_journal_entry(sp))
+	_journal_list.add_child(_journal_heading("Fish caught"))
+	for fd in Content.sorted_fish():
+		_journal_list.add_child(_fish_entry(fd))
 
 
 func _journal_entry(sp: SpeciesData) -> Control:
@@ -367,3 +381,39 @@ func _panel_box() -> StyleBoxFlat:
 	sb.content_margin_top = 8
 	sb.content_margin_bottom = 8
 	return sb
+
+
+func _journal_heading(text: String) -> Control:
+	var l := Label.new()
+	l.text = text
+	l.add_theme_font_size_override("font_size", 18)
+	l.add_theme_color_override("font_color", Color(0.75, 0.9, 1.0))
+	l.custom_minimum_size = Vector2(0, 34)
+	l.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	return l
+
+
+## A catch-log row: swatch, name and rarity, how many caught; "???" until the first catch.
+func _fish_entry(fd: FishData) -> Control:
+	var n := int(Inventory.caught.get(fd.id, 0))
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	var swatch := ColorRect.new()
+	swatch.custom_minimum_size = Vector2(36, 20)
+	swatch.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	swatch.color = fd.color if n > 0 else Color(0.25, 0.25, 0.3)
+	row.add_child(swatch)
+	var box := VBoxContainer.new()
+	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(box)
+	var title := Label.new()
+	title.text = "%s  (%s) x%d" % [fd.display_name, fd.rarity_name(), n] if n > 0 else "???"
+	box.add_child(title)
+	if n > 0:
+		var desc := Label.new()
+		desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		desc.custom_minimum_size = Vector2(440, 0)
+		desc.modulate = Color(1, 1, 1, 0.75)
+		desc.text = fd.description
+		box.add_child(desc)
+	return row

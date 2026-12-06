@@ -20,11 +20,13 @@ config/icon="res://icon.svg"
 Content="*res://scripts/autoload/content.gd"
 TimeSystem="*res://scripts/autoload/time_system.gd"
 Journal="*res://scripts/autoload/journal.gd"
+Inventory="*res://scripts/autoload/inventory.gd"
 SaveSystem="*res://scripts/autoload/save_system.gd"
+Sfx="*res://scripts/autoload/sfx.gd"
 
 [display]
 
-window/size/viewport_width=700
+window/size/viewport_width=740
 window/size/viewport_height=680
 window/size/resizable=false
 window/size/borderless=true

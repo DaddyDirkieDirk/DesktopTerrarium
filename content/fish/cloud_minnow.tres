@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="FishData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/fish_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "cloud_minnow"
+display_name = "Cloud Minnow"
+description = "A tiny silver fish that darts between the clouds."
+rarity = 0
+weight = 60.0
+night_weight_mult = 1.0
+value = 1
+color = Color(0.75, 0.88, 1.0, 1)

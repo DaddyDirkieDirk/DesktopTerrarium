@@ -10,6 +10,8 @@ extends Node
 const PATH := "user://terrarium_save.json"
 
 var terrarium: Terrarium
+## Where the save lives. Tests point this somewhere else so they never touch a real save.
+var path := PATH
 var window_pos: Variant = null  # [x, y] from the save file, if any
 var saved_at := 0.0  # unix time of the last save, for offline progress
 ## A message for the player after loading (migration, corrupt file). Empty if none.
@@ -39,10 +41,11 @@ func save_game() -> bool:
 		"saved_at": Time.get_unix_time_from_system(),
 		"time": TimeSystem.get_state(),
 		"journal": Journal.get_state(),
+		"inventory": Inventory.get_state(),
 		"terrarium": terrarium.get_state(),
 		"window_pos": [get_window().position.x, get_window().position.y],
 	}
-	var f := FileAccess.open(PATH, FileAccess.WRITE)
+	var f := FileAccess.open(path, FileAccess.WRITE)
 	if f == null:
 		push_warning("Could not write save file: %s" % error_string(FileAccess.get_open_error()))
 		return false
@@ -54,9 +57,9 @@ func save_game() -> bool:
 ## a new one; check `notice` for something to tell the player.
 func load_game() -> bool:
 	notice = ""
-	if terrarium == null or not FileAccess.file_exists(PATH):
+	if terrarium == null or not FileAccess.file_exists(path):
 		return false
-	var f := FileAccess.open(PATH, FileAccess.READ)
+	var f := FileAccess.open(path, FileAccess.READ)
 	if f == null:
 		return false
 	var json := JSON.new()  # parse() returns an error code instead of logging one
@@ -84,6 +87,7 @@ func load_game() -> bool:
 	saved_at = float(parsed.get("saved_at", 0.0))
 	TimeSystem.set_state(parsed.get("time", {}))
 	Journal.set_state(parsed.get("journal", []))
+	Inventory.set_state(parsed.get("inventory", {}))
 	terrarium.set_state(parsed.get("terrarium", {}))
 	return true
 
@@ -92,6 +96,6 @@ func load_game() -> bool:
 func _archive(tag: String) -> String:
 	var file_name := "terrarium_save.%s.bak.json" % tag
 	DirAccess.copy_absolute(
-		ProjectSettings.globalize_path(PATH),
-		ProjectSettings.globalize_path("user://" + file_name))
+		ProjectSettings.globalize_path(path),
+		ProjectSettings.globalize_path(path.get_base_dir().path_join(file_name)))
 	return file_name

@@ -77,8 +77,17 @@ func _catch_up_offline() -> String:
 	var counted := minf(away, Tuning.OFFLINE_CAP_SECONDS) * Tuning.OFFLINE_EFFICIENCY
 	_terrarium.simulate_offline(counted)
 	var minutes := int(away / 60.0)
-	return "Welcome back! You were away for %dh %02dm - the island kept growing." % [
+	var message := "Welcome back! You were away for %dh %02dm - the island kept growing." % [
 		minutes / 60, minutes % 60]
+	var fished: Dictionary = _terrarium.cat.simulate_offline(counted)
+	if fished["count"] > 0:
+		message += "\n%s caught %d fish while you were gone" % [_terrarium.cat.display_name, fished["fish"]]
+		var best: FishData = fished["best"]
+		if best != null and best.rarity >= Tuning.FISH_TOAST_MIN_RARITY:
+			message += ", including a %s!" % best.display_name
+		else:
+			message += "."
+	return message
 
 
 func _update_tint() -> void:

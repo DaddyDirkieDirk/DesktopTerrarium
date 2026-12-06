@@ -3,9 +3,11 @@ extends Node
 
 const SPECIES_DIR := "res://content/species"
 const COMBO_DIR := "res://content/combinations"
+const FISH_DIR := "res://content/fish"
 
 var species := {}  # String id -> SpeciesData
 var combinations: Array[CombinationData] = []
+var fish := {}  # String id -> FishData
 
 
 func _ready() -> void:
@@ -17,6 +19,10 @@ func _ready() -> void:
 		var c := load(path) as CombinationData
 		if c != null:
 			combinations.append(c)
+	for path in _resource_paths(FISH_DIR):
+		var fd := load(path) as FishData
+		if fd != null and fd.id != "":
+			fish[fd.id] = fd
 
 
 func sorted_species() -> Array[SpeciesData]:
@@ -40,3 +46,29 @@ func _resource_paths(dir: String) -> PackedStringArray:
 		if name.ends_with(".tres"):
 			out.append(dir.path_join(name))
 	return out
+
+
+## Fish ordered by rarity, then name (for the catch log).
+func sorted_fish() -> Array[FishData]:
+	var out: Array[FishData] = []
+	for fd in fish.values():
+		out.append(fd)
+	out.sort_custom(func(a: FishData, b: FishData) -> bool:
+		if a.rarity != b.rarity:
+			return a.rarity < b.rarity
+		return a.display_name < b.display_name)
+	return out
+
+
+## Weighted random fish; night-loving fish get a bigger share after dark.
+func pick_fish(rng: RandomNumberGenerator, night: bool) -> FishData:
+	var list := sorted_fish()
+	var total := 0.0
+	for fd in list:
+		total += fd.weight * (fd.night_weight_mult if night else 1.0)
+	var r := rng.randf() * total
+	for fd in list:
+		r -= fd.weight * (fd.night_weight_mult if night else 1.0)
+		if r <= 0.0:
+			return fd
+	return list.back()

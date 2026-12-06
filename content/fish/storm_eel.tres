@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="FishData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/fish_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "storm_eel"
+display_name = "Storm Eel"
+description = "A crackling purple eel. Much more active after dark."
+rarity = 2
+weight = 5.0
+night_weight_mult = 2.5
+value = 8
+color = Color(0.60, 0.40, 0.90, 1)
