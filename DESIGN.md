@@ -12,7 +12,7 @@ species unlocked by pairings), charm (everything reacts to touch, light and time
 | Tunables | `scripts/tuning.gd` - every global number (timers, densities, rates, costs, FPS). Per-species numbers live in the species `.tres` files. |
 | Data | `scripts/data/` (`SpeciesData`, `CombinationData`) and `content/species/*.tres`, `content/combinations/*.tres`. Add content by adding files; no code changes. |
 | Autoloads | `Content` (loads data), `TimeSystem` (day/night, speed, light dial), `Journal` (discovered species), `SaveSystem` (versioned JSON save). |
-| Island | `scripts/terrarium.gd` (`Terrarium`): grid math, drawing, slow simulation tick, spawner, combinations, input, save state. `island_generator.gd` builds a new island from a seed. |
+| Island | `scripts/terrarium.gd` (`Terrarium`): drawing (cliff edges, hanging rock), slow simulation tick, spawner, combinations, input, save state. `island_shape.gd` generates the land mask from a seed; `island_map.gd` (`IslandMap`) holds everything derived from it: land queries, edge pieces, the obstacle layer, pathfinding, fishing spots, windmill/house sites and the window outline; `island_art.gd` loads optional art (`art/island/README.md`); `island_generator.gd` fills a new island with plants and decor. |
 | Things on the island | `plant.gd`, `creature.gd`, `decor.gd`, `fx.gd`. |
 | UI | `scripts/ui/hud.gd` - one dock under the island, plus the journal overlay. |
 | Window | `scripts/desktop_mode.gd` - transparent/borderless/always-on-top window, click-through mask, move and quit, remembered position. F9 toggles a normal window. |
@@ -44,8 +44,10 @@ or reacting. All its numbers are in `Tuning` (`CAT_*`).
 - **Art slots:** `art/cat/README.md`. Drop a `SpriteFrames` at `res://art/cat/cat_frames.tres` with animations
   `idle`, `walk`, `sit`, `fish`, `nap`, `react`; missing ones fall back to the placeholder drawing.
 - **Sound hooks:** `Sfx.play("id")` plays `res://audio/sfx/<id>.ogg|wav|mp3` if present, else nothing (`audio/sfx/README.md`).
-- **Spots:** fishing happens at the two side corners (`Tuning.FISH_CELL_LEFT/RIGHT`) so the line can hang in open air;
-  napping happens near the house cell. Both, plus the house and windmill cells, are reserved from plant spawning.
+- **Spots:** fishing happens at cliff-edge cells chosen per island (`IslandMap.fish_spots`): land cells with open sky on the side
+  she faces, where the whole line hangs over empty cells, reachable by path. Napping happens in an open cell beside the windmill.
+  Fishing spots, the windmill site and the house cell are reserved from plant spawning.
+- **Walking:** the cat and the critters follow grid paths (`AStarGrid2D`, `IslandMap.find_path`) that treat sky and obstacle-layer cells as solid.
 
 ## Idle CPU
 
@@ -81,10 +83,24 @@ Tiers are data: `content/windmill/tier_N.tres` (`WindmillTierData`) set the cost
 The growth boost is passed into `Plant.simulate`, and flour is produced in the island tick, so offline catch-up covers both.
 The saved tier is `terrarium.windmill`. The sails turn in short gusts (`WINDMILL_GUST_*`) so the window only repaints now and then.
 
-## Island size
+## Island shape
 
-The grid is `Tuning.GRID` (12). The window is fixed, so the whole island node is scaled by `Tuning.ISLAND_SCALE = 7 / GRID`;
-all geometry stays in island-local units and the mask/dock use `to_global`. Save version 3 regenerates older (7x7) islands.
+The island is a blob of land cells on a `Tuning.GRID` x `Tuning.GRID` (16) mask, `1` = land, `0` = open sky.
+`IslandShape.generate(seed)` builds it: an ellipse of the wanted area, a noisy coastline, a few cellular-automata smoothing passes,
+only the largest connected region kept, holes filled. It retries until the land count is within `Tuning.LAND_MIN..LAND_MAX` and a
+5x5 block of land exists for the windmill. The mask is stored in the save (`terrarium.land`), so later tuning changes cannot reshape
+an existing island; a save without one regenerates the mask from its seed.
+
+Everything asks `Terrarium.is_land(c)` (or `map.is_walkable(c)`: land and not blocked). Nothing spawns on sky, reserved or blocked cells.
+`IslandMap.blocked` is the shared obstacle layer (rocks use it; the windmill, pots and decorations can too) via `set_blocked`.
+
+**Cliff edges:** each tile is classified by which neighbours are sky (`IslandMap.piece_for`: interior, edge_*, corner_*, strip_*,
+peninsula_*, islet, inner_*). Placeholder art draws cliff faces on the two front sides, a grass lip, strata and a hanging rock cone with
+roots. Drop PNGs named after the pieces into `art/island/` to replace them (`art/island/README.md`).
+
+**Layout:** the island node is scaled and centred so its outline fills the window (`ISLAND_SCALE_MIN/MAX`); the dock hangs from the rock
+tip. `Terrarium.layout_changed` tells the HUD and the window shape to update.
+
 
 ## Save file
 

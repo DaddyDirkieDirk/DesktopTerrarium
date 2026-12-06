@@ -12,6 +12,8 @@ signal hover_info(text: String)
 signal mode_changed
 signal manual_placement_changed
 signal windmill_clicked
+## The island was (re)laid out: its scale, position, outline and dock anchor changed.
+signal layout_changed
 
 const GRID := Tuning.GRID
 const TILE := Tuning.TILE
@@ -40,7 +42,14 @@ var plants := {}  # Vector2i -> Plant
 var decor_nodes: Array[Decor] = []
 var house: House
 var windmill: Windmill
-var blocked := {}  # Vector2i -> true, cells taken by rocks / flower patches
+## Land mask, cliff edges, obstacle layer, pathfinding, fishing spots and outline.
+var map := IslandMap.new()
+## Bumped on every layout change so the window shape knows to recompute.
+var layout_version := 0
+## The obstacle layer (see IslandMap.blocked): cells walkers cannot enter and nothing spawns on.
+var blocked: Dictionary:
+	get:
+		return map.blocked
 var creatures: Array[Creature] = []
 var combo_progress := {}  # combination id -> seconds
 var cat: Cat
@@ -57,15 +66,12 @@ var _rng := RandomNumberGenerator.new()
 
 
 func _ready() -> void:
-	scale = Vector2.ONE * Tuning.ISLAND_SCALE
 	_entities = Node2D.new()
 	_entities.y_sort_enabled = true
 	add_child(_entities)
 	house = House.new()
-	house.position = cell_to_pos(Tuning.HOUSE_CELL)
 	_entities.add_child(house)
 	windmill = Windmill.new()
-	windmill.position = cell_to_pos(Tuning.WINDMILL_CELL)
 	_entities.add_child(windmill)
 	_tick = Timer.new()
 	_tick.wait_time = Tuning.SIM_TICK
@@ -78,30 +84,25 @@ func _ready() -> void:
 # ---------------------------------------------------------------- grid math
 
 func corner(x: float, y: float) -> Vector2:
-	return Vector2((x - y) * TILE.x * 0.5, (x + y) * TILE.y * 0.5)
+	return IslandMap.corner(x, y)
 
 
 func cell_to_pos(c: Vector2i) -> Vector2:
-	return corner(c.x, c.y)
+	return IslandMap.cell_to_pos(c)
 
 
 func pos_to_cell(p: Vector2) -> Vector2i:
-	var a := p.x / (TILE.x * 0.5)
-	var b := p.y / (TILE.y * 0.5)
-	return Vector2i(roundi((a + b) * 0.5), roundi((b - a) * 0.5))
+	return IslandMap.pos_to_cell(p)
 
 
-func in_bounds(c: Vector2i) -> bool:
-	return c.x >= 0 and c.y >= 0 and c.x < GRID and c.y < GRID
-
-
-func clamp_cell(c: Vector2i) -> Vector2i:
-	return Vector2i(clampi(c.x, 0, GRID - 1), clampi(c.y, 0, GRID - 1))
+## True if the cell is land (not open sky, and inside the grid).
+func is_land(c: Vector2i) -> bool:
+	return map.is_land(c)
 
 
 ## Lowest point of the rocky underside, in island-local coordinates.
 func tip() -> Vector2:
-	return corner(GRID - 0.5, GRID - 0.5) + Vector2(0, Tuning.THICKNESS + Tuning.UNDERSIDE_DEPTH)
+	return map.underside_apex
 
 
 ## Window y where the dock should start so it overlaps the rock tip.
@@ -109,44 +110,60 @@ func dock_top_y() -> float:
 	return to_global(tip()).y - Tuning.DOCK_OVERLAP
 
 
-## The window's visible-and-clickable shape (island-local), clockwise:
-## [left top, apex, right top, right low, rock tip, left low].
-## On Windows everything outside it is not drawn, so it is deliberately generous:
-## headroom for tall plants and the cat, and room beside and under the side corners
-## for the fishing rod and line. Only the empty corners cost clicks on windows behind.
+## The window's visible-and-clickable shape (island-local): the convex hull of the land,
+## its headroom, the cliff band, the rock and the fishing gear (see IslandMap).
+## On Windows everything outside it is not drawn, so it is deliberately generous.
+## Only the empty corners cost clicks on windows behind.
 func mask_polygon() -> PackedVector2Array:
-	var top := corner(-0.5, -0.5)
-	var right := corner(GRID - 0.5, -0.5)
-	var left := corner(-0.5, GRID - 0.5)
-	var side := Tuning.MASK_SIDE_PAD
-	var low := Tuning.THICKNESS + Tuning.MASK_LINE_DEPTH
-	return PackedVector2Array([
-		left + Vector2(-side, -Tuning.MASK_CORNER_HEAD),
-		top + Vector2(0, -Tuning.OBJECT_PAD),
-		right + Vector2(side, -Tuning.MASK_CORNER_HEAD),
-		right + Vector2(side, low),
-		tip(),
-		left + Vector2(-side, low)])
+	return map.hull
+
+
+# ---------------------------------------------------------------- land & layout
+
+## Installs a land mask, then scales and positions the island to fill the window.
+func set_land(mask: PackedByteArray) -> void:
+	map.setup(mask, island_seed)
+	_apply_layout()
+
+
+func _apply_layout() -> void:
+	var b := map.bounds
+	var room := Vector2(Tuning.WINDOW_SIZE.x - 2.0 * Tuning.WINDOW_MARGIN,
+		Tuning.TIP_MAX_Y - Tuning.WINDOW_MARGIN)
+	var s := clampf(minf(room.x / b.size.x, room.y / b.size.y),
+		Tuning.ISLAND_SCALE_MIN, Tuning.ISLAND_SCALE_MAX)
+	scale = Vector2.ONE * s
+	var used := b.size * s
+	position = Vector2(
+		Tuning.WINDOW_CENTER_X - (b.position.x + b.size.x * 0.5) * s,
+		Tuning.WINDOW_MARGIN + (room.y - used.y) * 0.5 - b.position.y * s)
+	if house != null:
+		house.visible = map.house_cell != IslandMap.NO_CELL
+		if house.visible:
+			house.position = cell_to_pos(map.house_cell)
+	if windmill != null and map.site != IslandMap.NO_CELL:
+		windmill.position = cell_to_pos(map.site)
+	layout_version += 1
+	layout_changed.emit()
+	queue_redraw()
 
 
 # ---------------------------------------------------------------- queries
 
 func is_reserved(c: Vector2i) -> bool:
-	return Tuning.RESERVED_CELLS.has(c)
+	return map.is_reserved(c)
 
 
 func is_free_for_plant(c: Vector2i) -> bool:
-	return in_bounds(c) and not plants.has(c) and not blocked.has(c) and not is_reserved(c)
+	return is_land(c) and not plants.has(c) and not blocked.has(c) and not is_reserved(c)
 
 
 ## Free cells in row-major order (deterministic).
 func free_plant_cells() -> Array[Vector2i]:
 	var out: Array[Vector2i] = []
-	for x in GRID:
-		for y in GRID:
-			var c := Vector2i(x, y)
-			if is_free_for_plant(c):
-				out.append(c)
+	for c in map.land_cells:
+		if is_free_for_plant(c):
+			out.append(c)
 	return out
 
 
@@ -217,12 +234,12 @@ func add_decor(kind: String, c: Vector2i, variant: int) -> Decor:
 	_entities.add_child(d)
 	decor_nodes.append(d)
 	if Decor.is_blocking(kind):
-		blocked[c] = true
+		map.set_blocked(c, true)
 	return d
 
 
 func try_place(sp: SpeciesData, c: Vector2i) -> bool:
-	if not in_bounds(c):
+	if not is_land(c):
 		return false
 	if sp.kind == SpeciesData.Kind.PLANT:
 		if plants.has(c) or blocked.has(c):
@@ -280,6 +297,7 @@ func spawn_fx(kind: String, pos: Vector2, opts: Dictionary = {}) -> void:
 func new_island(seed_value: int) -> void:
 	clear_all()
 	island_seed = seed_value
+	set_land(IslandShape.generate(seed_value))
 	IslandGenerator.generate(seed_value, self)
 	windmill.set_tier(0)
 	_ensure_cat({})
@@ -292,45 +310,88 @@ func _ensure_cat(state: Dictionary) -> void:
 		cat.queue_free()
 	cat = Cat.new()
 	cat.terrarium = self
-	cat.position = cell_to_pos(Tuning.CAT_START_CELL)
-	cat.set_state(state)
+	cat.position = cell_to_pos(open_cell_near(Vector2i(roundi(map.centroid_cell.x), roundi(map.centroid_cell.y))))
+	var saved := state.duplicate()
+	if saved.has("x") and saved.has("y"):
+		var at := Vector2(float(saved["x"]), float(saved["y"]))
+		var cell := pos_to_cell(at)
+		if not map.is_walkable(cell):
+			# The island changed shape (or an obstacle appeared): stand somewhere sensible.
+			saved.erase("x")
+			saved.erase("y")
+			saved.erase("state")
+		elif int(saved.get("state", -1)) == Cat.State.FISH and not map.is_fish_pos(at):
+			saved.erase("state")  # a fishing session at a spot that no longer exists
+		else:
+			cat.position = at
+	cat.set_state(saved)
 	_entities.add_child(cat)
+
+
+## The walkable, plant-free, unreserved cell closest to `c` (or just the nearest walkable one).
+func open_cell_near(c: Vector2i) -> Vector2i:
+	var best := IslandMap.NO_CELL
+	var best_d := INF
+	for l in free_plant_cells():
+		var d := Vector2(l - c).length_squared()
+		if d < best_d:
+			best_d = d
+			best = l
+	return best if best != IslandMap.NO_CELL else map.nearest_walkable(c)
 
 
 # ---------------------------------------------------------------- cat spots
 
-## A random free cell near `from` for the cat to stroll to.
+## A random free, reachable cell near `from` for the cat to stroll to ({from} if none).
 func cat_wander_cell(from: Vector2i, radius: int) -> Vector2i:
 	var options: Array[Vector2i] = []
 	for dx in range(-radius, radius + 1):
 		for dy in range(-radius, radius + 1):
 			var c := from + Vector2i(dx, dy)
-			if c != from and in_bounds(c) and is_free_for_plant(c):
+			if c != from and is_free_for_plant(c):
 				options.append(c)
-	return options.pick_random() if not options.is_empty() else from
+	options.shuffle()
+	for c in options:
+		if map.is_reachable(from, c):
+			return c
+	return from
 
 
-## Where the cat sits to fish: the two side corners, where a line hangs in open air.
-## Prefers the corner she is not already at, so she actually goes somewhere.
+## Where the cat sits to fish: one of the island's cliff-edge fishing spots, with open sky
+## on the side she faces. Prefers a spot away from where she is, so she actually goes
+## somewhere. Empty if none can be reached.
 func cat_edge_spot(from: Vector2i) -> Dictionary:
-	var spots := [
-		{"cell": Tuning.FISH_CELL_LEFT, "facing": -1.0, "offset": Vector2(-30, 0)},
-		{"cell": Tuning.FISH_CELL_RIGHT, "facing": 1.0, "offset": Vector2(30, 0)},
-	]
-	var elsewhere := spots.filter(func(s: Dictionary) -> bool:
+	var elsewhere: Array[Dictionary] = []
+	var anywhere: Array[Dictionary] = []
+	for s in map.fish_spots:
+		if not map.is_reachable(from, s["cell"]):
+			continue
+		anywhere.append(s)
 		var d: Vector2i = (s["cell"] - from).abs()
-		return maxi(d.x, d.y) > 1)
-	return (elsewhere if not elsewhere.is_empty() else spots).pick_random()
+		if maxi(d.x, d.y) > 2:
+			elsewhere.append(s)
+	var pool := elsewhere if not elsewhere.is_empty() else anywhere
+	if pool.is_empty():
+		return {}
+	var s: Dictionary = pool.pick_random()
+	return {"cell": s["cell"], "facing": s["facing"], "offset": s["offset"]}
 
 
-## A cosy empty cell close to the house for napping.
+## A cosy empty cell beside the windmill (or near the middle of the island) for napping.
 func cat_nap_spot() -> Dictionary:
+	var anchor := map.site if map.site != IslandMap.NO_CELL else Vector2i(roundi(map.centroid_cell.x), roundi(map.centroid_cell.y))
 	var free := free_plant_cells()
-	var home := Tuning.HOUSE_CELL
 	free.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
-		return (a - home).length_squared() < (b - home).length_squared())
-	var c: Vector2i = free[randi_range(0, mini(2, free.size() - 1))] if not free.is_empty() else Tuning.CAT_START_CELL
+		return (a - anchor).length_squared() < (b - anchor).length_squared())
+	if free.is_empty():
+		return {}
+	var c: Vector2i = free[randi_range(0, mini(3, free.size() - 1))]
 	return {"cell": c, "facing": [-1.0, 1.0].pick_random(), "offset": Vector2.ZERO}
+
+
+## Waypoints for walking from `from` to `to` around cliffs and obstacles ([] if unreachable).
+func find_path(from: Vector2, to: Vector2) -> PackedVector2Array:
+	return map.find_path(from, to)
 
 
 func clear_all() -> void:
@@ -343,7 +404,7 @@ func clear_all() -> void:
 	plants.clear()
 	creatures.clear()
 	decor_nodes.clear()
-	blocked.clear()
+	map.clear_blocked()
 	combo_progress.clear()
 	_spawn_timer = 0.0
 	_creature_timer = 0.0
@@ -385,7 +446,7 @@ func _over_ui(p: Vector2) -> bool:
 
 func _cell_at_mouse() -> Vector2i:
 	var c := pos_to_cell(get_local_mouse_position())
-	return c if in_bounds(c) else NO_CELL
+	return c if is_land(c) else NO_CELL
 
 
 func _update_hover() -> void:
@@ -520,7 +581,7 @@ func _next_rng() -> RandomNumberGenerator:
 
 
 func _spawn_one_plant() -> void:
-	if plants.size() >= Tuning.MAX_PLANTS:
+	if plants.size() >= int(map.land_cells.size() * Tuning.MAX_PLANTS_FRAC):
 		return
 	var pool := spawnable_species(SpeciesData.Kind.PLANT)
 	if pool.is_empty():
@@ -564,7 +625,9 @@ func _spawn_one_creature() -> void:
 		return
 	var rng := _next_rng()
 	var sp := IslandGenerator.pick_weighted(rng, pool)
-	add_entity(sp, Vector2i(rng.randi_range(0, GRID - 1), rng.randi_range(0, GRID - 1)))
+	var cells := map.walkable_cells()
+	if not cells.is_empty():
+		add_entity(sp, cells[rng.randi_range(0, cells.size() - 1)])
 
 
 func _emit_info() -> void:
@@ -652,7 +715,7 @@ func _free_cell_near(c: Vector2i, need_free: bool) -> Vector2i:
 				if maxi(absi(dx), absi(dy)) != r:
 					continue
 				var n := c + Vector2i(dx, dy)
-				if in_bounds(n) and not (need_free and not is_free_for_plant(n)):
+				if is_land(n) and not blocked.has(n) and not (need_free and not is_free_for_plant(n)):
 					options.append(n)
 		if not options.is_empty():
 			return options.pick_random()
@@ -672,6 +735,7 @@ func get_state() -> Dictionary:
 		decor.append({"k": d.kind, "c": [d.cell.x, d.cell.y], "v": d.variant})
 	return {
 		"seed": island_seed,
+		"land": IslandShape.encode(map.mask),
 		"spawn_counter": _spawn_counter,
 		"spawn_timer": _spawn_timer,
 		"creature_timer": _creature_timer,
@@ -686,6 +750,9 @@ func get_state() -> Dictionary:
 func set_state(d: Dictionary) -> void:
 	clear_all()
 	island_seed = int(d.get("seed", 0))
+	# Older saves have no mask: regenerate it from the seed (the island keeps what still fits).
+	var saved_mask := IslandShape.decode(str(d.get("land", "")))
+	set_land(saved_mask if not saved_mask.is_empty() else IslandShape.generate(island_seed))
 	_spawn_counter = int(d.get("spawn_counter", 0))
 	_spawn_timer = float(d.get("spawn_timer", 0.0))
 	_creature_timer = float(d.get("creature_timer", 0.0))
@@ -693,15 +760,16 @@ func set_state(d: Dictionary) -> void:
 		var cc: Array = e.get("c", [])
 		if cc.size() == 2:
 			var c := Vector2i(int(cc[0]), int(cc[1]))
-			if in_bounds(c):
-				add_decor(str(e.get("k", "tuft")), c, int(e.get("v", 0)))
+			var kind := str(e.get("k", "tuft"))
+			if is_land(c) and not (Decor.is_blocking(kind) and is_reserved(c)):
+				add_decor(kind, c, int(e.get("v", 0)))
 	for e in d.get("entities", []):
 		var sp: SpeciesData = Content.species.get(str(e.get("s", "")))
 		var cc: Array = e.get("c", [])
 		if sp == null or cc.size() != 2:
 			continue
 		var c := Vector2i(int(cc[0]), int(cc[1]))
-		if not in_bounds(c) or (sp.kind == SpeciesData.Kind.PLANT and plants.has(c)):
+		if not is_land(c) or (sp.kind == SpeciesData.Kind.PLANT and (plants.has(c) or is_reserved(c) or blocked.has(c))):
 			continue
 		add_entity(sp, c, e.get("st", {}))
 	combo_progress = d.get("combo_progress", {})
@@ -712,41 +780,77 @@ func set_state(d: Dictionary) -> void:
 
 # ---------------------------------------------------------------- drawing
 
+const _GRASS_A := Color(0.45, 0.66, 0.34)
+const _GRASS_B := Color(0.49, 0.70, 0.37)
+const _WALL_RIGHT := Color(0.38, 0.27, 0.18)
+const _WALL_LEFT := Color(0.47, 0.34, 0.22)
+const _ROCK_RIGHT := Color(0.33, 0.27, 0.25)
+const _ROCK_LEFT := Color(0.42, 0.35, 0.32)
+
+
+## Stable 0..1 value per cell and slot, so the rock and roots look the same every launch.
+func _hash(c: Vector2i, k: int) -> float:
+	return float(((c.x * 73856093) ^ (c.y * 19349663) ^ (k * 83492791)) & 0xffff) / 65535.0
+
+
 func _draw() -> void:
-	var top := corner(-0.5, -0.5)
-	var right := corner(GRID - 0.5, -0.5)
-	var left := corner(-0.5, GRID - 0.5)
-	var front := corner(GRID - 0.5, GRID - 0.5)
-	var band := Vector2(0, Tuning.THICKNESS)
-	var bottom := tip()
-
-	# Soft clouds beside the side corners, where the fishing line hangs.
-	_draw_cloud(left + Vector2(-14, 50), 1.0)
-	_draw_cloud(right + Vector2(14, 50), -1.0)
-
-	_draw_underside(left + band, front + band, right + band, bottom)
-
-	# Earth band under the grass (light comes from the top-left).
-	draw_colored_polygon(PackedVector2Array([left, front, front + band, left + band]),
-		Color(0.47, 0.34, 0.22))
-	draw_colored_polygon(PackedVector2Array([front, right, right + band, front + band]),
-		Color(0.38, 0.27, 0.18))
-
-	# Grass tiles.
+	if map.land_cells.is_empty():
+		return
 	var hx := TILE.x * 0.5
 	var hy := TILE.y * 0.5
-	for x in GRID:
-		for y in GRID:
-			var c := corner(x, y)
-			var pts := PackedVector2Array([
-				c + Vector2(0, -hy), c + Vector2(hx, 0), c + Vector2(0, hy), c + Vector2(-hx, 0)])
-			var col := Color(0.45, 0.66, 0.34) if (x + y) % 2 == 0 else Color(0.49, 0.70, 0.37)
-			draw_colored_polygon(pts, col)
-			pts.append(pts[0])
-			draw_polyline(pts, Color(0, 0, 0, 0.07), 1.0)
-	# Lighter grass lip along the front edges, and a rim along the back ones.
-	draw_polyline(PackedVector2Array([left, front, right]), Color(0.62, 0.82, 0.45), 3.0)
-	draw_polyline(PackedVector2Array([left, top, right]), Color(0.40, 0.58, 0.30), 2.0)
+	var band := Vector2(0, Tuning.THICKNESS)
+
+	# Soft clouds under each fishing spot, where the line ends.
+	for s in map.fish_spots:
+		_draw_cloud(IslandMap.cloud_pos(s), -float(s["facing"]))
+
+	_draw_underside(hx, hy, band)
+
+	# Land, back to front. Each tile: its cliff faces (on the sides that are open sky), then its
+	# grass top, then the lip along the cliff edge. Real art for a piece replaces all of that.
+	var order: Array[Vector2i] = map.land_cells.duplicate()
+	order.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
+		return a.x + a.y < b.x + b.y or (a.x + a.y == b.x + b.y and a.x < b.x))
+	for c in order:
+		var piece: String = map.pieces[c]
+		var p := cell_to_pos(c)
+		var tex := IslandArt.tile(piece)
+		if tex != null:
+			draw_texture(tex, p - Vector2(hx, hy))
+			continue
+		var top := p + Vector2(0, -hy)
+		var right := p + Vector2(hx, 0)
+		var bottom := p + Vector2(0, hy)
+		var left := p + Vector2(-hx, 0)
+		var se := not is_land(c + Vector2i(1, 0))
+		var sw := not is_land(c + Vector2i(0, 1))
+		var nw := not is_land(c + Vector2i(-1, 0))
+		var ne := not is_land(c + Vector2i(0, -1))
+		# Cliff faces: earth with a few strata lines and stones.
+		if se:
+			draw_colored_polygon(PackedVector2Array([right, bottom, bottom + band, right + band]), _WALL_RIGHT)
+			_draw_strata(right, bottom, band, c, 1, _WALL_RIGHT)
+		if sw:
+			draw_colored_polygon(PackedVector2Array([bottom, left, left + band, bottom + band]), _WALL_LEFT)
+			_draw_strata(bottom, left, band, c, 2, _WALL_LEFT)
+		var col := _GRASS_A if (c.x + c.y) % 2 == 0 else _GRASS_B
+		if piece != "interior":
+			col = col.lightened(0.04)  # edge tiles read a little sunnier
+		var pts := PackedVector2Array([top, right, bottom, left])
+		draw_colored_polygon(pts, col)
+		pts.append(pts[0])
+		draw_polyline(pts, Color(0, 0, 0, 0.07), 1.0)
+		if se:
+			draw_polyline(PackedVector2Array([right, bottom]), Color(0.62, 0.82, 0.45), 3.0)
+		if sw:
+			draw_polyline(PackedVector2Array([bottom, left]), Color(0.62, 0.82, 0.45), 3.0)
+		if ne:
+			draw_polyline(PackedVector2Array([top, right]), Color(0.40, 0.58, 0.30), 2.0)
+		if nw:
+			draw_polyline(PackedVector2Array([left, top]), Color(0.40, 0.58, 0.30), 2.0)
+		# Inner corner: a little shadow notch where the cliff turns.
+		if piece.begins_with("inner_"):
+			draw_circle(p + Vector2(0, hy * 0.55), 3.0, Color(0, 0, 0, 0.10))
 
 	# Placement / hover highlight.
 	if hover != NO_CELL and (held != null or plants.has(hover)):
@@ -761,26 +865,64 @@ func _draw() -> void:
 			draw_circle(c + Vector2(0, -10), 7.0, Color(held.color, 0.7))
 
 
-func _draw_underside(left_b: Vector2, front_b: Vector2, right_b: Vector2, bottom: Vector2) -> void:
-	# Jagged outer edges: fixed offsets, so the rock looks the same every launch.
-	var jag := [-7.0, 9.0, -11.0, 5.0]
-	var left_pts := PackedVector2Array([left_b, front_b, bottom])
-	var right_pts := PackedVector2Array([front_b, right_b])
-	for i in 4:
-		var t := 0.8 - i * 0.2
-		left_pts.append(left_b.lerp(bottom, t) + Vector2(-jag[i] - 3.0, jag[3 - i] * 0.6))
-	for i in 4:
-		var t := 0.2 + i * 0.2
-		right_pts.append(right_b.lerp(bottom, t) + Vector2(jag[i] + 3.0, jag[3 - i] * 0.6))
-	right_pts.append(bottom)
-	draw_colored_polygon(left_pts, Color(0.42, 0.35, 0.32))
-	draw_colored_polygon(right_pts, Color(0.33, 0.27, 0.25))
-	# A few cracks for texture.
+## Horizontal strata lines and stones on a cliff face between top-edge points a and b.
+func _draw_strata(a: Vector2, b: Vector2, band: Vector2, c: Vector2i, k: int, base: Color) -> void:
+	var dark := base.darkened(0.25)
+	for i in 2:
+		var y := (i + 1) * Tuning.THICKNESS / 3.0
+		draw_line(a + Vector2(0, y), b + Vector2(0, y), dark, 1.0)
+	var t := 0.25 + 0.5 * _hash(c, k)
+	var stone := a.lerp(b, t) + Vector2(0, Tuning.THICKNESS * (0.3 + 0.4 * _hash(c, k + 5)))
+	draw_circle(stone, 2.2, base.lightened(0.18))
+
+
+## The hanging rock: a cone from every cliff edge down to one point under the island,
+## faceted, with roots trailing down the face. Placeholder for art/island/underside.png.
+func _draw_underside(hx: float, hy: float, band: Vector2) -> void:
+	var apex := map.underside_apex
+	var tex := IslandArt.underside()
+	if tex != null:
+		draw_texture(tex, apex - Vector2(tex.get_width() * 0.5, tex.get_height()))
+		return
+	var segs: Array[Dictionary] = []
+	for c in map.land_cells:
+		var p := cell_to_pos(c)
+		if not is_land(c + Vector2i(1, 0)):
+			segs.append({"a": p + Vector2(hx, 0) + band, "b": p + Vector2(0, hy) + band, "c": c, "right": true})
+		if not is_land(c + Vector2i(0, 1)):
+			segs.append({"a": p + Vector2(0, hy) + band, "b": p + Vector2(-hx, 0) + band, "c": c, "right": false})
+	# Solid cone first, so no sky shows between the facets.
+	for s in segs:
+		draw_colored_polygon(PackedVector2Array([s["a"], s["b"], apex]), _ROCK_RIGHT if s["right"] else _ROCK_LEFT)
+	# Facets with jittered points, lighter and darker, give it a chiselled look.
+	for s in segs:
+		var c: Vector2i = s["c"]
+		var a: Vector2 = s["a"]
+		var b: Vector2 = s["b"]
+		var mid := a.lerp(b, 0.5)
+		var tip := mid.lerp(apex, 0.55 + 0.2 * _hash(c, 3)) + Vector2((_hash(c, 4) - 0.5) * 14.0, 0)
+		var base: Color = _ROCK_RIGHT if s["right"] else _ROCK_LEFT
+		var shade := base.lightened(0.10) if _hash(c, 6) > 0.5 else base.darkened(0.12)
+		draw_colored_polygon(PackedVector2Array([a, b, tip]), shade)
+		# Roots trailing down the rock.
+		if _hash(c, 7) > 0.55:
+			var start := a.lerp(b, 0.3 + 0.4 * _hash(c, 8))
+			var length := 16.0 + 26.0 * _hash(c, 9)
+			var root := PackedVector2Array()
+			var dir := (apex - start).normalized()
+			var side := dir.orthogonal()
+			for i in 5:
+				var k := i / 4.0
+				root.append(start + dir * k * length + side * sin(k * 3.0 + _hash(c, 10) * 6.0) * 4.0)
+			draw_polyline(root, Color(0.30, 0.21, 0.14), 1.6)
+			draw_circle(root[root.size() - 1], 1.6, Color(0.36, 0.5, 0.24))
+	# Crack lines for texture.
 	var crack := Color(0.22, 0.18, 0.17, 0.6)
-	draw_line(front_b + Vector2(-26, 4), front_b + Vector2(-30, 38), crack, 2.0)
-	draw_line(front_b + Vector2(22, 6), front_b + Vector2(18, 30), crack, 2.0)
-	draw_line(front_b + Vector2(-70, 2), front_b + Vector2(-62, 22), crack, 2.0)
-	draw_line(front_b + Vector2(80, 2), front_b + Vector2(70, 20), crack, 2.0)
+	for i in segs.size():
+		if i % 5 == 0:
+			var s: Dictionary = segs[i]
+			var m: Vector2 = (s["a"] as Vector2).lerp(s["b"], 0.5)
+			draw_line(m + Vector2(0, 3), m.lerp(apex, 0.25) + Vector2((_hash(s["c"], 11) - 0.5) * 8.0, 0), crack, 1.5)
 
 
 ## A small static cloud puff. `side` mirrors the shape (1 left, -1 right).

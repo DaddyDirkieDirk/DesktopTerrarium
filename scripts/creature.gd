@@ -8,6 +8,8 @@ var terrarium: Terrarium
 var cell := Vector2i.ZERO
 
 var _target := Vector2.ZERO
+## Waypoints still to walk (the first is the current target).
+var _path := PackedVector2Array()
 var _moving := false
 var _facing := 1.0
 var _t := randf() * 10.0
@@ -54,6 +56,10 @@ func _begin_wait(game_seconds: float) -> void:
 
 func _on_wait_done() -> void:
 	_pick_target()
+	if _path.is_empty():
+		_begin_wait(randf_range(Tuning.CREATURE_WAIT_MIN, Tuning.CREATURE_WAIT_MAX))
+		return
+	_target = _path[0]
 	_moving = true
 	set_process(true)
 
@@ -69,7 +75,11 @@ func _process(delta: float) -> void:
 		if to.length() <= step:
 			position = _target
 			cell = terrarium.pos_to_cell(position)
-			_begin_wait(randf_range(Tuning.CREATURE_WAIT_MIN, Tuning.CREATURE_WAIT_MAX) / maxf(act, 0.2))
+			_path.remove_at(0)
+			if _path.is_empty():
+				_begin_wait(randf_range(Tuning.CREATURE_WAIT_MIN, Tuning.CREATURE_WAIT_MAX) / maxf(act, 0.2))
+			else:
+				_target = _path[0]
 		else:
 			position += to.normalized() * step
 			cell = terrarium.pos_to_cell(position)
@@ -81,14 +91,24 @@ func _process(delta: float) -> void:
 		set_process(false)
 
 
+## Chooses a destination on the island and the route to it (around cliffs and obstacles).
 func _pick_target() -> void:
-	var tcell := Vector2i(randi_range(0, Terrarium.GRID - 1), randi_range(0, Terrarium.GRID - 1))
+	var walk := terrarium.map.walkable_cells()
+	_path = PackedVector2Array()
+	if walk.is_empty():
+		return
+	var tcell: Vector2i = walk[randi_range(0, walk.size() - 1)]
 	if species.attracted_to != "" and randf() < 0.6:
 		var fav := terrarium.entities_of(species.attracted_to)
 		if not fav.is_empty():
 			var p: Node2D = fav.pick_random()
-			tcell = terrarium.clamp_cell(p.cell + Vector2i(randi_range(-1, 1), randi_range(-1, 1)))
-	_target = terrarium.cell_to_pos(tcell) + Vector2(randf_range(-10, 10), randf_range(-5, 5))
+			tcell = terrarium.map.nearest_walkable(p.cell + Vector2i(randi_range(-1, 1), randi_range(-1, 1)))
+	if tcell == IslandMap.NO_CELL:
+		return
+	var dest := terrarium.cell_to_pos(tcell) + Vector2(randf_range(-10, 10), randf_range(-5, 5))
+	if not terrarium.map.is_walkable(terrarium.pos_to_cell(dest)):
+		dest = terrarium.cell_to_pos(tcell)
+	_path = terrarium.find_path(position, dest)
 
 
 func _draw() -> void:

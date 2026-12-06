@@ -29,36 +29,42 @@ const SUN_WEIGHT := 0.4
 const LAMP_WEIGHT := 0.6
 
 # ------------------------------------------------------------ island geometry
-const GRID := 12
-## The window stays the same size, so a bigger grid is drawn smaller: the whole island node is scaled.
-const ISLAND_SCALE := 7.0 / GRID
+## The island is an irregular blob of land cells on a GRID x GRID mask (see IslandShape).
+const GRID := 16
 const TILE := Vector2(88, 44)
-## Height of the earth band under the grass, and how far the rocky
-## underside hangs below that.
+## Wanted land tile count per island (the generator retries until it lands in the range).
+const LAND_MIN := 60
+const LAND_MAX := 120
+## Height of the earth/cliff band under the grass, and how far the hanging rock
+## underside reaches below that (at the centre).
 const THICKNESS := 26.0
-const UNDERSIDE_DEPTH := 70.0
+const UNDERSIDE_DEPTH := 80.0
+## Shape generation: how lumpy the coastline is (fraction of the radius), and the noise scale.
+const SHAPE_NOISE_AMOUNT := 0.28
+const SHAPE_NOISE_FREQ := 0.22
+const SHAPE_SMOOTH_PASSES := 2
 ## IMPORTANT: on Windows the click-through shape also CLIPS DRAWING, so it must cover
 ## everything visible: plants, the cat, the fishing line and the windmill blades.
-## Headroom above the island apex for tall objects (plants, windmill):
+## The shape is the convex hull of every land cell plus these allowances (island units):
+## headroom above each cell for tall objects (plants, windmill), ...
 const OBJECT_PAD := 90.0
-## Headroom above the left/right corners (the cat sits there to fish).
-const MASK_CORNER_HEAD := 75.0
-## Room beside the side corners for the rod and line.
+## ... room beside a fishing spot for the rod and line, and the cloud under it.
 const MASK_SIDE_PAD := 40.0
-## Room under the side corners for the fishing line to hang.
-const MASK_LINE_DEPTH := 110.0
-## Where the island sits in the window.
-const ISLAND_ORIGIN := Vector2(370, 116)
+const MASK_LINE_DEPTH := 90.0
+## The whole island is scaled to fill the window: the allowed range and the room around it.
+const ISLAND_SCALE_MIN := 0.45
+const ISLAND_SCALE_MAX := 0.85
+const WINDOW_SIZE := Vector2(740, 680)
+const WINDOW_MARGIN := 12.0
+## Lowest window y the rock tip may reach (the dock hangs below it).
+const TIP_MAX_Y := 540.0
+const WINDOW_CENTER_X := 370.0
 ## How far the dock overlaps the rock tip so the click-through mask is one shape.
 const DOCK_OVERLAP := 10.0
-## Cells kept free for later phases (house, windmill).
-const HOUSE_CELL := Vector2i(3, 3)
-const WINDMILL_CELL := Vector2i(8, 3)
-## The two side corners: the cat sits here to fish, with the line hanging in open air.
-const FISH_CELL_LEFT := Vector2i(0, GRID - 1)
-const FISH_CELL_RIGHT := Vector2i(GRID - 1, 0)
-const RESERVED_CELLS: Array[Vector2i] = [
-	HOUSE_CELL, WINDMILL_CELL, FISH_CELL_LEFT, FISH_CELL_RIGHT]
+## Fishing spots: cliff-edge cells where the cat can sit with the line hanging in open sky.
+## How many are chosen per island, and how far apart (in cells) at least.
+const FISH_SPOT_COUNT := 4
+const FISH_SPOT_MIN_GAP := 4
 
 # ----------------------------------------------------------- manual placement
 ## Player-placed plants/critters and the scoop. Off for the idle game; the code
@@ -81,17 +87,18 @@ const WILT_RECOVER := 0.05
 const COMBO_DECAY := 0.5  # progress lost per second when the pair is apart
 
 # ----------------------------------------------------------- generation/spawn
-const INITIAL_PLANTS_MIN := 24
-const INITIAL_PLANTS_MAX := 32
+## Initial content as a fraction of the land tile count.
+const INITIAL_PLANTS_MIN_FRAC := 0.22
+const INITIAL_PLANTS_MAX_FRAC := 0.30
 ## Chance of seed / sprout / mature / flowering on a freshly generated island.
 const INITIAL_STAGE_WEIGHTS: Array[float] = [0.15, 0.30, 0.35, 0.20]
-const INITIAL_ROCKS := 8
-const INITIAL_FLOWER_PATCHES := 10
-const INITIAL_TUFTS := 20
+const INITIAL_ROCKS_FRAC := 0.06
+const INITIAL_FLOWER_FRAC := 0.08
+const INITIAL_TUFTS_FRAC := 0.20
 const INITIAL_CREATURES := 3
 
 ## Density cap for plants on the island.
-const MAX_PLANTS := 50
+const MAX_PLANTS_FRAC := 0.55  # of the land tile count
 ## Game seconds between new plants.
 const SPAWN_INTERVAL := 60.0
 ## Chance a new plant grows near a mature plant of its own species.
@@ -117,7 +124,6 @@ const AUTOSAVE_INTERVAL := 30.0
 
 # ----------------------------------------------------------------------- cat
 const CAT_NAME := "Miso"
-const CAT_START_CELL := Vector2i(5, 5)
 const CAT_SPEED := 48.0  # pixels per game second
 ## Game seconds spent in each state (CAT_SIT is one fishing session).
 const CAT_IDLE_MIN := 4.0

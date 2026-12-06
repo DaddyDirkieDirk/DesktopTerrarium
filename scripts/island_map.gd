@@ -1,0 +1,398 @@
+class_name IslandMap
+extends RefCounted
+## Everything derived from the land mask: which cells are land, which tiles are cliff
+## edges (and which kind), the shared obstacle layer, grid pathfinding, the fishing spots,
+## the structure site for the windmill, and the click-through/visible hull.
+## Pure data and maths: no nodes, so it can be tested headless.
+##
+## All positions are island-local pixels (unscaled). A "walkable" cell is land and not blocked.
+
+const G := Tuning.GRID
+const TILE := Tuning.TILE
+const NO_CELL := Vector2i(-1, -1)
+const DIRS4: Array[Vector2i] = [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
+
+var mask := PackedByteArray()
+var land_cells: Array[Vector2i] = []
+var centroid_cell := Vector2.ZERO
+## Cell -> edge piece name ("interior", "edge_se", "corner_s", "inner_n", ...). See piece_for().
+var pieces := {}
+## Obstacle layer: Vector2i -> true. Walking characters treat these (and sky) as solid, and
+## nothing spawns on them. Rocks use it now; the windmill, pots and decorations later.
+var blocked := {}
+## Cells kept free of plants and spawns without blocking walking (fishing spots, the windmill ring).
+var reserved := {}
+## Centre cell of the windmill site (NO_CELL if the island has none) and the house cell.
+var site := NO_CELL
+var house_cell := NO_CELL
+## [{cell, facing, offset, pos}] cliff-edge fishing spots; `pos` is where the cat sits.
+var fish_spots: Array[Dictionary] = []
+## Visible/clickable outline (convex hull, island-local) and the lowest point of the rock.
+var hull := PackedVector2Array()
+var bounds := Rect2()
+var underside_apex := Vector2.ZERO
+var centroid_pos := Vector2.ZERO
+
+var _nav: AStarGrid2D
+var _walkable_cache: Array[Vector2i] = []
+var _walkable_dirty := true
+
+
+# ------------------------------------------------------------------ geometry
+
+static func corner(x: float, y: float) -> Vector2:
+	return Vector2((x - y) * TILE.x * 0.5, (x + y) * TILE.y * 0.5)
+
+
+static func cell_to_pos(c: Vector2i) -> Vector2:
+	return corner(c.x, c.y)
+
+
+static func pos_to_cell(p: Vector2) -> Vector2i:
+	var a := p.x / (TILE.x * 0.5)
+	var b := p.y / (TILE.y * 0.5)
+	return Vector2i(roundi((a + b) * 0.5), roundi((b - a) * 0.5))
+
+
+# --------------------------------------------------------------------- setup
+
+func setup(new_mask: PackedByteArray, seed_value: int) -> void:
+	mask = new_mask
+	blocked.clear()
+	reserved.clear()
+	land_cells.clear()
+	for y in G:
+		for x in G:
+			if mask[y * G + x] == 1:
+				land_cells.append(Vector2i(x, y))
+	centroid_cell = IslandShape.centroid(mask)
+	centroid_pos = corner(centroid_cell.x, centroid_cell.y)
+	_compute_pieces()
+	_build_nav()
+	_place_structures()
+	_find_fish_spots(seed_value)
+	_compute_hull()
+
+
+func is_land(c: Vector2i) -> bool:
+	return IslandShape.at(mask, c)
+
+
+func is_blocked(c: Vector2i) -> bool:
+	return blocked.has(c)
+
+
+func is_walkable(c: Vector2i) -> bool:
+	return is_land(c) and not blocked.has(c)
+
+
+func is_reserved(c: Vector2i) -> bool:
+	return reserved.has(c)
+
+
+## Marks a cell as an obstacle (or clears it). Keeps pathfinding in step.
+func set_blocked(c: Vector2i, on: bool) -> void:
+	if on:
+		blocked[c] = true
+	else:
+		blocked.erase(c)
+	if _nav != null and is_land(c):
+		_nav.set_point_solid(c, on)
+	_walkable_dirty = true
+
+
+func clear_blocked() -> void:
+	var cells := blocked.keys()
+	blocked.clear()
+	for c in cells:
+		if _nav != null and is_land(c):
+			_nav.set_point_solid(c, false)
+	_walkable_dirty = true
+
+
+func walkable_cells() -> Array[Vector2i]:
+	if _walkable_dirty:
+		_walkable_cache.clear()
+		for c in land_cells:
+			if not blocked.has(c):
+				_walkable_cache.append(c)
+		_walkable_dirty = false
+	return _walkable_cache
+
+
+## The walkable cell nearest to `c` (ring search), or NO_CELL if the island has none.
+func nearest_walkable(c: Vector2i) -> Vector2i:
+	if is_walkable(c):
+		return c
+	for r in range(1, G):
+		var best := NO_CELL
+		var best_d := INF
+		for dx in range(-r, r + 1):
+			for dy in range(-r, r + 1):
+				if maxi(absi(dx), absi(dy)) != r:
+					continue
+				var n := c + Vector2i(dx, dy)
+				if is_walkable(n):
+					var d := Vector2(dx, dy).length_squared()
+					if d < best_d:
+						best_d = d
+						best = n
+		if best != NO_CELL:
+			return best
+	return NO_CELL
+
+
+# ---------------------------------------------------------------- edge pieces
+
+## Names the tile by which neighbours are sky. SE/SW are the two front (visible cliff) sides,
+## NW/NE the back sides. Art slots are named after these: see art/island/README.md.
+##   interior, edge_se|sw|nw|ne, corner_s|e|w|n (two adjacent sides open),
+##   strip_a|b (two opposite sides open), peninsula_se|sw|nw|ne (only that side closed),
+##   islet, inner_s|e|w|n (all sides closed but the diagonal beyond that corner is sky).
+func piece_for(c: Vector2i) -> String:
+	var se := not is_land(c + Vector2i(1, 0))
+	var sw := not is_land(c + Vector2i(0, 1))
+	var nw := not is_land(c + Vector2i(-1, 0))
+	var ne := not is_land(c + Vector2i(0, -1))
+	var open := int(se) + int(sw) + int(nw) + int(ne)
+	match open:
+		0:
+			if not is_land(c + Vector2i(1, 1)):
+				return "inner_s"
+			if not is_land(c + Vector2i(1, -1)):
+				return "inner_e"
+			if not is_land(c + Vector2i(-1, 1)):
+				return "inner_w"
+			if not is_land(c + Vector2i(-1, -1)):
+				return "inner_n"
+			return "interior"
+		1:
+			return "edge_se" if se else ("edge_sw" if sw else ("edge_nw" if nw else "edge_ne"))
+		2:
+			if se and sw:
+				return "corner_s"
+			if se and ne:
+				return "corner_e"
+			if sw and nw:
+				return "corner_w"
+			if nw and ne:
+				return "corner_n"
+			return "strip_a" if se else "strip_b"
+		3:
+			return "peninsula_ne" if not ne else ("peninsula_nw" if not nw else ("peninsula_sw" if not sw else "peninsula_se"))
+	return "islet"
+
+
+func _compute_pieces() -> void:
+	pieces.clear()
+	for c in land_cells:
+		pieces[c] = piece_for(c)
+
+
+# ----------------------------------------------------------------- pathfinding
+
+func _build_nav() -> void:
+	_nav = AStarGrid2D.new()
+	_nav.region = Rect2i(0, 0, G, G)
+	_nav.cell_size = Vector2.ONE
+	_nav.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
+	_nav.default_compute_heuristic = AStarGrid2D.HEURISTIC_OCTILE
+	_nav.default_estimate_heuristic = AStarGrid2D.HEURISTIC_OCTILE
+	_nav.update()
+	for y in G:
+		for x in G:
+			_nav.set_point_solid(Vector2i(x, y), not is_walkable(Vector2i(x, y)))
+	_walkable_dirty = true
+
+
+## True if a straight walk from a to b stays on walkable cells.
+func segment_clear(a: Vector2, b: Vector2) -> bool:
+	var n := maxi(1, ceili(a.distance_to(b) / 12.0))
+	for i in range(n + 1):
+		if not is_walkable(pos_to_cell(a.lerp(b, float(i) / n))):
+			return false
+	return true
+
+
+## Waypoints (excluding the start) for walking from `from` to `to`, around cliffs and
+## obstacles. Empty if `to` cannot be reached. The last point is `to` itself when its
+## cell is walkable, otherwise the centre of the nearest walkable cell.
+func find_path(from: Vector2, to: Vector2) -> PackedVector2Array:
+	var fc := nearest_walkable(pos_to_cell(from))
+	var tcell := pos_to_cell(to)
+	var tc := nearest_walkable(tcell)
+	if fc == NO_CELL or tc == NO_CELL:
+		return PackedVector2Array()
+	var ids := _nav.get_id_path(fc, tc)
+	if ids.is_empty():
+		return PackedVector2Array()
+	var pts := PackedVector2Array([from])
+	for i in range(1, ids.size()):
+		pts.append(cell_to_pos(ids[i]))
+	var end := to if tcell == tc else cell_to_pos(tc)
+	if ids.size() == 1:
+		pts.append(end)
+	else:
+		pts[pts.size() - 1] = end
+	# Pull the path straight wherever the way is clear.
+	var out := PackedVector2Array()
+	var i := 0
+	while i < pts.size() - 1:
+		var j := pts.size() - 1
+		while j > i + 1 and not segment_clear(pts[i], pts[j]):
+			j -= 1
+		out.append(pts[j])
+		i = j
+	return out
+
+
+func is_reachable(from: Vector2i, to: Vector2i) -> bool:
+	var f := nearest_walkable(from)
+	var t := nearest_walkable(to)
+	if f == NO_CELL or t == NO_CELL:
+		return false
+	return not _nav.get_id_path(f, t).is_empty()
+
+
+# ----------------------------------------------------------------- structures
+
+## Windmill site (3x3 with a land ring) and the house beside it. Both deterministic from the mask.
+func _place_structures() -> void:
+	site = IslandShape.find_site(mask)
+	house_cell = NO_CELL
+	if site == NO_CELL:
+		site = nearest_land(Vector2i(roundi(centroid_cell.x), roundi(centroid_cell.y)))
+	else:
+		for dx in range(-1, 2):
+			for dy in range(-1, 2):
+				reserved[site + Vector2i(dx, dy)] = true
+	# House: the interior cell nearest the site, outside its 3x3 footprint and ring.
+	var best_d := INF
+	for c in land_cells:
+		if site != NO_CELL and maxi(absi(c.x - site.x), absi(c.y - site.y)) <= 2:
+			continue
+		if pieces[c] != "interior":
+			continue
+		var d := Vector2(c - site).length_squared() if site != NO_CELL else 0.0
+		if d < best_d:
+			best_d = d
+			house_cell = c
+	if house_cell != NO_CELL:
+		reserved[house_cell] = true
+
+
+func nearest_land(c: Vector2i) -> Vector2i:
+	var best := NO_CELL
+	var best_d := INF
+	for l in land_cells:
+		var d := Vector2(l - c).length_squared()
+		if d < best_d:
+			best_d = d
+			best = l
+	return best
+
+
+# ---------------------------------------------------------------- fishing spots
+
+## Cat sits this far to the side of the cell centre, facing the cliff.
+const SPOT_SIDE := 30.0
+
+
+## Cliff-edge land cells with open sky on the side she faces, where the whole fishing line
+## (rod tip down to the hook) hangs over empty cells.
+func _find_fish_spots(seed_value: int) -> void:
+	fish_spots.clear()
+	var cands: Array[Dictionary] = []
+	var from := nearest_walkable(Vector2i(roundi(centroid_cell.x), roundi(centroid_cell.y)))
+	for c in land_cells:
+		if reserved.has(c) or blocked.has(c):
+			continue
+		for f in [1.0, -1.0]:
+			# Facing right = the south-east side must be sky; facing left = the south-west side.
+			var open_side := c + (Vector2i(1, 0) if f > 0.0 else Vector2i(0, 1))
+			if is_land(open_side):
+				continue
+			var pos := cell_to_pos(c) + Vector2(f * SPOT_SIDE, 0)
+			if pos_to_cell(pos) != c:
+				continue
+			var clear := true
+			for d in [-16.0, 0.0, 16.0, 32.0, 48.0]:
+				if is_land(pos_to_cell(pos + Vector2(f * Tuning.CAT_ROD_TIP.x, d))):
+					clear = false
+					break
+			if clear and (from == NO_CELL or is_reachable(from, c)):
+				cands.append({"cell": c, "facing": f, "offset": Vector2(f * SPOT_SIDE, 0), "pos": pos})
+	# Seeded shuffle, then pick spots that are spread out around the coast.
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value + 17
+	for i in range(cands.size() - 1, 0, -1):
+		var j := rng.randi_range(0, i)
+		var tmp := cands[i]
+		cands[i] = cands[j]
+		cands[j] = tmp
+	for gap in range(Tuning.FISH_SPOT_MIN_GAP, 0, -1):
+		for cand in cands:
+			if fish_spots.size() >= Tuning.FISH_SPOT_COUNT:
+				break
+			var far := true
+			for s in fish_spots:
+				var d: Vector2i = (s["cell"] - cand["cell"]).abs()
+				if maxi(d.x, d.y) < gap:
+					far = false
+					break
+			if far and not fish_spots.has(cand):
+				fish_spots.append(cand)
+		if fish_spots.size() >= 2:
+			break
+	for s in fish_spots:
+		reserved[s["cell"]] = true
+
+
+func is_fish_pos(p: Vector2) -> bool:
+	for s in fish_spots:
+		if (s["pos"] as Vector2).distance_to(p) < 3.0:
+			return true
+	return false
+
+
+# ------------------------------------------------------------------------ hull
+
+## The visible/clickable outline: convex hull of every land cell, its headroom, the cliff
+## band and rock, and the rod, line and cloud at each fishing spot.
+func _compute_hull() -> void:
+	var hx := TILE.x * 0.5
+	var hy := TILE.y * 0.5
+	var band := Vector2(0, Tuning.THICKNESS)
+	var front_y := -INF
+	var pts := PackedVector2Array()
+	for c in land_cells:
+		var p := cell_to_pos(c)
+		pts.append(p + Vector2(0, -hy - Tuning.OBJECT_PAD))
+		pts.append(p + Vector2(-hx, -Tuning.OBJECT_PAD * 0.5))
+		pts.append(p + Vector2(hx, -Tuning.OBJECT_PAD * 0.5))
+		pts.append(p + Vector2(-hx, 0) + band)
+		pts.append(p + Vector2(hx, 0) + band)
+		pts.append(p + Vector2(0, hy) + band)
+		front_y = maxf(front_y, p.y + hy)
+	underside_apex = Vector2(centroid_pos.x,
+		front_y + Tuning.THICKNESS + Tuning.UNDERSIDE_DEPTH)
+	pts.append(underside_apex)
+	for s in fish_spots:
+		var pos: Vector2 = s["pos"]
+		var f: float = s["facing"]
+		var out := f * (Tuning.CAT_ROD_TIP.x + Tuning.MASK_SIDE_PAD)
+		pts.append(pos + Vector2(out, Tuning.CAT_ROD_TIP.y - 30.0))
+		pts.append(pos + Vector2(out, Tuning.MASK_LINE_DEPTH))
+		pts.append(pos + Vector2(f * Tuning.CAT_ROD_TIP.x * 0.3, Tuning.MASK_LINE_DEPTH))
+	hull = Geometry2D.convex_hull(pts)
+	if hull.size() > 1 and hull[0] == hull[hull.size() - 1]:
+		hull.remove_at(hull.size() - 1)
+	var r := Rect2(hull[0], Vector2.ZERO)
+	for p in hull:
+		r = r.expand(p)
+	bounds = r
+
+
+## Cloud centre under a fishing spot (where the line ends).
+static func cloud_pos(spot: Dictionary) -> Vector2:
+	return (spot["pos"] as Vector2) + Vector2(float(spot["facing"]) * (Tuning.CAT_ROD_TIP.x + 4.0), 50.0)

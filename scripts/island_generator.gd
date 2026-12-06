@@ -15,7 +15,8 @@ static func generate(seed_value: int, island: Terrarium) -> void:
 
 	# Plants at mixed growth stages.
 	var plant_pool := island.starter_species(SpeciesData.Kind.PLANT)
-	var count := rng.randi_range(Tuning.INITIAL_PLANTS_MIN, Tuning.INITIAL_PLANTS_MAX)
+	var land := island.map.land_cells.size()
+	var count := rng.randi_range(roundi(land * Tuning.INITIAL_PLANTS_MIN_FRAC), roundi(land * Tuning.INITIAL_PLANTS_MAX_FRAC))
 	for i in count:
 		if plant_pool.is_empty() or cells.is_empty():
 			break
@@ -39,17 +40,17 @@ static func generate(seed_value: int, island: Terrarium) -> void:
 		})
 
 	# Rocks and flower patches take up a cell; grass tufts do not.
-	for i in Tuning.INITIAL_ROCKS:
+	for i in roundi(land * Tuning.INITIAL_ROCKS_FRAC):
 		if cells.is_empty():
 			break
 		island.add_decor("rock", cells.pop_back(), rng.randi_range(0, 99))
-	for i in Tuning.INITIAL_FLOWER_PATCHES:
+	for i in roundi(land * Tuning.INITIAL_FLOWER_FRAC):
 		if cells.is_empty():
 			break
 		island.add_decor("flower", cells.pop_back(), rng.randi_range(0, 99))
-	for i in Tuning.INITIAL_TUFTS:
-		var c := Vector2i(rng.randi_range(0, Tuning.GRID - 1), rng.randi_range(0, Tuning.GRID - 1))
-		if not Tuning.RESERVED_CELLS.has(c):
+	for i in roundi(land * Tuning.INITIAL_TUFTS_FRAC):
+		var c: Vector2i = island.map.land_cells[rng.randi_range(0, land - 1)]
+		if not island.is_reserved(c):
 			island.add_decor("tuft", c, rng.randi_range(0, 99))
 
 	# A few critters.
@@ -58,8 +59,10 @@ static func generate(seed_value: int, island: Terrarium) -> void:
 		if creature_pool.is_empty():
 			break
 		var sp := pick_weighted(rng, creature_pool)
-		island.add_entity(sp, Vector2i(
-			rng.randi_range(0, Tuning.GRID - 1), rng.randi_range(0, Tuning.GRID - 1)))
+		var walk := island.map.walkable_cells()
+		if walk.is_empty():
+			break
+		island.add_entity(sp, walk[rng.randi_range(0, walk.size() - 1)])
 
 
 static func pick_weighted(rng: RandomNumberGenerator, items: Array) -> SpeciesData:

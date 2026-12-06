@@ -58,8 +58,8 @@ func setup(t: Terrarium) -> void:
 	t.manual_placement_changed.connect(_apply_manual_visibility)
 	# The dock hangs from a fixed spot just under the island so the click-through
 	# mask can join it to the rock tip, whatever its height.
-	_dock.offset_top = t.dock_top_y()
-	_dock.offset_bottom = t.dock_top_y()
+	_place_dock()
+	t.layout_changed.connect(_place_dock)
 	_refresh_tool_buttons()
 	_apply_manual_visibility()
 	_build_windmill_panel()
@@ -437,8 +437,8 @@ func _build_windmill_panel() -> void:
 	_root.add_child(_mill_panel)
 	# Inside the island's outline, so the clickable window shape already covers it.
 	_mill_panel.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
-	_mill_panel.offset_left = 165.0
-	_mill_panel.offset_top = 170.0
+
+
 	_mill_panel.custom_minimum_size = Vector2(250, 0)
 	_mill_panel.grow_horizontal = Control.GROW_DIRECTION_END
 	_mill_panel.visible = false
@@ -473,6 +473,7 @@ func _build_windmill_panel() -> void:
 		_refresh_mill())
 	terrarium.windmill.tier_changed.connect(_refresh_mill)
 	_refresh_mill()
+	_place_mill_panel()
 
 
 func _on_mill_button() -> void:
@@ -516,3 +517,46 @@ func _refresh_mill() -> void:
 Cost: %s" % [n.display_name, _effect_text(n), _cost_text(n.cost)]
 		_mill_button.text = "Repair" if m.is_broken() else "Upgrade"
 		_mill_button.disabled = not m.can_upgrade()
+
+
+## The dock hangs from the rock tip, which moves whenever the island is laid out.
+func _place_dock() -> void:
+	_dock.offset_top = terrarium.dock_top_y()
+	_dock.offset_bottom = terrarium.dock_top_y()
+	_place_mill_panel()
+
+
+## Puts the windmill panel on the island, beside the windmill, inside the visible outline.
+func _place_mill_panel() -> void:
+	if _mill_panel == null or terrarium.windmill == null or terrarium.mask_polygon().is_empty():
+		return
+	var size := Vector2(258, 200)
+	var hull := PackedVector2Array()
+	for p in terrarium.mask_polygon():
+		hull.append(terrarium.to_global(p))
+	var mill := terrarium.to_global(terrarium.windmill.position)
+	var avoid := Rect2(mill + Vector2(-60, -150), Vector2(120, 190))
+	var best := Vector2(170, 170)
+	var best_d := INF
+	var b := Rect2(hull[0], Vector2.ZERO)
+	for p in hull:
+		b = b.expand(p)
+	var x := b.position.x
+	while x <= b.end.x - size.x:
+		var y := b.position.y
+		while y <= b.end.y - size.y:
+			var r := Rect2(Vector2(x, y), size)
+			var inside := true
+			for corner in [r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y)]:
+				if not Geometry2D.is_point_in_polygon(corner, hull):
+					inside = false
+					break
+			if inside and not r.intersects(avoid):
+				var d := (r.get_center() - mill).length()
+				if d < best_d:
+					best_d = d
+					best = r.position
+			y += 16.0
+		x += 16.0
+	_mill_panel.offset_left = best.x
+	_mill_panel.offset_top = best.y

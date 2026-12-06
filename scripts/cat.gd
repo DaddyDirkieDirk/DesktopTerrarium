@@ -42,6 +42,8 @@ var cell := Vector2i.ZERO
 var _pending := State.IDLE  # what to do on arriving at a spot
 var _spot := {}
 var _target := Vector2.ZERO
+## Waypoints still to walk to reach _target (found by grid pathfinding around cliffs and obstacles).
+var _path := PackedVector2Array()
 var _state_len := 0.0  # game seconds the current timed state was set for
 var _resume := State.IDLE  # state to go back to after a click
 var _resume_left := 0.0  # game seconds that state had left when the click interrupted it
@@ -265,11 +267,19 @@ func _choose_next() -> void:
 
 
 func _go_fish() -> void:
-	_walk_to_spot(terrarium.cat_edge_spot(cell), State.FISH)
+	var spot := terrarium.cat_edge_spot(cell)
+	if spot.is_empty():
+		_enter(State.IDLE)  # no reachable cliff edge right now
+	else:
+		_walk_to_spot(spot, State.FISH)
 
 
 func _go_nap() -> void:
-	_walk_to_spot(terrarium.cat_nap_spot(), State.NAP)
+	var spot := terrarium.cat_nap_spot()
+	if spot.is_empty():
+		_enter(State.IDLE)
+	else:
+		_walk_to_spot(spot, State.NAP)
 
 
 func _walk_to_spot(spot: Dictionary, then: State) -> void:
@@ -281,8 +291,17 @@ func _walk_to_spot(spot: Dictionary, then: State) -> void:
 
 func _begin_walk() -> void:
 	_timer.stop()
-	if absf(_target.x - position.x) > 1.0:
-		facing = signf(_target.x - position.x)
+	_path = terrarium.find_path(position, _target)
+	if _path.is_empty():
+		# Nowhere reachable to go: stay put and carry on with something else.
+		_target = position
+		_spot = {}
+		_pending = State.IDLE
+		_path = PackedVector2Array([position])
+	else:
+		_target = _path[_path.size() - 1]
+	if absf(_path[0].x - position.x) > 1.0:
+		facing = signf(_path[0].x - position.x)
 	set_process(true)
 
 
@@ -400,12 +419,19 @@ func _process(delta: float) -> void:
 
 func _walk() -> void:
 	var dt := TimeSystem.game_delta
-	var to := _target - position
 	var tired_factor := lerpf(0.6, 1.0, stamina)
 	var step := Tuning.CAT_SPEED * tired_factor * dt
 	stamina = maxf(0.0, stamina - Tuning.CAT_STAMINA_WALK_DRAIN * dt)
-	if to.length() <= step:
+	if _path.is_empty():
 		_arrive()
+		return
+	var to := _path[0] - position
+	if to.length() <= step:
+		position = _path[0]
+		_path.remove_at(0)
+		cell = terrarium.pos_to_cell(position)
+		if _path.is_empty():
+			_arrive()
 		return
 	position += to.normalized() * step
 	cell = terrarium.pos_to_cell(position)
@@ -413,7 +439,6 @@ func _walk() -> void:
 		facing = signf(to.x)
 	if _sprite != null:
 		_sprite.flip_h = facing < 0.0
-
 
 # -------------------------------------------------------------------- art
 

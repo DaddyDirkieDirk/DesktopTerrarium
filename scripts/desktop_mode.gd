@@ -95,7 +95,7 @@ func _update_passthrough() -> void:
 		return
 	var journal_open: bool = hud.is_journal_open()
 	var dock: Rect2 = hud.dock_rect()
-	var inputs := [journal_open, dock, terrarium.global_position]
+	var inputs := [journal_open, dock, terrarium.layout_version]
 	if inputs == _last_inputs:
 		return
 	_last_inputs = inputs
@@ -107,36 +107,28 @@ func _update_passthrough() -> void:
 		DisplayServer.window_set_mouse_passthrough(poly)
 
 
-## One polygon: the island silhouette merged with the dock rectangle, following the
-## sloped underside so the empty corners beside the dock stay click-through.
+## One polygon: the island's outline (everything visible: land, cliffs, rock, fishing gear)
+## merged with the dock rectangle. The dock overlaps the rock tip so the two form one shape;
+## the empty corners beside the island stay click-through.
 func _interactive_polygon(dock: Rect2) -> PackedVector2Array:
-	# Island shape: [left top, apex, right top, right low, rock tip, left low].
-	var shape := terrarium.mask_polygon()
-	var left_top := terrarium.to_global(shape[0])
-	var apex := terrarium.to_global(shape[1])
-	var right_top := terrarium.to_global(shape[2])
-	var rb := terrarium.to_global(shape[3])
-	var bb := terrarium.to_global(shape[4])
-	var lb := terrarium.to_global(shape[5])
-
-	# The dock must overlap the tip of the rock so both shapes form one polygon.
-	var x_r := _edge_x(rb, bb, dock.position.y)
-	var x_l := _edge_x(lb, bb, dock.position.y)
-	var joined := dock.size.x > 0.0 and dock.position.y >= rb.y and dock.position.y <= bb.y \
-			and x_r <= dock.end.x and x_l >= dock.position.x
-	if not joined:
-		push_warning("Dock does not overlap the island's rock tip; the whole window stays clickable.")
-		return PackedVector2Array()
-
-	var pts := PackedVector2Array([
-		left_top, apex, right_top, rb,
-		Vector2(x_r, dock.position.y),
-		Vector2(dock.end.x, dock.position.y),
-		dock.end,
-		Vector2(dock.position.x, dock.end.y),
-		Vector2(dock.position.x, dock.position.y),
-		Vector2(x_l, dock.position.y),
-		lb])
+	var pts := PackedVector2Array()
+	for p in terrarium.mask_polygon():
+		pts.append(terrarium.to_global(p))
+	if dock.size.x > 0.0:
+		var dock_poly := PackedVector2Array([
+			dock.position, Vector2(dock.end.x, dock.position.y), dock.end, Vector2(dock.position.x, dock.end.y)])
+		var merged := Geometry2D.merge_polygons(pts, dock_poly)
+		var best := PackedVector2Array()
+		var best_area := 0.0
+		for poly in merged:
+			var area := absf(_area(poly))
+			if area > best_area:
+				best_area = area
+				best = poly
+		if best.is_empty() or merged.size() != 1:
+			push_warning("Dock does not overlap the island's rock tip; the whole window stays clickable.")
+			return PackedVector2Array()
+		pts = best
 
 	# Window pixels differ from canvas units if the window was scaled.
 	var win := get_window()
@@ -146,8 +138,10 @@ func _interactive_polygon(dock: Rect2) -> PackedVector2Array:
 	return pts
 
 
-## X where the line a->b is at height y.
-func _edge_x(a: Vector2, b: Vector2, y: float) -> float:
-	if is_equal_approx(a.y, b.y):
-		return a.x
-	return lerpf(a.x, b.x, (y - a.y) / (b.y - a.y))
+func _area(poly: PackedVector2Array) -> float:
+	var a := 0.0
+	for i in poly.size():
+		var p := poly[i]
+		var q := poly[(i + 1) % poly.size()]
+		a += p.x * q.y - q.x * p.y
+	return a * 0.5
