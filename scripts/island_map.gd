@@ -2,7 +2,7 @@ class_name IslandMap
 extends RefCounted
 ## Everything derived from the land mask: which cells are land, which tiles are cliff
 ## edges (and which kind), the shared obstacle layer, grid pathfinding, the fishing spots,
-## the structure site for the windmill, and the click-through/visible hull.
+## the home and dock plots, and the click-through/visible hull.
 ## Pure data and maths: no nodes, so it can be tested headless.
 ##
 ## All positions are island-local pixels (unscaled). A "walkable" cell is land and not blocked.
@@ -41,20 +41,35 @@ var centroid_cell := Vector2.ZERO
 ## Cell -> edge piece name ("interior", "edge_se", "corner_s", "inner_n", ...). See piece_for().
 var pieces := {}
 ## Obstacle layer: Vector2i -> true. Walking characters treat these (and sky) as solid, and
-## nothing spawns on them. Rocks use it now; the windmill, pots and decorations later.
+## nothing spawns on them. Rocks use it now; the home building, pots and decorations too.
 var blocked := {}
-## Cells kept free of plants and spawns without blocking walking (fishing spots, the windmill ring).
+## Cells kept free of plants, decor and spawns without blocking walking: the home plot and its
+## entrance, the dock's approach and platform, and the fishing spots.
 var reserved := {}
-## Centre cell of the windmill site (NO_CELL if the island has none): the 3x3 footprint around it
-## is reserved and blocked, and `keep_clear` (the ring around it) never gets obstacles.
-var site := NO_CELL
+## Structure cells that are also blocked (the home building's footprint).
 var structure_cells := {}
+## Land cells in a one-cell ring around the plots: never get obstacles (rocks), so there is always
+## room to walk around the home and to reach the dock.
 var keep_clear := {}
+## HOME PLOT (see IslandPlots): origin cell (smallest x and y) of the building footprint, the walkable
+## entrance row(s) in front of it and the cell in front of the door. NO_CELL if the island has none.
+var home_cell := NO_CELL
+var entrance_strip: Array[Vector2i] = []
+var entrance := NO_CELL
+## DOCK ("pier"): the middle land cell of its approach, the approach cells, and the platform cells.
+## The platform is open sky in the mask but walkable (nothing can walk off its outer edge).
+var pier_cell := NO_CELL
+var pier_approach: Array[Vector2i] = []
+var pier_platform := {}
 ## [{cell, facing, offset, pos}] cliff-edge fishing spots; `pos` is where the cat sits.
 var fish_spots: Array[Dictionary] = []
 ## Visible/clickable outline (convex hull, island-local) and the lowest point of the rock.
 var hull := PackedVector2Array()
 var bounds := Rect2()
+## Extra outline points for a visiting bus's lane (see Visits); they widen `hull` but never `bounds`,
+## so the island does not shift when the bus comes and goes.
+var visit_points := PackedVector2Array()
+var _base_pts := PackedVector2Array()
 var underside_apex := Vector2.ZERO
 var centroid_pos := Vector2.ZERO
 
@@ -87,6 +102,7 @@ static func pos_to_cell(p: Vector2) -> Vector2i:
 
 func setup(new_mask: PackedByteArray, seed_value: int) -> void:
 	mask = new_mask
+	_nav = null  # rebuilt below, after the structures are known (the dock platform is walkable)
 	blocked.clear()
 	reserved.clear()
 	land_cells.clear()
@@ -98,8 +114,8 @@ func setup(new_mask: PackedByteArray, seed_value: int) -> void:
 	centroid_pos = corner(centroid_cell.x, centroid_cell.y)
 	_compute_pieces()
 	_compute_outline()
-	_build_nav()
 	_place_structures()
+	_build_nav()
 	_find_fish_spots(seed_value)
 	_compute_hull()
 
@@ -112,8 +128,13 @@ func is_blocked(c: Vector2i) -> bool:
 	return blocked.has(c)
 
 
+## Land or the dock platform: a cell something can stand on.
+func is_floor(c: Vector2i) -> bool:
+	return is_land(c) or pier_platform.has(c)
+
+
 func is_walkable(c: Vector2i) -> bool:
-	return is_land(c) and not blocked.has(c)
+	return is_floor(c) and not blocked.has(c)
 
 
 func is_reserved(c: Vector2i) -> bool:
@@ -126,7 +147,7 @@ func set_blocked(c: Vector2i, on: bool) -> void:
 		blocked[c] = true
 	else:
 		blocked.erase(c)
-	if _nav != null and is_land(c):
+	if _nav != null and is_floor(c):
 		_nav.set_point_solid(c, on)
 	_walkable_dirty = true
 
@@ -134,7 +155,7 @@ func set_blocked(c: Vector2i, on: bool) -> void:
 func clear_blocked() -> void:
 	var cells := blocked.keys()
 	for c in cells:
-		if not structure_cells.has(c):  # the windmill stays; it is part of the island
+		if not structure_cells.has(c):  # the home building stays; it is part of the island
 			set_blocked(c, false)
 
 
@@ -178,20 +199,25 @@ func nearest_walkable(c: Vector2i) -> Vector2i:
 ##   strip_a|b (two opposite sides open), peninsula_se|sw|nw|ne (only that side closed),
 ##   islet, inner_s|e|w|n (all sides closed but the diagonal beyond that corner is sky).
 func piece_for(c: Vector2i) -> String:
-	var se := not is_land(c + Vector2i(1, 0))
-	var sw := not is_land(c + Vector2i(0, 1))
-	var nw := not is_land(c + Vector2i(-1, 0))
-	var ne := not is_land(c + Vector2i(0, -1))
+	return piece_of(mask, c)
+
+
+## The same lookup for any mask (used before an IslandMap exists, e.g. to place the plots).
+static func piece_of(m: PackedByteArray, c: Vector2i) -> String:
+	var se := not IslandShape.at(m, c + Vector2i(1, 0))
+	var sw := not IslandShape.at(m, c + Vector2i(0, 1))
+	var nw := not IslandShape.at(m, c + Vector2i(-1, 0))
+	var ne := not IslandShape.at(m, c + Vector2i(0, -1))
 	var open := int(se) + int(sw) + int(nw) + int(ne)
 	match open:
 		0:
-			if not is_land(c + Vector2i(1, 1)):
+			if not IslandShape.at(m, c + Vector2i(1, 1)):
 				return "inner_s"
-			if not is_land(c + Vector2i(1, -1)):
+			if not IslandShape.at(m, c + Vector2i(1, -1)):
 				return "inner_e"
-			if not is_land(c + Vector2i(-1, 1)):
+			if not IslandShape.at(m, c + Vector2i(-1, 1)):
 				return "inner_w"
-			if not is_land(c + Vector2i(-1, -1)):
+			if not IslandShape.at(m, c + Vector2i(-1, -1)):
 				return "inner_n"
 			return "interior"
 		1:
@@ -209,6 +235,25 @@ func piece_for(c: Vector2i) -> String:
 		3:
 			return "peninsula_ne" if not ne else ("peninsula_nw" if not nw else ("peninsula_sw" if not sw else "peninsula_se"))
 	return "islet"
+
+
+## Cells of `m` that become 45-degree diagonal pieces (the same rule as _compute_pieces, for any
+## mask). The plots must never sit on these.
+static func diagonal_set(m: PackedByteArray) -> Dictionary:
+	var base := {}
+	for y in G:
+		for x in G:
+			if m[y * G + x] == 1:
+				base[Vector2i(x, y)] = piece_of(m, Vector2i(x, y))
+	var out := {}
+	for c in base:
+		var b: String = base[c]
+		if DIAGONALS.has(b):
+			for d in DIAGONALS[b]["along"]:
+				if base.get(c + d, "") == b:
+					out[c] = true
+					break
+	return out
 
 
 func _compute_pieces() -> void:
@@ -274,7 +319,8 @@ func land_at(p: Vector2) -> bool:
 
 ## Walkable at this exact point (on land, on the land half of a diagonal, not an obstacle).
 func walkable_at(p: Vector2) -> bool:
-	return land_at(p) and not blocked.has(pos_to_cell(p))
+	var c := pos_to_cell(p)
+	return (land_at(p) or pier_platform.has(c)) and not blocked.has(c)
 
 
 ## Where things stand in a cell: its centre, or for a diagonal the middle of its land half,
@@ -413,30 +459,49 @@ func is_reachable(from: Vector2i, to: Vector2i) -> bool:
 
 # ----------------------------------------------------------------- structures
 
-## The windmill's 3x3 footprint is reserved and blocked (the obstacle layer), and the ring of
-## land around it is kept clear of obstacles so she can always walk around it.
-## Deterministic from the mask.
+## Places the two plots (IslandPlots finds them on the mask; the island generator made sure they
+## exist). The home building's footprint is reserved AND blocked (the obstacle layer); its entrance
+## row, the dock's approach and platform are reserved but walkable; a one-cell ring of land around
+## them is kept clear of obstacles. Deterministic from the mask. An island without valid plots (only
+## possible from a hand-made mask) just has none, with a warning.
 func _place_structures() -> void:
-	site = IslandShape.find_site(mask)
 	structure_cells.clear()
 	keep_clear.clear()
-	if site == NO_CELL:
-		site = nearest_land(Vector2i(roundi(centroid_cell.x), roundi(centroid_cell.y)))
-	if site == NO_CELL:
+	entrance_strip.clear()
+	pier_approach.clear()
+	pier_platform.clear()
+	home_cell = NO_CELL
+	entrance = NO_CELL
+	pier_cell = NO_CELL
+	var found := IslandPlots.find_both(mask)
+	if found.is_empty():
+		push_warning("IslandMap: this island has no valid home plot / dock.")
 		return
-	for dx in range(-2, 3):
-		for dy in range(-2, 3):
-			var c := site + Vector2i(dx, dy)
-			if maxi(absi(dx), absi(dy)) <= 1:
-				reserved[c] = true
-				if is_land(c):
-					structure_cells[c] = true
-					set_blocked(c, true)
-			elif is_land(c):
-				keep_clear[c] = true
+	home_cell = found["home"]
+	pier_cell = found["pier"]
+	for c in IslandPlots.home_cells(home_cell):
+		reserved[c] = true
+		structure_cells[c] = true
+		set_blocked(c, true)
+	entrance_strip = IslandPlots.entrance_strip(home_cell)
+	for c in entrance_strip:
+		reserved[c] = true
+	entrance = IslandPlots.entrance_cell(home_cell)
+	pier_approach = IslandPlots.pier_approach(pier_cell)
+	for c in pier_approach:
+		reserved[c] = true
+	for c in IslandPlots.pier_cells(pier_cell):
+		pier_platform[c] = true
+		reserved[c] = true
+	for c in reserved.keys():
+		for dx in range(-1, 2):
+			for dy in range(-1, 2):
+				var n: Vector2i = c + Vector2i(dx, dy)
+				if is_land(n) and not reserved.has(n):
+					keep_clear[n] = true
 
 
-## The land cells ringing the windmill footprint (where she naps, walks around it).
+## The walkable land cells ringing the plots (where she naps beside the home, walks around it).
 func ring_cells() -> Array[Vector2i]:
 	var out: Array[Vector2i] = []
 	for c in keep_clear:
@@ -447,7 +512,7 @@ func ring_cells() -> Array[Vector2i]:
 
 
 ## True if an obstacle (rock, flower patch, later a pot) may go on `c`: free land, not in the
-## windmill's clear ring, and not so that it would cut the walkable island in two.
+## plots' clear ring, and not so that it would cut the walkable island in two.
 func can_block(c: Vector2i) -> bool:
 	if not is_walkable(c) or reserved.has(c) or keep_clear.has(c) or is_diagonal(c):
 		return false
@@ -463,6 +528,7 @@ func _walkable_connected() -> bool:
 	if cells.size() < 2:
 		return true
 	var seen := {cells[0]: true}
+	var land_seen := 1  # the dock platform is walkable too but is not counted
 	var stack: Array[Vector2i] = [cells[0]]
 	while not stack.is_empty():
 		var c: Vector2i = stack.pop_back()
@@ -470,8 +536,10 @@ func _walkable_connected() -> bool:
 			var n: Vector2i = c + d
 			if not seen.has(n) and is_walkable(n):
 				seen[n] = true
+				if is_land(n):
+					land_seen += 1
 				stack.append(n)
-	return seen.size() == cells.size()
+	return land_seen == cells.size()
 
 
 func nearest_land(c: Vector2i) -> Vector2i:
@@ -498,7 +566,7 @@ func _find_fish_spots(seed_value: int) -> void:
 	var cands: Array[Dictionary] = []
 	var from := nearest_walkable(Vector2i(roundi(centroid_cell.x), roundi(centroid_cell.y)))
 	for c in land_cells:
-		if reserved.has(c) or blocked.has(c):
+		if reserved.has(c) or blocked.has(c) or _near_pier(c, 2):
 			continue
 		var cut := diag_cut(c)
 		for f in [1.0, -1.0]:
@@ -522,7 +590,7 @@ func _find_fish_spots(seed_value: int) -> void:
 				continue
 			var clear := true
 			for d in [-16.0, 0.0, 16.0, 32.0, 48.0]:
-				if land_at(pos + Vector2(f * Tuning.CAT_ROD_TIP.x, d)):
+				if solid_at(pos + Vector2(f * Tuning.CAT_ROD_TIP.x, d)):
 					clear = false
 					break
 			if clear and (from == NO_CELL or is_reachable(from, c)):
@@ -579,12 +647,24 @@ func _compute_hull() -> void:
 		pts.append(p + Vector2(hx, 0) + band)
 		pts.append(p + Vector2(0, hy) + band)
 		front_y = maxf(front_y, p.y + hy)
-	if site != NO_CELL:
-		var sp := cell_to_pos(site)
-		pts.append(sp + Vector2(-Tuning.WINDMILL_REACH, -Tuning.WINDMILL_HEIGHT))
-		pts.append(sp + Vector2(Tuning.WINDMILL_REACH, -Tuning.WINDMILL_HEIGHT))
-		pts.append(sp + Vector2(-Tuning.WINDMILL_REACH, -Tuning.WINDMILL_HEIGHT * 0.3))
-		pts.append(sp + Vector2(Tuning.WINDMILL_REACH, -Tuning.WINDMILL_HEIGHT * 0.3))
+	if home_cell != NO_CELL:
+		# The building: its canvas stands on the bottom of the footprint (the sort line) and grows up.
+		var hc := corner(IslandPlots.home_centre(home_cell).x, IslandPlots.home_centre(home_cell).y)
+		var sort_y := hc.y + float(IslandPlots.HOME_W + IslandPlots.HOME_D) * TILE.y * 0.25
+		var half_w := Home.canvas.x * 0.5
+		pts.append(Vector2(hc.x - half_w, sort_y - Home.canvas.y))
+		pts.append(Vector2(hc.x + half_w, sort_y - Home.canvas.y))
+		pts.append(Vector2(hc.x - half_w, sort_y))
+		pts.append(Vector2(hc.x + half_w, sort_y))
+	for c in pier_platform:
+		# The platform, its plank edge, and the posts and railing above it.
+		var p := cell_to_pos(c)
+		pts.append(p + Vector2(0, -hy - Tuning.PIER_HEADROOM))
+		pts.append(p + Vector2(-hx, -Tuning.PIER_HEADROOM))
+		pts.append(p + Vector2(hx, -Tuning.PIER_HEADROOM))
+		pts.append(p + Vector2(-hx, 0) + Vector2(0, Tuning.PIER_THICKNESS))
+		pts.append(p + Vector2(hx, 0) + Vector2(0, Tuning.PIER_THICKNESS))
+		pts.append(p + Vector2(0, hy + Tuning.PIER_THICKNESS))
 	underside_apex = Vector2(centroid_pos.x,
 		front_y + Tuning.THICKNESS + Tuning.UNDERSIDE_DEPTH)
 	pts.append(underside_apex)
@@ -602,8 +682,46 @@ func _compute_hull() -> void:
 	for p in hull:
 		r = r.expand(p)
 	bounds = r
+	_base_pts = pts
+	_apply_visit_hull()
 
 
 ## Cloud centre under a fishing spot (where the line ends).
 static func cloud_pos(spot: Dictionary) -> Vector2:
 	return (spot["pos"] as Vector2) + Vector2(float(spot["facing"]) * (Tuning.CAT_ROD_TIP.x + 4.0), 50.0)
+
+
+## True if the point is over land or the dock platform (something the fishing line cannot hang through).
+func solid_at(p: Vector2) -> bool:
+	return land_at(p) or pier_platform.has(pos_to_cell(p))
+
+
+## True if cell `c` is within `r` cells of the dock's approach or platform.
+func _near_pier(c: Vector2i, r: int) -> bool:
+	if pier_cell == NO_CELL:
+		return false
+	for a in pier_approach:
+		if maxi(absi(a.x - c.x), absi(a.y - c.y)) <= r:
+			return true
+	for p in pier_platform:
+		if maxi(absi(p.x - c.x), absi(p.y - c.y)) <= r:
+			return true
+	return false
+
+
+## Widens (or restores) the clickable/visible outline for the visiting bus. `bounds` stays as it is.
+func set_visit_points(pts: PackedVector2Array) -> void:
+	visit_points = pts
+	_apply_visit_hull()
+
+
+func _apply_visit_hull() -> void:
+	if _base_pts.is_empty():
+		return
+	var all := _base_pts
+	if not visit_points.is_empty():
+		all = _base_pts + visit_points
+	var h := Geometry2D.convex_hull(all)
+	if h.size() > 1 and h[0] == h[h.size() - 1]:
+		h.remove_at(h.size() - 1)
+	hull = h

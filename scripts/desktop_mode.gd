@@ -110,7 +110,7 @@ func _process(_delta: float) -> void:
 func _update_passthrough() -> void:
 	if not desktop:
 		return
-	var journal_open: bool = hud.is_journal_open()
+	var journal_open: bool = hud.is_modal_open()
 	var dock: Rect2 = hud.dock_rect()
 	var inputs := [journal_open, dock, terrarium.layout_version]
 	if inputs == _last_inputs:

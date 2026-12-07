@@ -18,19 +18,22 @@ config/icon="res://icon.svg"
 [autoload]
 
 Content="*res://scripts/autoload/content.gd"
+Settings="*res://scripts/autoload/settings.gd"
 TimeSystem="*res://scripts/autoload/time_system.gd"
 Journal="*res://scripts/autoload/journal.gd"
 Inventory="*res://scripts/autoload/inventory.gd"
+Home="*res://scripts/autoload/home.gd"
+Residents="*res://scripts/autoload/residents.gd"
+Visits="*res://scripts/autoload/visits.gd"
 SaveSystem="*res://scripts/autoload/save_system.gd"
 Sfx="*res://scripts/autoload/sfx.gd"
-Settings="*res://scripts/autoload/settings.gd"
 Art="*res://scripts/autoload/art.gd"
 Wind="*res://scripts/autoload/wind.gd"
 
 [display]
 
-window/size/viewport_width=352
-window/size/viewport_height=304
+window/size/viewport_width=400
+window/size/viewport_height=336
 window/size/resizable=false
 window/size/borderless=true
 window/size/always_on_top=true

@@ -8,7 +8,7 @@ const PATH := "user://settings.cfg"
 
 ## Index into Tuning.MOTION_LEVELS: 0 = Full, 1 = Calm, 2 = Off ("reduce motion").
 var motion := 0
-## Whole-number window scale (1x..5x of Tuning.WINDOW_SIZE); pixels stay crisp. A scale chosen for a
+## Whole-number window scale (1x..6x of Tuning.WINDOW_SIZE); pixels stay crisp. A scale chosen for a
 ## different tile size is dropped (see _ready), since the window base size changes with it.
 var window_scale := Tuning.DEFAULT_WINDOW_SCALE
 
@@ -17,6 +17,7 @@ func _ready() -> void:
 	var cfg := ConfigFile.new()
 	if cfg.load(PATH) == OK:
 		motion = clampi(int(cfg.get_value("display", "motion", 0)), 0, Tuning.MOTION_LEVELS.size() - 1)
+		clock_mode = clampi(int(cfg.get_value("display", "clock_mode", Tuning.DEFAULT_CLOCK_MODE)), 0, Tuning.CLOCK_MODES.size() - 1)
 		if int(cfg.get_value("display", "tile_size", 0)) == Tuning.TILE_SIZE:
 			window_scale = int(cfg.get_value("display", "window_scale", Tuning.DEFAULT_WINDOW_SCALE))
 	if not Tuning.WINDOW_SCALES.has(window_scale):
@@ -78,4 +79,37 @@ func set_motion(level: int) -> void:
 		return
 	motion = level
 	_save_key("motion", motion)
+	changed.emit()
+
+
+# ------------------------------------------------------------------ the clock
+
+## Index into Tuning.CLOCK_MODES: how long a day lasts, or the real clock.
+var clock_mode := Tuning.DEFAULT_CLOCK_MODE
+
+
+func clock_name() -> String:
+	return Tuning.CLOCK_MODES[clock_mode]["name"]
+
+
+func real_clock() -> bool:
+	return int(Tuning.CLOCK_MODES[clock_mode]["minutes"]) == 0
+
+
+## Real minutes per in-game day at 1x (the offline step length while the real clock is on).
+func day_minutes() -> float:
+	var m := int(Tuning.CLOCK_MODES[clock_mode]["minutes"])
+	return float(m if m > 0 else Tuning.OFFLINE_DAY_MINUTES)
+
+
+func cycle_clock() -> void:
+	set_clock_mode((clock_mode + 1) % Tuning.CLOCK_MODES.size())
+
+
+func set_clock_mode(i: int) -> void:
+	i = clampi(i, 0, Tuning.CLOCK_MODES.size() - 1)
+	if i == clock_mode:
+		return
+	clock_mode = i
+	_save_key("clock_mode", clock_mode)
 	changed.emit()

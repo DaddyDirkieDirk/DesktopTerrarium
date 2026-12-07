@@ -84,7 +84,7 @@ static func _shuffle(rng: RandomNumberGenerator, arr: Array) -> void:
 		arr[j] = tmp
 
 
-## Pops cells until one can take an obstacle: not in the windmill's clear ring, and not where
+## Pops cells until one can take an obstacle: not in the plots' clear ring, and not where
 ## it would cut the walkable island in two. NO_CELL if none is left.
 static func _next_obstacle_cell(island: Terrarium, cells: Array[Vector2i]) -> Vector2i:
 	while not cells.is_empty():

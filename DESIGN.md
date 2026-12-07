@@ -11,8 +11,8 @@ species unlocked by pairings), charm (everything reacts to touch, light and time
 |---|---|
 | Tunables | `scripts/tuning.gd` - every global number (timers, densities, rates, costs, FPS). Per-species numbers live in the species `.tres` files. |
 | Data | `scripts/data/` (`SpeciesData`, `CombinationData`) and `content/species/*.tres`, `content/combinations/*.tres`. Add content by adding files; no code changes. |
-| Autoloads | `Content` (loads data), `TimeSystem` (day/night, speed, light dial), `Journal` (discovered species), `SaveSystem` (versioned JSON save). |
-| Island | `scripts/terrarium.gd` (`Terrarium`): drawing (cliff edges, hanging rock), slow simulation tick, spawner, combinations, input, save state. `island_shape.gd` generates the land mask from a seed; `island_map.gd` (`IslandMap`) holds everything derived from it: land queries, edge pieces, the obstacle layer, pathfinding, fishing spots, windmill site and the window outline; `island_generator.gd` fills a new island with plants and decor. |
+| Autoloads | `Content` (loads data), `Settings` (preferences), `TimeSystem` (day/night clock, events, speed, light dial), `Home` (home building), `Residents`, `Visits` (bus), `Journal` (discovered species), `SaveSystem` (versioned JSON save). |
+| Island | `scripts/terrarium.gd` (`Terrarium`): drawing (cliff edges, hanging rock), slow simulation tick, spawner, combinations, input, save state. `island_shape.gd` generates the land mask from a seed; `island_map.gd` (`IslandMap`) holds everything derived from it: land queries, edge pieces, the obstacle layer, pathfinding, fishing spots, the two plots and the window outline; `island_generator.gd` fills a new island with plants and decor. |
 | Things on the island | `plant.gd`, `creature.gd`, `decor.gd`, `fx.gd`. |
 | Art | `scripts/autoload/art.gd` (`Art`) loads every sprite by name from `art/sprites.json`; `island_placeholder.gd` is the code-drawn tile look; `debug_overlay.gd` is the F3 overlay; `tools/make_placeholders.gd` renders the placeholders to PNG. See `ART_GUIDE.md` and "Art pipeline" below. |
 | UI | `scripts/ui/hud.gd` - one dock under the island, plus the journal overlay. |
@@ -46,8 +46,8 @@ or reacting. All its numbers are in `Tuning` (`CAT_*`).
   (PNGs in `art/cat/`); missing ones fall back to the placeholder drawing. See `ART_GUIDE.md`.
 - **Sound hooks:** `Sfx.play("id")` plays `res://audio/sfx/<id>.ogg|wav|mp3` if present, else nothing (`audio/sfx/README.md`).
 - **Spots:** fishing happens at cliff-edge cells chosen per island (`IslandMap.fish_spots`): land cells with open sky on the side
-  she faces, where the whole line hangs over empty cells, reachable by path. Napping happens in an open cell beside the windmill.
-  Fishing spots and the windmill footprint are reserved from plant spawning.
+  she faces, where the whole line hangs over empty cells, reachable by path. Napping happens in an open cell near the middle of the island.
+  Fishing spots and the two plots are reserved from plant spawning.
 - **Walking:** the cat and the critters follow grid paths (`AStarGrid2D`, `IslandMap.find_path`) that treat sky and obstacle-layer cells as solid.
 
 ## Idle CPU
@@ -92,43 +92,119 @@ plays the `fish_catch` sound hook. Rare catches also show a toast. Offline, fish
 `Inventory` (autoload) holds resources and the catch log; `can_afford` / `spend` are for upgrade costs in Phase 4.
 
 **Window mask note:** on Windows the click-through mask is a window region, which clips drawing as well as input.
-Everything visible (cat, rod, line, future windmill blades) must fit inside `Terrarium.mask_polygon()`; tune `MASK_*` in `Tuning`.
+Everything visible (cat, rod, line, the home building, the bus) must fit inside `Terrarium.mask_polygon()`; tune `MASK_*` in `Tuning`.
 
-## Windmill
+## The two plots
 
-`scripts/windmill.gd` stands on a **3x3 footprint** that `IslandShape.find_site` picks during island generation: the most central
-spot with a full 5x5 block of land, so a ring of land surrounds it and it never touches a cliff. The 9 footprint cells are
-reserved and put on the obstacle layer (`IslandMap.blocked`), so the cat and the critters path around it and nothing spawns inside.
-The 16 ring cells (`IslandMap.keep_clear`) never get rocks or flower patches, and no obstacle may cut the walkable island in two
-(`IslandMap.can_block`), so she can always walk around it. She naps on the ring. It is drawn `Tuning.WINDMILL_SCALE` times its design
-size and y-sorted by its centre, so she appears behind it to the north and in front of it to the south. The window shape gets
-`WINDMILL_HEIGHT` / `WINDMILL_REACH` of extra room above it so the sails are never clipped.
+Every island has two reserved plots, guaranteed by `scripts/island_plots.gd` (`IslandPlots`, no random numbers: the same land
+always gives the same plots). `IslandShape.generate` only accepts a shape that has both, repairs one that nearly does, and
+falls back to a plain block after 60 failed attempts, so an island can never be without them.
 
-It starts **broken** (tier 0: crooked planks, one ragged sail, no spinning). Click it to open a small panel, placed beside it,
-with the next tier's effect and cost and a Repair/Upgrade button; the cost is paid from `Inventory`.
+- **Home plot** (north / back rim): a `HOME_PLOT_W` x `HOME_PLOT_D` (4x4) block of flat land plus `HOME_ENTRANCE_ROWS` walkable
+  row(s) in front. The cells behind it are open sky, so the building stands flush on the rim. No cell may be a diagonal edge
+  piece, and the island must stay one walkable piece with the building in place. Every stage of the home building uses this one
+  footprint and one shared canvas (`Home.canvas`, 128x128 by default, set in `content/building/home.json`).
+- **Dock** (south-west): a straight stretch of cliff (`PIER_W` land cells, open sky on the +y side) with a `PIER_W` x `PIER_D`
+  platform over the sky. The platform cells are walkable (`IslandMap.pier_platform`) but not land. At least `PLOT_GAP` cells
+  separate it from the home plot.
 
-Tiers are data: `content/windmill/tier_N.tres` (`WindmillTierData`) set the cost, the effects (`growth_mult` for all plants, and
-`flour_per_minute`, a slow passive resource), and the look (sail count and length, colours, damage). Add a tier by adding a file.
-The growth boost is passed into `Plant.simulate`, and flour is produced in the island tick, so offline catch-up covers both.
-The saved tier is `terrarium.windmill`. The sails turn in short gusts (`WINDMILL_GUST_*`) so the window only repaints now and then.
+`IslandMap._place_structures` reserves the cells (`reserved`), blocks the building footprint (`blocked`, `structure_cells`) and
+keeps a ring free of rocks (`keep_clear`). The window shape includes the building's headroom and the platform's posts. F3 shows
+both plots. Placeholders for both are drawn by `Terrarium._draw_plot_placeholders` until art exists.
+
 
 Later obstacles (plant pots, decorations) go through `IslandMap.can_block` and `set_blocked`, and are avoided the same way.
 
-Tiers are data: `content/windmill/tier_N.tres` (`WindmillTierData`) set the cost, the effects (`growth_mult` for all plants, and
-`flour_per_minute`, a slow passive resource), and the look (sail count and length, colours, damage). Add a tier by adding a file.
-The growth boost is passed into `Plant.simulate`, and flour is produced in the island tick, so offline catch-up covers both.
-The saved tier is `terrarium.windmill`. The sails turn in short gusts (`WINDMILL_GUST_*`) so the window only repaints now and then.
+## The home building
+
+`content/building/home.json` defines it; no code changes are needed to edit it (the file has a `_readme`). The `Home` autoload
+(`scripts/autoload/home.gd`) holds the state and the rules; `HomeBuilding` (`scripts/home_building.gd`) draws it; `HomePanel`
+(`scripts/ui/home_panel.gd`) is the panel opened by clicking the building.
+
+- **Stages** form a graph: each stage lists `next` (what it can grow into, so the tree branches; the player picks one), `requires`
+  (counts the island must have: `plants`, `creatures`, `fish_caught`), `cost` (resources, spent when construction starts),
+  `build_hours` and `layers`. `Home.start` pays and starts; `Home.can_start` checks everything.
+- **Construction time is real play time**: `Terrarium._on_tick` calls `Home.advance(real)` with the tick length clamped to 5 s. It is not
+  multiplied by the game-speed button, it keeps counting while the window is minimised, and it never counts while the game is closed
+  (offline catch-up does not call it). Progress is saved.
+- **One footprint, one canvas**: every stage stands on the 4x4 plot and shares a canvas of `canvas: [w, h]` from the data. Pivot =
+  (w/2, h-32), sort line = the pivot line (see "Drawing order"). `h` may be raised later (the window outline and click area follow it); keep it a power of two.
+- **Layers**: a stage draws its `layers` in order: `body`, plus extras such as `windows` (`"when": "night"`) or an `animated` chimney `smoke`.
+  Layer art sheet ids are `home.<stage>` (body) and `home.<stage>.<layer>`; with no art a code-drawn placeholder is used. While building,
+  `home.construction` (or a scaffold placeholder) is shown. Animated layers stay still when Motion is Off.
+- **Debug panel** (F10, or the Debug button on the home panel): skip 1 min / 10 min / 1 h, complete now, set any stage, +100 fish, reset.
+- **Saving**: the save has a `home` object (`stage`, `building`, `progress`); a save without it starts at the start stage.
+
+## Bus, visitors and residents
+
+`Visits` (autoload, `scripts/autoload/visits.gd`) runs it from Terrarium's tick on real play seconds (never while closed). Timing is all in
+`Tuning` (`VISIT_*`, `BUS_*`, `CANDIDATE_CHANCE`, `MAX_RESIDENTS`): the first bus 45-90 s after start, then one every 4-8 minutes.
+
+- A visit: `Bus` (`scripts/bus.gd`) slides in to hover past the dock platform's end, passengers (`Person`, `scripts/visitor.gd`) step off
+  one by one, visitors wander 60-120 s and walk back, the bus leaves once they are aboard (after 150 s it calls them back, 30 s later it
+  leaves regardless). It is drawn in front of everything (`z_index` 100) and only exists during a visit.
+- **One candidate at a time**: if nobody waits and there is room, the first passenger may be a candidate (40%). They walk to the home's
+  door and wait, as long as it takes, with a "!" bubble. While one waits, every passenger is just a visitor. Click them: **Welcome**
+  (becomes a resident, saved), **Not now** (they head back to the dock), **Keep waiting**.
+- **Window outline**: only while the bus is out, `IslandMap.set_visit_points` widens the visible/clickable outline over the bus lane (inside the
+  window); `bounds` is untouched so the island never shifts. `Terrarium.hull_changed()` makes the click-through shape rebuild.
+- **Saving**: `visits` holds the next-bus timer and the waiting candidate (name, hue, archetype). A visit in progress is not saved.
+- A welcomed candidate is handed to `Residents.adopt` and lives on as a resident (see "Residents").
+- **Debug** (F10 panel): call a bus, call a bus with a candidate, next bus now, clear people, add a resident (random or one of each).
+
+## Day and night
+
+`TimeSystem` keeps the day as a fraction (0 = midnight, 0.25 = dawn, 0.5 = noon, 0.75 = dusk).
+
+- **Length**: the HUD clock button cycles 10-minute, **20-minute (default)**, 40-minute and 1-hour days (real minutes at 1x speed), or
+  **Real clock**, where the day fraction follows the computer's local time (the speed button then only speeds up growth). The choice is a
+  preference (`Settings.clock_mode`, in `settings.cfg`), not part of the save. Plant growth and spawning run on game seconds, so day
+  length does not change how fast the island grows.
+- **Periods and events**: `period()` is night / dawn / daytime / dusk (derived from the same daylight curve as `is_night()`). Signals:
+  `period_changed(period)` and `event_fired("midnight" | "dawn" | "noon" | "dusk")`, checked twice a second, also after a jump (debug or
+  offline catch-up, where the clock advances in steps and the real clock re-syncs afterwards). Today's listeners: residents re-plan when the
+  period changes (night owls get up at dusk, others go to rest), the home building's night layers, the clock label.
+- **Light**: `Main.SKY` is a table of colour stops along the day (island tint and window background): rosy dawn, white noon, orange dusk,
+  purple twilight, blue night; colours blend smoothly and the tint refreshes every `TINT_TICK` seconds. The player's lamp dial still lifts
+  the island's tint towards white. Plants, creatures and fish keep using `daylight()` / `is_night()`.
+- **Debug** (F10 panel): Dawn / Noon / Dusk / Midnight, +1 hour, +6 hours, freeze the clock.
+
+## Drawing order
+
+Everything on the island that moves or stands is y-sorted together (`Terrarium._entities`), by the **y of its node position**, which is the
+pivot, the centre of its footprint. For a 1x1 thing that is the usual "lower on screen = in front". For an object that covers several
+tiles (the home building, 4x4) the bottom corner of the diamond would be the wrong line: the entrance row in front of the door sits
+higher on screen than that corner but is in front of the building. The rule: **a character is in front of a big object when it is
+past its front edge on either axis (south-west or south-east side), and behind when it is beside or behind it.** Sorting the object at
+its footprint centre line gives exactly that, so big objects stand at the centre of their footprint and sort there. The bus is the
+exception: it is always in front of everything (`z_index`).
+
+## Residents
+
+Everyone who lives on the island is a `Resident` (`scripts/resident.gd`): the cat (`Cat`, with her own fishing/napping state machine) and
+every `Person` (`scripts/person.gd`) who moved in. The base class is the shared interface: name, archetype, `hit_test`, `clicked`, `react`,
+`status_text`, `get_state`/`set_state`. The `Residents` autoload (`scripts/autoload/residents.gd`) is the registry: who lives here, who was
+clicked (cat included), what to save. The **Residents panel** (R, or the HUD button) lists everyone with what they are doing.
+
+- **Archetypes are data**: `content/residents/residents.json` (see its `_readme`). Each has a name, `active` hours (`day`, `night`, `any`;
+  outside them the person rests by the door), a walking `speed`, a `hue` range and weighted `activities`: `wander`, `idle`, `tend` (stand by a
+  plant), `dock` (sit at the dock), `door`. Three placeholders ship: gardener, angler, night owl. Add an archetype and it appears in the game.
+  Each gets a small accessory in the placeholder art (straw brim, rod, moon).
+- **A new resident** is a welcomed candidate (their archetype is rolled when they step off the bus and is shown in the prompt) or a debug add.
+- **Saving**: the save has a `residents` object (`people`: id, name, hue, archetype, position; `next_id`). The cat is still saved inside
+  `terrarium.cat`; Phase 6's save migration will fold her in. Saves from Phase 3 that listed residents under `visits` are imported.
+- Cost: nothing runs per frame for a resident who is standing; a walking one repaints while it moves.
 
 ## Island shape
 
 The island is a blob of land cells on a `Tuning.GRID` x `Tuning.GRID` (16) mask, `1` = land, `0` = open sky.
 `IslandShape.generate(seed)` builds it: an ellipse of the wanted area, a noisy coastline, a few cellular-automata smoothing passes,
 only the largest connected region kept, holes filled. It retries until the land count is within `Tuning.LAND_MIN..LAND_MAX` and a
-5x5 block of land exists for the windmill. The mask is stored in the save (`terrarium.land`), so later tuning changes cannot reshape
+both plots (home and dock, see below) fit. A shape that nearly fits is repaired (`IslandPlots.ensure`). The mask is stored in the save (`terrarium.land`), so later tuning changes cannot reshape
 an existing island; a save without one regenerates the mask from its seed.
 
 Everything asks `Terrarium.is_land(c)` (or `map.is_walkable(c)`: land and not blocked). Nothing spawns on sky, reserved or blocked cells.
-`IslandMap.blocked` is the shared obstacle layer (rocks use it; the windmill, pots and decorations can too) via `set_blocked`.
+`IslandMap.blocked` is the shared obstacle layer (rocks use it; the home building, pots and decorations can too) via `set_blocked`.
 
 **Cliff edges:** each tile is classified by which neighbours are sky (`IslandMap.piece_for`: interior, edge_*, corner_*, strip_*,
 peninsula_*, islet, inner_*). Placeholder art draws cliff faces on the two front sides, a grass lip, strata and a hanging rock cone with
@@ -161,7 +237,7 @@ straight vertical edge seen edge-on (`diag_e`, `diag_w`).
 - **Underside:** the hanging rock is drawn from `IslandMap.front_edges`, the outline of the union of
   the true cell shapes, so it follows diagonals, steps and straight cliffs with no gaps.
 - **Generator:** `IslandShape.tidy` removes one-cell spikes and fills one-cell gaps and channels.
-- **Windmill:** its 5 x 5 all-land block never contains a diagonal in its 3 x 3 footprint.
+- **Plots:** neither the home plot nor the dock approach ever contains a diagonal piece.
 
 ## Art pipeline
 
@@ -171,7 +247,7 @@ site does `if not Art.draw(...): <placeholder code>`, so a missing file, a wrong
 or an unlisted sheet falls back to the built-in drawing for that asset only. `Art` reads the PNG straight from disk
 when it can (F6 reloads manifest and images while the game runs) and through the importer otherwise (exports).
 
-- Sheets: `tiles.atlas`, `plants.<species>`, `grass.tuft|flower|rock`, `cat.<anim>`, `creatures.<species>`, `windmill.ground|tower_N|sails_N`,
+- Sheets: `tiles.atlas`, `plants.<species>`, `grass.tuft|flower|rock`, `cat.<anim>`, `creatures.<species>`,
   `effects.heart|sparkle|drop|cloud`, `fish.pop`, `icons.*` (not shown yet), `ui.panel` (nine-patch). `tiles.underside` is optional.
 - Placeholders are the old code drawing, rendered by `tools/make_placeholders.gd` (frame size and pivot are measured from the drawing).
   `Plant.bare`, `Creature.bare` and `Cat.bare` exist only for that tool (no night glow, no ground shadow, no brain).
@@ -181,31 +257,61 @@ when it can (F6 reloads manifest and images while the game runs) and through the
   is a 4-vertex quad, so it leans as one piece (the code-drawn placeholders bend at more points).
 - Pixel settings: nearest filter, no mipmaps, lossless import, `snap_2d_*` on, stretch mode `canvas_items` with
   `scale_mode = integer`, base window 960x820, window scale 1x/2x/3x (`Settings.window_scale`, only sizes that fit the screen).
-- F3 (`DebugOverlay`): tile outlines, diagonal cuts, walkable and blocked cells, sprite pivots, windmill 3x3 footprint.
+- F3 (`DebugOverlay`): tile outlines, diagonal cuts, walkable and blocked cells, sprite pivots, home and dock plots.
 - Not done by design: the hanging rock stays procedural unless `tiles.underside` is listed (one image cannot follow every
   island's outline); edge tiles are one image per piece, so the per-cell checker shade of placeholder edge tiles is gone.
 
 ## Save file
 
-`user://terrarium_save.json`, `version` = `Tuning.SAVE_VERSION` (currently 4). It stores the island seed **and the land mask**,
-spawn counters, plants/critters, decorations, the windmill tier, the cat's state, journal, resources, clock, window position and a
-`saved_at` timestamp. The version history is at the top of `scripts/autoload/save_system.gd`.
+`user://terrarium_save.json`, `version` = `Tuning.SAVE_VERSION` (currently 5). It stores:
+- `terrarium`: the island seed **and land mask**, spawn counters, plants/critters, decorations, combination progress;
+- `residents`: the people who live here (id, name, hue, archetype, position), `next_id`, and the **cat's state** (`residents.cat`);
+- `home`: the home building (`stage`, `building`, construction `progress` in play seconds);
+- `visits`: the next-bus timer and the waiting candidate (name, hue, archetype);
+- `time` (day fraction, day count, speed, lamp), `journal`, `inventory`, `window_pos` and a `saved_at` timestamp.
+The day-length and window-size settings are preferences in `user://settings.cfg`, not in the save. The version history is at the top of
+`scripts/autoload/save_system.gd`.
 
-**Migration** (`SaveSystem._migrate`, `Terrarium.migrate_state`): the old file is archived next to the save as
-`terrarium_save.vN.bak.json`.
+**Migration** (`SaveSystem.load_game`, `_migrate`, `Terrarium.migrate_state`): the old file is archived next to the save as
+`terrarium_save.vN.bak.json` before anything changes.
+- **Version 4 -> 5** (and version 3 files that already hold a land mask): the island, plants, critters, cat, journal, resources and clock
+  carry over. The island gets its home plot and dock: if the old coast has no room for them it is reshaped minimally
+  (`IslandPlots.ensure`), plants or critters standing on the reserved cells are dropped, and a message says what changed. The home
+  building starts as the tent, the bus timer starts fresh, there are no residents. The windmill (and its upgrade tier) is gone with
+  **no refund** (fish are not touched) and **flour** is removed from the inventory. The cat moves from `terrarium.cat` to
+  `residents.cat` the next time the game saves (loading still accepts both).
 - Versions 2 and 3 (square islands): the island is regenerated from the saved seed in the new shape. Plants and critters keep their
-  species and growth and move to the nearest free land to where they were (around the middle of the new island); the windmill tier,
+  species and growth and move to the nearest free land to where they were (around the middle of the new island);
   journal, resources, clock and spawn timers carry over; rocks, flowers and grass are scattered afresh; the cat is placed anew.
   A message says how many plants moved.
-- Version 3 saves that already contain a land mask were written by this island format before the version bump and load as they are.
 - Version 1 has no seed: journal, resources and clock carry over and a new island is made.
 - Unreadable saves and saves from a newer game are archived, ignored, and a new island starts, with a message.
 
-To change the format later: bump `SAVE_VERSION`, add a note to the history, and add a branch in `_migrate`.
+**Checking it**: `tools/check_save_migration.tscn` (F6) builds a made-up version 4 save at a TEST path, loads it, checks every point above,
+saves and reloads it as version 5, and checks the newer-version and corrupt-file cases. It deletes its files and never touches your save.
+`tools/check_generation.tscn` checks island generation (500 seeds).
+
+To change the format later: bump `SAVE_VERSION`, add a note to the history, and add a branch in `load_game` / `_migrate`.
+
+## Performance
+
+`tools/benchmark.tscn` (F6, or `godot --path . res://tools/benchmark.tscn -- label=after`) runs the real game scene on a fixed seed for 20 s
+in normal motion and with Motion Off, with saving redirected to a test file and the bus switched off. It prints and writes
+`user://benchmark_<label>.txt`. The honest proxy for CPU is **frames drawn per second** (the window draws only when something changed).
+To compare with before this work, run it in `..\desktop-terrarium-baseline` (a checkout of the commit before the home/plots work) with
+`label=before`, then here with `label=after`, and paste the two tables below.
+
+What the new features add at rest: the home building wakes a timer every 2 s (4 times a second only while an animated layer such as
+chimney smoke is showing and Motion is not Off) and repaints only when something changed; residents standing still cost nothing and walking ones
+repaint while they move; `Visits` and `Home` run a few lines of arithmetic on the existing 0.5 s tick; the bus exists only during a visit.
 
 ## Roadmap (this is the current plan)
 
 1. Auto-populated island, placement behind a flag - done.
 2. Cat character with a state machine and swappable art slots - done.
 3. Fishing off the island edge and a fish resource (fish types as data) - done.
-4. A broken windmill with data-defined upgrade tiers - done (the house was removed again in the island rework).
+4. The windmill was tried and removed (see item 5).
+5. Structured islands with a home plot and a dock, the growing home building, the bus with visitors and new residents, the resident
+   framework (cat included), the day/night cycle with events, save version 5 - written; waiting for real art and playtesting.
+6. Ideas not started: building perks (a growth multiplier hook exists in `Terrarium._sim_step`), more archetypes and activities,
+   bus schedule tied to the time of day, dawn/dusk events driving more of the island.

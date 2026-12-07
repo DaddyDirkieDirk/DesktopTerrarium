@@ -1,0 +1,41 @@
+{
+	"_readme": "Resident archetypes. A new resident gets one at random. 'active' is when they go about their day: day, night or any; outside it they rest by the home's door. 'activities' are picked by weight whenever they are free. Types: wander (stroll to a random spot), idle (stand about), tend (visit a plant), dock (go and sit at the dock), door (wait by the home's door). 'speed' is walking speed in px per game second. 'hue' is [min, max] for their colour. Add an archetype here and it appears in the game; no code changes. The cat is a resident too (see scripts/cat.gd), with her own behaviour.",
+	"archetypes": {
+		"gardener": {
+			"name": "Gardener",
+			"description": "Potters between the plants and talks to them.",
+			"active": "day",
+			"speed": 20,
+			"hue": [0.22, 0.42],
+			"activities": [
+				{"type": "tend", "weight": 5, "status": "Tending the garden"},
+				{"type": "wander", "weight": 3, "status": "Out for a stroll"},
+				{"type": "idle", "weight": 2, "status": "Taking a breather"}
+			]
+		},
+		"angler": {
+			"name": "Angler",
+			"description": "Happiest with a line in the clouds.",
+			"active": "day",
+			"speed": 22,
+			"hue": [0.5, 0.62],
+			"activities": [
+				{"type": "dock", "weight": 5, "status": "Fishing off the dock"},
+				{"type": "wander", "weight": 2, "status": "Out for a stroll"},
+				{"type": "idle", "weight": 1, "status": "Mending a net"}
+			]
+		},
+		"night_owl": {
+			"name": "Night owl",
+			"description": "Comes alive after dark and sleeps the day away.",
+			"active": "night",
+			"speed": 18,
+			"hue": [0.72, 0.86],
+			"activities": [
+				{"type": "door", "weight": 3, "status": "Watching the stars by the door"},
+				{"type": "wander", "weight": 3, "status": "Moon-walking"},
+				{"type": "idle", "weight": 2, "status": "Staring at nothing"}
+			]
+		}
+	}
+}

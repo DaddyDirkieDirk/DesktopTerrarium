@@ -24,6 +24,9 @@ var _journal_panel: PanelContainer
 var _journal_title: Label
 var _journal_list: VBoxContainer
 var _panels: Array[Control] = []
+var _home_panel: HomePanel
+var _candidate_panel: CandidatePanel
+var _residents_panel: ResidentsPanel
 
 
 func _ready() -> void:
@@ -36,6 +39,7 @@ func _ready() -> void:
 	_build_dock()
 	_build_toast()
 	_build_journal()
+	_build_home_panel()
 	Journal.changed.connect(_on_journal_changed)
 	Inventory.changed.connect(_on_inventory_changed)
 	TimeSystem.speed_changed.connect(_on_time_changed)
@@ -62,15 +66,15 @@ func setup(t: Terrarium) -> void:
 	# mask can join it to the rock tip, whatever its height.
 	_place_dock()
 	t.layout_changed.connect(_place_dock)
+	t.home_clicked.connect(open_home)
 	_refresh_tool_buttons()
 	_apply_manual_visibility()
-	_build_windmill_panel()
 
 
 ## The HUD is laid out in real screen pixels (text and buttons stay as large and crisp as they
 ## are at any window size), while the game underneath is a small pixel canvas magnified by the
 ## whole-number window scale. This layer is therefore drawn 1/scale, and every position that
-## crosses between the two (the dock, the windmill panel, hit tests, the click-through shape)
+## crosses between the two (the dock, hit tests, the click-through shape)
 ## is converted with `_k()`.
 func _k() -> float:
 	return float(Settings.effective_scale())
@@ -122,9 +126,6 @@ func _update_clock() -> void:
 
 func _on_inventory_changed() -> void:
 	_fish_label.text = "Fish: %d" % Inventory.get_amount("fish")
-	if Inventory.get_amount("flour") > 0:
-		_fish_label.text += "  Flour: %d" % Inventory.get_amount("flour")
-	_refresh_mill()
 	_rebuild_journal()
 
 
@@ -184,6 +185,13 @@ func _build_dock() -> void:
 	_speed_btn = Button.new()
 	_speed_btn.pressed.connect(TimeSystem.cycle_speed)
 	sys.add_child(_speed_btn)
+	var clock_btn := Button.new()
+	clock_btn.tooltip_text = "How long a day lasts: 10 minutes to 1 hour of real time, or follow your computer's clock"
+	var refresh_clock := func() -> void: clock_btn.text = Settings.clock_name()
+	refresh_clock.call()
+	clock_btn.pressed.connect(Settings.cycle_clock)
+	Settings.changed.connect(refresh_clock)
+	sys.add_child(clock_btn)
 	_fish_label = Label.new()
 	_fish_label.tooltip_text = "Fish the cat has caught"
 	_fish_label.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -209,6 +217,10 @@ func _build_dock() -> void:
 	journal_btn.text = "Journal (J)"
 	journal_btn.pressed.connect(func() -> void: _journal_panel.visible = not _journal_panel.visible)
 	sys.add_child(journal_btn)
+	var residents_btn := Button.new()
+	residents_btn.text = "Residents (R)"
+	residents_btn.pressed.connect(func() -> void: _residents_panel.visible = not _residents_panel.visible)
+	sys.add_child(residents_btn)
 	var save_btn := Button.new()
 	save_btn.text = "Save"
 	save_btn.pressed.connect(func() -> void:
@@ -481,143 +493,36 @@ func _fish_entry(fd: FishData) -> Control:
 	return row
 
 
-# ---------------------------------------------------------------- windmill panel
-
-var _mill_panel: PanelContainer
-var _mill_title: Label
-var _mill_info: Label
-var _mill_cost: Label
-var _mill_button: Button
-
-
-func _build_windmill_panel() -> void:
-	_mill_panel = PanelContainer.new()
-	_root.add_child(_mill_panel)
-	# Inside the island's outline, so the clickable window shape already covers it.
-	_mill_panel.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
-
-
-	_mill_panel.custom_minimum_size = Vector2(250, 0)
-	_mill_panel.grow_horizontal = Control.GROW_DIRECTION_END
-	_mill_panel.visible = false
-	_mill_panel.add_theme_stylebox_override("panel", _panel_box())
-	_panels.append(_mill_panel)
-	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", 6)
-	_mill_panel.add_child(col)
-	var head := HBoxContainer.new()
-	col.add_child(head)
-	_mill_title = Label.new()
-	_mill_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_mill_title.add_theme_font_size_override("font_size", 16)
-	head.add_child(_mill_title)
-	var close := Button.new()
-	close.text = "x"
-	close.pressed.connect(func() -> void: _mill_panel.visible = false)
-	head.add_child(close)
-	_mill_info = Label.new()
-	_mill_info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_mill_info.custom_minimum_size = Vector2(230, 0)
-	col.add_child(_mill_info)
-	_mill_cost = Label.new()
-	_mill_cost.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_mill_cost.custom_minimum_size = Vector2(230, 0)
-	col.add_child(_mill_cost)
-	_mill_button = Button.new()
-	_mill_button.pressed.connect(_on_mill_button)
-	col.add_child(_mill_button)
-	terrarium.windmill_clicked.connect(func() -> void:
-		_mill_panel.visible = not _mill_panel.visible
-		_refresh_mill())
-	terrarium.windmill.tier_changed.connect(_refresh_mill)
-	_refresh_mill()
-	_place_mill_panel()
-
-
-func _on_mill_button() -> void:
-	var m := terrarium.windmill
-	if m.upgrade():
-		show_toast("%s!" % m.data().display_name, 3.0)
-
-
-func _effect_text(d: WindmillTierData) -> String:
-	var parts: Array[String] = []
-	if d.growth_mult > 1.0:
-		parts.append("plants grow %d%% faster" % roundi((d.growth_mult - 1.0) * 100.0))
-	if d.flour_per_minute > 0.0:
-		parts.append("%s flour per minute" % String.num(d.flour_per_minute, 1))
-	return ", ".join(parts) if not parts.is_empty() else "no effect yet"
-
-
-func _cost_text(costs: Dictionary) -> String:
-	var parts: Array[String] = []
-	for id in costs:
-		parts.append("%d %s (have %d)" % [int(costs[id]), str(id), Inventory.get_amount(str(id))])
-	return ", ".join(parts)
-
-
-func _refresh_mill() -> void:
-	if _mill_panel == null or not _mill_panel.visible:
-		return
-	var m := terrarium.windmill
-	var d := m.data()
-	var n := m.next_data()
-	_mill_title.text = d.display_name
-	_mill_info.tooltip_text = d.description
-	_mill_info.mouse_filter = Control.MOUSE_FILTER_STOP
-	_mill_info.text = "Now: %s." % _effect_text(d)
-	if n == null:
-		_mill_cost.text = "Fully upgraded."
-		_mill_button.visible = false
-	else:
-		_mill_button.visible = true
-		_mill_cost.text = "Next: %s (%s)
-Cost: %s" % [n.display_name, _effect_text(n), _cost_text(n.cost)]
-		_mill_button.text = "Repair" if m.is_broken() else "Upgrade"
-		_mill_button.disabled = not m.can_upgrade()
-
-
 ## The dock hangs from the rock tip, which moves whenever the island is laid out.
 func _place_dock() -> void:
 	_dock.offset_top = terrarium.dock_top_y() * _k()
 	_dock.offset_bottom = terrarium.dock_top_y() * _k()
-	_place_mill_panel()
 
 
-## Puts the windmill panel on the island, beside the windmill, inside the visible outline.
-func _place_mill_panel() -> void:
-	if _mill_panel == null or terrarium.windmill == null or terrarium.mask_polygon().is_empty():
-		return
-	var size := Vector2(258, 200)
-	var k := _k()
-	var hull := PackedVector2Array()
-	for p in terrarium.mask_polygon():
-		hull.append(terrarium.to_global(p) * k)
-	var mill := terrarium.to_global(terrarium.windmill.position) * k
-	# The avoid box below was measured on the original 88 px tiles; the windmill is smaller now.
-	var s := terrarium.scale.x * k * Tuning.TILE_SCALE
-	var avoid := Rect2(mill + Vector2(-110, -250) * s, Vector2(220, 300) * s)
-	var best := Vector2(170, 170)
-	var best_d := INF
-	var b := Rect2(hull[0], Vector2.ZERO)
-	for p in hull:
-		b = b.expand(p)
-	var x := b.position.x
-	while x <= b.end.x - size.x:
-		var y := b.position.y
-		while y <= b.end.y - size.y:
-			var r := Rect2(Vector2(x, y), size)
-			var inside := true
-			for corner in [r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y)]:
-				if not Geometry2D.is_point_in_polygon(corner, hull):
-					inside = false
-					break
-			if inside and not r.intersects(avoid):
-				var d := (r.get_center() - mill).length()
-				if d < best_d:
-					best_d = d
-					best = r.position
-			y += 16.0
-		x += 16.0
-	_mill_panel.offset_left = best.x
-	_mill_panel.offset_top = best.y
+
+# ---------------------------------------------------------------- home building panel
+
+func _build_home_panel() -> void:
+	_home_panel = HomePanel.new()
+	_root.add_child(_home_panel)
+	_home_panel.setup(_panel_box())
+	_panels.append(_home_panel)
+	_candidate_panel = CandidatePanel.new()
+	_root.add_child(_candidate_panel)
+	_candidate_panel.setup(_panel_box())
+	_panels.append(_candidate_panel)
+	_residents_panel = ResidentsPanel.new()
+	_root.add_child(_residents_panel)
+	_residents_panel.setup(_panel_box())
+	_panels.append(_residents_panel)
+	Home.completed.connect(func(id: String) -> void:
+		show_toast("%s is finished!" % Home.stage_data(id).get("name", id), 5.0))
+
+
+## True while a big panel is open (the whole window is then clickable, not only the island).
+func is_modal_open() -> bool:
+	return _journal_panel.visible or _home_panel.visible or _candidate_panel.visible or _residents_panel.visible
+
+
+func open_home() -> void:
+	_home_panel.visible = true

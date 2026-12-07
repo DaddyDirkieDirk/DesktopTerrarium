@@ -3,7 +3,7 @@ extends RefCounted
 ## Every tunable number for the game lives here (timers, costs, densities, rates).
 ## Per-species numbers (water use, light range, growth time) stay in the
 ## species .tres files so new content needs no code. Later phases add fish
-## drop rates and windmill tiers as data files too, with their global knobs here.
+## drop rates and building stages as data files too, with their global knobs here.
 
 # ------------------------------------------------------------------ tile size
 ## THE size setting. Width in pixels of one tile (the isometric diamond is TILE_SIZE wide and
@@ -53,7 +53,7 @@ const WIND_SNAP_PIXELS := true
 ## scales the sway (0 = still), `height` is the blade height in local px that counts
 ## as "full tip": a bigger plant needs a bigger value so it does not whip around.
 ## `push` is how strongly it bends when the cat or a critter walks past (0 = not at all).
-## Anything not listed does not sway (rocks, the windmill).
+## Anything not listed does not sway (rocks, buildings).
 const SWAY := {
 	"tuft": {"amount": 1.0, "height": 14.0 * TILE_SCALE, "push": 1.0},
 	"flower": {"amount": 0.6, "height": 16.0 * TILE_SCALE, "push": 0.6},
@@ -95,12 +95,19 @@ const MOTION_LEVELS := [
 ]
 ## Frame cap while the window is minimised (nothing is visible, so almost nothing is drawn).
 const HIDDEN_FPS := 2
-## Windmill sail speed follows the wind: this multiplier at calm and at a gust crest.
-const WINDMILL_WIND_MIN := 0.5
-const WINDMILL_WIND_MAX := 1.5
 
 # ---------------------------------------------------------------------- time
-const DAY_LENGTH := 180.0  # real seconds per in-game day at 1x
+## How long a day lasts, and the real-clock option. A mode with "minutes": 0 follows the computer's clock.
+const CLOCK_MODES := [
+	{"name": "10-minute day", "minutes": 10},
+	{"name": "20-minute day", "minutes": 20},
+	{"name": "40-minute day", "minutes": 40},
+	{"name": "1-hour day", "minutes": 60},
+	{"name": "Real clock", "minutes": 0},
+]
+const DEFAULT_CLOCK_MODE := 1  # the 20-minute day
+## Day length (minutes) used to step the clock forward offline when the real clock is on (it re-syncs after).
+const OFFLINE_DAY_MINUTES := 20
 const SPEEDS: Array[float] = [1.0, 4.0, 16.0]
 const START_DAY_FRACTION := 0.3
 ## Light the plants get = SUN_WEIGHT * daylight + LAMP_WEIGHT * lamp dial.
@@ -112,8 +119,25 @@ const LAMP_WEIGHT := 0.6
 const GRID := 16
 const TILE := Vector2(TILE_SIZE, TILE_SIZE * 0.5)
 ## Wanted land tile count per island (the generator retries until it lands in the range).
-const LAND_MIN := 60
-const LAND_MAX := 120
+const LAND_MIN := 80
+const LAND_MAX := 130
+## ---- The two reserved plots every island has (see IslandPlots). Cells are grid cells.
+## HOME PLOT: the cat's home building stands on the back (north-east) rim of the island. Every
+## stage uses the same footprint (HOME_PLOT_W along x, HOME_PLOT_D along y), so upgrades never
+## move or overlap anything; HOME_ENTRANCE_ROWS walkable rows lie in front of it (the +y side)
+## and the door is HOME_ENTRANCE_X cells in from the plot's left.
+const HOME_PLOT_W := 4
+const HOME_PLOT_D := 4
+const HOME_ENTRANCE_ROWS := 1
+const HOME_ENTRANCE_X := 1
+## DOCK (code name "pier", to keep it apart from the HUD dock): a walkable platform of PIER_SIZE
+## cells (PIER_W along x, PIER_D along y) built out over open sky from a straight south-west cliff.
+const PIER_W := 3  # odd: the platform is centred on its middle approach cell
+const PIER_D := 3
+const PIER_THICKNESS := 6.0  # px of plank edge below the platform
+const PIER_HEADROOM := 20.0  # px of post/railing above the platform the window shape must include
+## Minimum distance in cells between the home plot and the dock (and its approach).
+const PLOT_GAP := 3
 ## Height of the earth/cliff band under the grass, and how far the hanging rock
 ## underside reaches below that (at the centre).
 const THICKNESS := TILE_SIZE * 0.3125  # 10 px at 32
@@ -123,22 +147,22 @@ const SHAPE_NOISE_AMOUNT := 0.28
 const SHAPE_NOISE_FREQ := 0.22
 const SHAPE_SMOOTH_PASSES := 2
 ## IMPORTANT: on Windows the click-through shape also CLIPS DRAWING, so it must cover
-## everything visible: plants, the cat, the fishing line and the windmill blades.
+## everything visible: plants, the cat, the fishing line, the home building and the dock.
 ## The shape is the convex hull of every land cell plus these allowances (island units):
-## headroom above each cell for tall objects (plants, windmill), ...
+## headroom above each cell for tall objects (plants; the home building has its own: Home.canvas, from content/building/home.json), ...
 const OBJECT_PAD := 90.0 * TILE_SCALE
 ## ... room beside a fishing spot for the rod and line, and the cloud under it.
 const MASK_SIDE_PAD := 40.0 * TILE_SCALE
 const MASK_LINE_DEPTH := 90.0 * TILE_SCALE
 ## The island is drawn 1:1 (never scaled), so pixel art stays crisp. BASE window size in game
 ## pixels; the player picks a whole-number window scale (Settings.window_scale) on top of it.
-const WINDOW_SIZE := Vector2(11.0, 9.5) * TILE_SIZE  # 352x304 at 32
-const WINDOW_SCALES: Array[int] = [1, 2, 3, 4, 5]
+const WINDOW_SIZE := Vector2(12.5, 10.5) * TILE_SIZE  # 400x336 at 32
+const WINDOW_SCALES: Array[int] = [1, 2, 3, 4, 5, 6]
 const DEFAULT_WINDOW_SCALE := 3
 const WINDOW_MARGIN := 12.0 * TILE_SCALE
 ## Lowest window y the rock tip may reach (the dock hangs below it).
-const TIP_MAX_Y := 9.5 * TILE_SIZE - 140.0 * TILE_SCALE
-const WINDOW_CENTER_X := 11.0 * TILE_SIZE * 0.5
+const TIP_MAX_Y := 10.5 * TILE_SIZE - 140.0 * TILE_SCALE
+const WINDOW_CENTER_X := 12.5 * TILE_SIZE * 0.5
 ## How far the dock overlaps the rock tip so the click-through mask is one shape.
 const DOCK_OVERLAP := 10.0 * TILE_SCALE
 ## Fishing spots: cliff-edge cells where the cat can sit with the line hanging in open sky.
@@ -199,7 +223,7 @@ const OFFLINE_STEP := 30.0
 const OFFLINE_MIN_NOTICE := 60.0
 
 # -------------------------------------------------------------------- saving
-const SAVE_VERSION := 4
+const SAVE_VERSION := 5
 const AUTOSAVE_INTERVAL := 30.0
 
 # ----------------------------------------------------------------------- cat
@@ -247,15 +271,33 @@ const FISH_TOAST_MIN_RARITY := 2
 const FISH_OFFLINE_FRACTION := 0.3
 const FISH_OFFLINE_MAX_CATCHES := 600
 
-# ------------------------------------------------------------------- windmill
-## Tiers (cost, effect, look) are data: content/windmill/tier_N.tres.
-## The sails turn in short gusts (cheap), every few seconds of real time.
-const WINDMILL_GUST_MIN := 20.0
-const WINDMILL_GUST_MAX := 45.0
-const WINDMILL_GUST_SECONDS := 4.0
-const WINDMILL_SPIN_SPEED := 2.4  # radians per second at full gust
-## The windmill stands on a 3x3 footprint and is drawn this much larger than its design size.
-const WINDMILL_SCALE := 2.4 * TILE_SCALE
-## Headroom and sideways reach the window shape must allow above the windmill (island units).
-const WINDMILL_HEIGHT := 250.0 * TILE_SCALE
-const WINDMILL_REACH := 100.0 * TILE_SCALE
+
+# ------------------------------------------------------------------ bus, visitors and new residents
+# All times are REAL seconds of play (not scaled by the game-speed button, never counted while the game
+# is closed). The island should fill up slowly: few buses, few candidates.
+
+## Wait for the first bus after the game starts, then between buses.
+const VISIT_FIRST_MIN := 45.0
+const VISIT_FIRST_MAX := 90.0
+const VISIT_GAP_MIN := 240.0
+const VISIT_GAP_MAX := 480.0
+## How long a visitor stays on the island before heading back to the bus.
+const VISIT_STAY_MIN := 60.0
+const VISIT_STAY_MAX := 120.0
+## The bus waits at most this long for its visitors; then it calls them back (and 30 s later leaves anyway).
+const VISIT_DWELL_CAP := 150.0
+const VISIT_DWELL_FORCE := 30.0
+## Passengers per bus (1 to this), and the chance that the first one is a would-be resident when no
+## candidate is waiting yet. Only ONE candidate ever waits; everyone else is a plain visitor.
+const BUS_PASSENGERS_MAX := 3
+const CANDIDATE_CHANCE := 0.4
+const MAX_RESIDENTS := 6
+## Bus canvas (px, power-of-two friendly 64x32), how far past the platform's end it hovers (cells),
+## and how long it takes to arrive and leave.
+const BUS_SIZE := Vector2(64, 32)
+const BUS_STOP_CELLS := 2.4
+const BUS_TRAVEL := 2.5
+## Seconds between passengers stepping off the bus.
+const BUS_UNLOAD_GAP := 1.2
+## Person walking speed (island px per game second) and body size for the placeholder.
+const VISITOR_SPEED := 22.0

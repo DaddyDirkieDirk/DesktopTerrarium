@@ -46,7 +46,7 @@ func _ready() -> void:
 	_vp.disable_3d = true
 	_vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	add_child(_vp)
-	for d in ["tiles", "plants", "grass", "cat", "creatures", "fish", "windmill", "ui", "effects", "icons", "templates"]:
+	for d in ["tiles", "plants", "grass", "cat", "creatures", "fish", "ui", "effects", "icons", "templates"]:
 		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(ROOT + d))
 
 	await _tiles()
@@ -54,7 +54,6 @@ func _ready() -> void:
 	await _plants()
 	await _cat()
 	await _creatures()
-	await _windmill()
 	await _effects()
 	await _ui_and_icons()
 	_write_manifest()
@@ -309,63 +308,6 @@ func _creatures() -> void:
 			{"columns": 4, "fps": 0, "loop": true, "names": ["rest", "move_a", "move_b", "sleep"]}, 0, Rect2i(), ORIGIN, Vector2i(1, 1))
 
 
-# ------------------------------------------------------------------- windmill
-
-func _windmill() -> void:
-	var tiers := Content.sorted_windmill_tiers()
-	var ground: Image = await _snap_windmill(0, "ground", 0.0)
-	_sheet("windmill.ground", "windmill/ground.png", [ground], {"fps": 0}, 0, Rect2i(), ORIGIN, Vector2i(3, 3))
-	for t in tiers.size():
-		var d: WindmillTierData = tiers[t]
-		var tower: Image = await _snap_windmill(t, "tower", 0.0)
-		_sheet("windmill.tower_%d" % t, "windmill/tower_%d.png" % t, [tower], {"fps": 0}, 0, Rect2i(), ORIGIN, Vector2i(3, 3),
-			Vector2i(64, 128))  # tower canvas: room for a roof overhang and a wide base
-		# Sails: square frames centred on the hub, covering one blade's turn (the sails look the
-		# same after 1/blade_count of a full turn). A broken tier is one fixed frame.
-		var hub := Vector2(0, 0)
-		var count := 1 if d.damage > 0.5 else 12
-		var sym := maxi(1, d.blade_count)
-		var shots := []
-		for i in count:
-			var angle := TAU / sym * float(i) / float(count)
-			shots.append(await _snap_windmill(t, "sails", angle, true))
-		# Power-of-two square cells, hub exactly in the middle; frames wrap after 4 columns.
-		var half := ceili((d.blade_length + 9.0) * Tuning.WINDMILL_SCALE) + PAD
-		var size := maxi(16, _po2(half * 2))
-		var cols := _po2(mini(shots.size(), 4))
-		var rows := _po2(ceili(float(shots.size()) / cols))
-		var strip := Image.create(size * cols, size * rows, false, Image.FORMAT_RGBA8)
-		for i in shots.size():
-			strip.blit_rect(shots[i], Rect2i(Vector2i(ORIGIN) - Vector2i(size / 2, size / 2), Vector2i(size, size)),
-				Vector2i((i % cols) * size, (i / cols) * size))
-		_save(strip, "windmill/sails_%d.png" % t)
-		_manifest["sheets"]["windmill.sails_%d" % t] = {"file": "windmill/sails_%d.png" % t,
-			"frame": [size, size], "frames": shots.size(), "columns": cols,
-			"pivot": [size / 2, size / 2], "fps": 0, "symmetry": sym}
-
-
-## Renders one windmill part. For "sails" the hub is placed at ORIGIN.
-func _snap_windmill(tier: int, part: String, angle: float, at_hub := false) -> Image:
-	var w := Windmill.new()
-	w.part = part
-	w._angle = angle
-	w.tier = tier
-	_vp.add_child(w)
-	w.tiers = Content.sorted_windmill_tiers()
-	w.set_process(false)
-	w._gust_timer.stop()
-	w.position = ORIGIN - (w.hub_offset() if at_hub else Vector2.ZERO)
-	w.queue_redraw()
-	await get_tree().process_frame
-	_vp.render_target_update_mode = SubViewport.UPDATE_ONCE
-	await RenderingServer.frame_post_draw
-	var img := _vp.get_texture().get_image()
-	_vp.remove_child(w)
-	w.queue_free()
-	_vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
-	return img
-
-
 # -------------------------------------------------------------------- effects
 
 func _effects() -> void:
@@ -418,12 +360,6 @@ func _ui_and_icons() -> void:
 		ci.draw_circle(Vector2(4, 7), 1.0, Color(0.1, 0.1, 0.12)),
 		Vector2.ZERO, false)
 	_icon("fish", fish_icon)
-	var flour_icon := await _canvas(func(ci: Canvas) -> void:
-		ci.draw_colored_polygon(PackedVector2Array([Vector2(3, 6), Vector2(13, 6), Vector2(14, 14), Vector2(2, 14)]), Color(0.95, 0.9, 0.78))
-		ci.draw_polyline(PackedVector2Array([Vector2(4, 6), Vector2(8, 2), Vector2(12, 6)]), Color(0.7, 0.62, 0.45), 1.5)
-		ci.draw_rect(Rect2(5, 9, 6, 2), Color(0.8, 0.7, 0.5)),
-		Vector2.ZERO, false)
-	_icon("flour", flour_icon)
 
 
 func _icon(name: String, shot: Image) -> void:
@@ -466,11 +402,17 @@ func _templates() -> void:
 	await _object_template("grass", sheets["grass.tuft"], true)
 	await _object_template("cat", sheets["cat.idle"], false)
 	await _object_template("creature", sheets["creatures.frog"], false)
-	await _object_template("windmill_tower", sheets["windmill.tower_2"], false)
-	await _object_template("windmill_ground", sheets["windmill.ground"], false)
-	await _object_template("windmill_sails", sheets["windmill.sails_2"], false)
+	# The home building: one shared canvas for every stage (size from content/building/home.json).
+	var hc := Home.canvas
+	await _object_template("home", {"frame": [int(hc.x), int(hc.y)],
+		"pivot": [int(hc.x) / 2, int(hc.y) - int(Home.foot_below())],
+		"footprint": [Tuning.HOME_PLOT_W, Tuning.HOME_PLOT_D],
+		"anchor": [int(hc.x) / 2, int(hc.y) - int(Home.foot_below())]}, false)
+	# The bus (hovers by the dock; pivot = middle of its underside) and a visitor/resident (2 frames: stand, walk).
+	await _object_template("bus", {"frame": [64, 32], "pivot": [32, 26]}, false)
+	await _object_template("visitor", {"frame": [16, 32], "pivot": [8, 28]}, false)
 	# Old file names from the 88 px layout.
-	for old in ["plant", "cat", "windmill"]:
+	for old in ["plant", "cat"]:
 		var p := ProjectSettings.globalize_path(ROOT + "templates/%s_pivot_template.png" % old)
 		if FileAccess.file_exists(p):
 			DirAccess.remove_absolute(p)
@@ -576,6 +518,34 @@ func _write_size_table() -> void:
 			id, sheet_w, sheet_h, fr[0], fr[1], float(fr[0]) / t, float(fr[1]) / t, n, foot,
 			e["pivot"][0], e["pivot"][1], str(an[1]) if an.size() == 2 else "-",
 			("%g fps" % fps) if fps > 0.0 else "-"])
+	# Art that is drawn by hand and has no generated sheet yet (marked with a dagger): the home building
+	# stages and their layers, the bus and the people. Sizes come from the data and the same rules.
+	var hc := Home.canvas
+	var hpy := int(hc.y) - int(Home.foot_below())
+	var hfoot := "%dx%d / %dx%d" % [Tuning.HOME_PLOT_W, Tuning.HOME_PLOT_D,
+		(Tuning.HOME_PLOT_W + Tuning.HOME_PLOT_D) * t / 2, (Tuning.HOME_PLOT_W + Tuning.HOME_PLOT_D) * t / 4]
+	var hsize := "%dx%d" % [int(hc.x), int(hc.y)]
+	var tiles := "%.2gx%.2g" % [hc.x / t, hc.y / t]
+	var stage_ids: Array = Home.stages.keys()
+	stage_ids.sort()
+	for sid in stage_ids:
+		rows.append("| `home.%s` † | %s | %s | %s | 1 | %s | (%d, %d) | %d | - |" % [
+			sid, hsize, hsize, tiles, hfoot, int(hc.x) / 2, hpy, hpy])
+		for l in Home.stages[sid]["layers"]:
+			var lid := str(l.get("id", "body"))
+			if lid == "body":
+				continue
+			var anim: bool = l.get("animated", false)
+			rows.append("| `home.%s.%s` † | %s | %s | %s | %s | %s | (%d, %d) | %d | %s |" % [
+				sid, lid, hsize if not anim else "%dx%d" % [int(hc.x) * 4, int(hc.y)], hsize, tiles,
+				"4 (suggested)" if anim else "1", hfoot, int(hc.x) / 2, hpy, hpy,
+				("%g fps" % float(l.get("fps", 2.0))) if anim else "-"])
+	rows.append("| `home.construction` † | %s | %s | %s | 1 | %s | (%d, %d) | %d | - |" % [
+		hsize, hsize, tiles, hfoot, int(hc.x) / 2, hpy, hpy])
+	rows.append("| `bus.body` † | 64x32 | 64x32 | 2x1 | 1 | - | (32, 26) | - | - |")
+	rows.append("| `visitors.walker` † | 32x32 | 16x32 | 0.5x1 | 2 (stand, walk) | - | (8, 28) | - | - |")
+	rows.append("")
+	rows.append("† Not generated yet: drawn in code until real art exists. Sizes are what the game expects. The home sort line is the pivot line (see DESIGN.md, Drawing order).")
 	var out := text.substr(0, a) + "<!-- sizes:start -->\n" + "\n".join(rows) + "\n" + text.substr(b)
 	var f := FileAccess.open(path, FileAccess.WRITE)
 	f.store_string(out)

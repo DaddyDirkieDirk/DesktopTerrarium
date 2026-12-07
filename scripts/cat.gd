@@ -1,5 +1,5 @@
 class_name Cat
-extends Node2D
+extends Resident
 ## The cat who lives on the island: a humanoid cat driven by a small state machine.
 ##
 ##   IDLE ──> WANDER ───────────────┐
@@ -29,15 +29,12 @@ const PANTS := Color(0.36, 0.32, 0.50)
 const INK := Color(0.16, 0.12, 0.12)
 const PINK := Color(0.96, 0.60, 0.65)
 
-var terrarium: Terrarium
-var display_name := Tuning.CAT_NAME
 var state := State.IDLE
 var facing := 1.0  # 1 = right, -1 = left
 var stamina := 1.0
 var mood := 0.5
 ## When on, the sitting cat plays "fish" (rod out, line hanging) instead of "sit".
 var fishing_enabled := Tuning.FISHING_ENABLED
-var cell := Vector2i.ZERO
 
 var _pending := State.IDLE  # what to do on arriving at a spot
 var _spot := {}
@@ -60,6 +57,11 @@ var _f := 1.0  # facing used while drawing
 var _shown_frame := -1  # art frame last drawn (idle animations redraw only when it changes)
 ## Set only by tools/make_placeholders.gd: no brain, just poses to render into sprite sheets.
 var bare := false
+
+func _init() -> void:
+	display_name = Tuning.CAT_NAME
+	resident_id = "cat"
+	archetype = "cat"
 
 
 func _ready() -> void:

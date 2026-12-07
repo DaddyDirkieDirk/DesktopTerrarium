@@ -1,7 +1,7 @@
 class_name DebugOverlay
 extends Node2D
-## F3 toggles an art-checking overlay on the island: tile outlines, walkable and blocked cells,
-## every sprite's canvas, footprint, sort line and pivot (from art/sprites.json), and the windmill's 3x3 footprint.
+## F8 previews a random island (saving off until restart). F3 toggles an art-checking overlay on the island: tile outlines, walkable and blocked cells,
+## every sprite's canvas, footprint, sort line and pivot (from art/sprites.json), and the two reserved plots (home building, dock).
 ## Hidden by default and then free: it draws and refreshes only while it is shown.
 
 const REFRESH := 0.2  # seconds between redraws while shown (characters move)
@@ -25,6 +25,11 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	var k := event as InputEventKey
 	if k != null and k.pressed and not k.echo and k.keycode == KEY_F3:
 		set_shown(not visible)
+	if k != null and k.pressed and not k.echo and k.keycode == KEY_F8:
+		# Preview a random island. Saving is switched off until the game restarts.
+		SaveSystem.saving_disabled = true
+		terrarium.new_island(randi() % 2000000000)
+		print("F8: preview island (saving disabled until restart)")
 
 
 func set_shown(on: bool) -> void:
@@ -40,8 +45,6 @@ func _draw() -> void:
 	if terrarium == null or terrarium.map.land_cells.is_empty():
 		return
 	var map := terrarium.map
-	var hx := Tuning.TILE.x * 0.5
-	var hy := Tuning.TILE.y * 0.5
 	# Tile boundaries (land half only, so a diagonal piece shows its cut).
 	for c in map.land_cells:
 		var poly := map.cell_polygon(c)
@@ -57,13 +60,7 @@ func _draw() -> void:
 		var p := terrarium.cell_to_pos(c)
 		draw_line(p + Vector2(-4, -2), p + Vector2(4, 2), Color(1, 0.2, 0.2, 0.9), 1.0)
 		draw_line(p + Vector2(-4, 2), p + Vector2(4, -2), Color(1, 0.2, 0.2, 0.9), 1.0)
-	# Windmill footprint: the 3x3 block of cells around the site.
-	if map.site != IslandMap.NO_CELL:
-		var m := terrarium.cell_to_pos(map.site)
-		var r := PackedVector2Array([
-			m + Vector2(0, -3 * hy), m + Vector2(3 * hx, 0), m + Vector2(0, 3 * hy), m + Vector2(-3 * hx, 0)])
-		r.append(r[0])
-		draw_polyline(r, Color(1, 0.6, 0.1, 0.95), 1.0)
+	_draw_plots(map)
 	# Every sprite: canvas bounds (cyan), footprint on the grid (orange), sort line = bottom of the
 	# footprint (green), pivot (pink +). All from art/sprites.json, never from the PNG size.
 	var marks: Array = []  # [sheet id, island-local position of its pivot]
@@ -78,11 +75,6 @@ func _draw() -> void:
 		marks.append(["creatures." + cr.species.id, terrarium.to_local(cr.global_position)])
 	if terrarium.cat != null:
 		marks.append(["cat." + terrarium.cat._anim, terrarium.to_local(terrarium.cat.global_position)])
-	if terrarium.windmill != null:
-		var wp := terrarium.to_local(terrarium.windmill.global_position)
-		marks.append(["windmill.ground", wp])
-		marks.append(["windmill.tower_%d" % terrarium.windmill.tier, wp])
-		marks.append(["windmill.sails_%d" % terrarium.windmill.tier, wp + terrarium.windmill.hub_offset()])
 	for m in marks:
 		_draw_sheet_marks(str(m[0]), m[1])
 	var font := ThemeDB.fallback_font
@@ -111,3 +103,24 @@ func _draw_sheet_marks(id: String, at: Vector2) -> void:
 			at + Vector2(-hw, 0), at + Vector2(0, -hh)]), Color(1, 0.6, 0.1, 0.9), 1.0)
 		var sort_y := top_left.y + sh.anchor.y
 		draw_line(Vector2(top_left.x, sort_y), Vector2(top_left.x + sh.frame.x, sort_y), Color(0.3, 1.0, 0.4, 0.9), 1.0)
+
+
+## The two reserved plots: home footprint (orange) and entrance strip (yellow), dock approach
+## (cyan) and platform (magenta).
+func _draw_plots(map: IslandMap) -> void:
+	if map.home_cell != IslandMap.NO_CELL:
+		for c in map.entrance_strip:
+			draw_polyline(_closed(map.cell_polygon(c)), Color(1, 0.9, 0.2, 0.9), 1.0)
+		for c in IslandPlots.home_cells(map.home_cell):
+			draw_polyline(_closed(map.cell_polygon(c)), Color(1, 0.6, 0.1, 0.95), 1.0)
+		draw_circle(map.anchor(map.entrance), 2.5, Color(1, 0.9, 0.2))
+	for c in map.pier_approach:
+		draw_polyline(_closed(map.cell_polygon(c)), Color(0.3, 0.9, 1.0, 0.95), 1.0)
+	for c in map.pier_platform:
+		draw_polyline(_closed(map.cell_polygon(c)), Color(1, 0.3, 0.9, 0.95), 1.0)
+
+
+func _closed(poly: PackedVector2Array) -> PackedVector2Array:
+	var out := poly.duplicate()
+	out.append(poly[0])
+	return out

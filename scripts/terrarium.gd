@@ -11,9 +11,10 @@ signal toast(text: String)
 signal hover_info(text: String)
 signal mode_changed
 signal manual_placement_changed
-signal windmill_clicked
 ## The island was (re)laid out: its scale, position, outline and dock anchor changed.
 signal layout_changed
+## The player clicked the home building.
+signal home_clicked
 
 const GRID := Tuning.GRID
 const TILE := Tuning.TILE
@@ -40,7 +41,6 @@ var hover := NO_CELL
 var island_seed := 0
 var plants := {}  # Vector2i -> Plant
 var decor_nodes: Array[Decor] = []
-var windmill: Windmill
 ## Land mask, cliff edges, obstacle layer, pathfinding, fishing spots and outline.
 var map := IslandMap.new()
 ## Bumped on every layout change so the window shape knows to recompute.
@@ -68,8 +68,6 @@ func _ready() -> void:
 	_entities = Node2D.new()
 	_entities.y_sort_enabled = true
 	add_child(_entities)
-	windmill = Windmill.new()
-	_entities.add_child(windmill)
 	add_child(DebugOverlay.new())
 	_tick = Timer.new()
 	_tick.wait_time = Tuning.SIM_TICK
@@ -77,6 +75,9 @@ func _ready() -> void:
 	_tick.timeout.connect(_on_tick)
 	add_child(_tick)
 	_last_tick_ms = Time.get_ticks_msec()
+	Home.counts_provider = home_counts
+	Visits.attach(self)
+	Residents.attach(self)
 
 
 # ---------------------------------------------------------------- grid math
@@ -121,6 +122,7 @@ func mask_polygon() -> PackedVector2Array:
 ## Installs a land mask, then scales and positions the island to fill the window.
 func set_land(mask: PackedByteArray) -> void:
 	map.setup(mask, island_seed)
+	_place_home()
 	_apply_layout()
 
 
@@ -134,8 +136,6 @@ func _apply_layout() -> void:
 	position = Vector2(
 		Tuning.WINDOW_CENTER_X - (b.position.x + b.size.x * 0.5),
 		Tuning.WINDOW_MARGIN + (room.y - b.size.y) * 0.5 - b.position.y).round()
-	if windmill != null and map.site != IslandMap.NO_CELL:
-		windmill.position = cell_to_pos(map.site)
 	Wind.set_island(global_position, global_scale.x)
 	layout_version += 1
 	layout_changed.emit()
@@ -294,7 +294,8 @@ func new_island(seed_value: int) -> void:
 	island_seed = seed_value
 	set_land(IslandShape.generate(seed_value))
 	IslandGenerator.generate(seed_value, self)
-	windmill.set_tier(0)
+	Visits.reset_all()
+	Residents.reset_all()
 	_ensure_cat({})
 	queue_redraw()
 
@@ -302,6 +303,7 @@ func new_island(seed_value: int) -> void:
 ## The cat lives on every island. `state` is its saved state, or empty for a new cat.
 func _ensure_cat(state: Dictionary) -> void:
 	if cat != null:
+		Residents.unregister(cat)
 		cat.queue_free()
 	cat = Cat.new()
 	cat.terrarium = self
@@ -320,6 +322,7 @@ func _ensure_cat(state: Dictionary) -> void:
 			cat.position = at
 	cat.set_state(saved)
 	_entities.add_child(cat)
+	Residents.register(cat)
 
 
 ## The walkable, plant-free, unreserved cell closest to `c` (or just the nearest walkable one).
@@ -371,8 +374,8 @@ func cat_edge_spot(from: Vector2i) -> Dictionary:
 	return {"cell": s["cell"], "facing": s["facing"], "offset": s["offset"]}
 
 
-## A cosy cell right beside the windmill (the clear ring around it) for napping, or an open
-## cell near the middle of the island if the island has no windmill ring.
+## A cosy cell on the keep-clear ring around the home building (beside the door) for napping, or an
+## open cell near the middle of the island if there is no ring.
 func cat_nap_spot() -> Dictionary:
 	var ring := map.ring_cells()
 	if not ring.is_empty():
@@ -399,6 +402,8 @@ func clear_all() -> void:
 	creatures.clear()
 	decor_nodes.clear()
 	map.clear_blocked()
+	Visits.reset_scene()
+	Residents.reset_scene()
 	combo_progress.clear()
 	_spawn_timer = 0.0
 	_creature_timer = 0.0
@@ -477,11 +482,17 @@ func _input(event: InputEvent) -> void:
 		if _over_ui(mb.position):
 			return
 		# The cat is taller than a tile, so test its body before looking at the cell.
-		if held == null and cat != null and cat.hit_test(get_local_mouse_position()):
-			cat.react()
+		var resident: Resident = Residents.hit(get_local_mouse_position()) if held == null else null
+		if resident != null:
+			resident.clicked()
 			return
-		if held == null and windmill != null and windmill.hit_test(get_local_mouse_position()):
-			windmill_clicked.emit()
+		var person: Person = Visits.hit_visitor(get_local_mouse_position()) if held == null else null
+		if person != null:
+			person.clicked()
+			return
+		if held == null and home_building != null and home_building.visible \
+				and home_building.hit_test(get_local_mouse_position()):
+			home_clicked.emit()
 			return
 		var c := _cell_at_mouse()
 		if c != NO_CELL:
@@ -526,6 +537,8 @@ func _on_tick() -> void:
 	# Clamp so a laptop sleep does not count as play time (offline catch-up does that).
 	var real := minf((now - _last_tick_ms) / 1000.0, 5.0)
 	_last_tick_ms = now
+	Home.advance(real)  # construction runs on real play time, not game speed
+	Visits.advance(real)
 	var dt := real * TimeSystem.speed()
 	_sim_step(dt)
 	_update_combos(dt, real)
@@ -536,11 +549,9 @@ func _on_tick() -> void:
 func _sim_step(dt: float) -> void:
 	var light := TimeSystem.light_level()
 	var day := TimeSystem.daylight()
-	var boost := windmill.growth_mult() if windmill != null else 1.0
+	var boost := 1.0  # growth multiplier: building perks may later
 	for p in plants.values():
 		p.simulate(dt, light, day, boost)
-	if windmill != null:
-		windmill.produce(dt)
 	_spawn_step(dt)
 
 
@@ -631,9 +642,17 @@ func _emit_info() -> void:
 func _info_text() -> String:
 	if held != null:
 		return "Placing %s - click a tile (right-click or Esc to cancel)" % held.display_name
-	if cat != null and not _over_ui(get_viewport().get_mouse_position()) \
-			and cat.hit_test(get_local_mouse_position()):
-		return "%s - %s. Click to say hi." % [cat.display_name, cat.status_text()]
+	var res: Resident = Residents.hit(get_local_mouse_position()) if not _over_ui(get_viewport().get_mouse_position()) else null
+	if res != null:
+		if res is Cat:
+			return "%s - %s. Click to say hi." % [res.display_name, res.status_text()]
+		return res.status_text()
+	var who: Person = Visits.hit_visitor(get_local_mouse_position()) if not _over_ui(get_viewport().get_mouse_position()) else null
+	if who != null:
+		return who.status_text()
+	if home_building != null and home_building.visible and not _over_ui(get_viewport().get_mouse_position()) \
+			and home_building.hit_test(get_local_mouse_position()):
+		return "%s. Click to open." % Home.current().get("name", "Home")
 	if hover != NO_CELL:
 		var cr := creature_at(hover)
 		if cr != null:
@@ -736,8 +755,6 @@ func get_state() -> Dictionary:
 		"entities": ents,
 		"decor": decor,
 		"combo_progress": combo_progress,
-		"cat": cat.get_state() if cat != null else {},
-		"windmill": windmill.tier if windmill != null else 0,
 	}
 
 
@@ -746,7 +763,9 @@ func set_state(d: Dictionary) -> void:
 	island_seed = int(d.get("seed", 0))
 	# Older saves have no mask: regenerate it from the seed (the island keeps what still fits).
 	var saved_mask := IslandShape.decode(str(d.get("land", "")))
-	set_land(saved_mask if not saved_mask.is_empty() else IslandShape.generate(island_seed))
+	var land := IslandShape.with_plots(saved_mask, island_seed) if not saved_mask.is_empty() else IslandShape.generate(island_seed)
+	last_load = {"dropped": 0, "coast_changed": not saved_mask.is_empty() and land != saved_mask}
+	set_land(land)
 	_spawn_counter = int(d.get("spawn_counter", 0))
 	_spawn_timer = float(d.get("spawn_timer", 0.0))
 	_creature_timer = float(d.get("creature_timer", 0.0))
@@ -764,11 +783,11 @@ func set_state(d: Dictionary) -> void:
 			continue
 		var c := Vector2i(int(cc[0]), int(cc[1]))
 		if not is_land(c) or (sp.kind == SpeciesData.Kind.PLANT and (plants.has(c) or is_reserved(c) or blocked.has(c))):
+			last_load["dropped"] = int(last_load["dropped"]) + 1
 			continue
 		add_entity(sp, c, e.get("st", {}))
 	combo_progress = d.get("combo_progress", {})
 	_ensure_cat(d.get("cat", {}))  # saves from before the cat existed just get a new one
-	windmill.set_tier(int(d.get("windmill", 0)))
 	queue_redraw()
 
 
@@ -815,7 +834,6 @@ func migrate_state(d: Dictionary, old_grid: int) -> Dictionary:
 	for key in ["x", "y", "state", "tx", "ty", "spot", "pending", "left"]:
 		cat_state.erase(key)
 	_ensure_cat(cat_state)
-	windmill.set_tier(int(d.get("windmill", 0)))
 	queue_redraw()
 	return {"kept": kept, "dropped": dropped}
 
@@ -868,6 +886,8 @@ func _draw() -> void:
 		if atlas != null and _draw_atlas_tile(atlas, piece, c, p):
 			continue
 		IslandPlaceholder.draw_piece(self, piece, p, c.x + c.y, c)
+
+	_draw_plot_placeholders(hx, hy)
 
 	# Placement / hover highlight.
 	if hover != NO_CELL and (held != null or plants.has(hover)):
@@ -951,3 +971,46 @@ func _draw_cloud(c: Vector2, side: float) -> void:
 	if Art.draw(self, "effects.cloud", 0, c, side < 0.0):
 		return
 	IslandPlaceholder.draw_cloud(self, c, side)
+
+
+## Stand-in until the real art exists (Phase 3): the dock platform over the sky.
+func _draw_plot_placeholders(hx: float, hy: float) -> void:
+	var th := Tuning.PIER_THICKNESS
+	for c in map.pier_platform:
+		var p := cell_to_pos(c)
+		var top := PackedVector2Array([p + Vector2(0, -hy), p + Vector2(hx, 0), p + Vector2(0, hy), p + Vector2(-hx, 0)])
+		draw_colored_polygon(PackedVector2Array([p + Vector2(-hx, 0), p + Vector2(0, hy), p + Vector2(0, hy + th),
+			p + Vector2(-hx, th)]), Color(0.36, 0.25, 0.15))
+		draw_colored_polygon(PackedVector2Array([p + Vector2(hx, 0), p + Vector2(0, hy), p + Vector2(0, hy + th),
+			p + Vector2(hx, th)]), Color(0.29, 0.2, 0.12))
+		draw_colored_polygon(top, Color(0.62, 0.46, 0.28))
+
+
+# ---------------------------------------------------------------- home building
+
+var home_building: HomeBuilding
+## What the last set_state had to change for the two plots: {dropped: entities that lost their cell, coast_changed}.
+var last_load := {"dropped": 0, "coast_changed": false}
+
+
+## Puts the home building on its plot (or removes it if the island has none).
+func _place_home() -> void:
+	if home_building == null:
+		home_building = HomeBuilding.new()
+		_entities.add_child(home_building)
+	var has := map.home_cell != IslandMap.NO_CELL
+	home_building.visible = has
+	home_building.set_process(has)
+	if has:
+		home_building.position = HomeBuilding.stand_position(map.home_cell)
+	home_building.queue_redraw()
+
+
+## What the building's requirements count (see Home.requirement_status).
+func home_counts() -> Dictionary:
+	return {"plants": plants.size(), "creatures": creatures.size()}
+
+
+## The outline changed without a re-layout (the bus came or left): the window shape must be rebuilt.
+func hull_changed() -> void:
+	layout_version += 1

@@ -1,0 +1,255 @@
+class_name HomePanel
+extends PanelContainer
+## The home building's panel: what stands now, the construction progress, and the choices for what to
+## build next (each with its requirements and cost). A debug section (F10) skips time, completes the
+## current build, sets any stage, grants fish and resets the building. Built in code like the rest of
+## the HUD; the HUD gives it the panel style.
+
+var _title: Label
+var _desc: Label
+var _status: Label
+var _bar: ProgressBar
+var _options: VBoxContainer
+var _debug_box: VBoxContainer
+var _stage_pick: OptionButton
+var _debug_btn: Button
+
+
+func setup(panel_style: StyleBox) -> void:
+	set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	grow_horizontal = Control.GROW_DIRECTION_BOTH
+	grow_vertical = Control.GROW_DIRECTION_BOTH
+	custom_minimum_size = Vector2(430, 0)
+	visible = false
+	add_theme_stylebox_override("panel", panel_style)
+
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 8)
+	add_child(col)
+	var head := HBoxContainer.new()
+	col.add_child(head)
+	_title = Label.new()
+	_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_title.add_theme_font_size_override("font_size", 20)
+	head.add_child(_title)
+	_debug_btn = Button.new()
+	_debug_btn.text = "Debug (F10)"
+	_debug_btn.toggle_mode = true
+	_debug_btn.toggled.connect(func(on: bool) -> void: _debug_box.visible = on)
+	head.add_child(_debug_btn)
+	var close := Button.new()
+	close.text = "Close"
+	close.pressed.connect(func() -> void: visible = false)
+	head.add_child(close)
+
+	_desc = Label.new()
+	_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_desc.custom_minimum_size = Vector2(400, 0)
+	_desc.modulate = Color(1, 1, 1, 0.8)
+	col.add_child(_desc)
+	_status = Label.new()
+	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_status.custom_minimum_size = Vector2(400, 0)
+	col.add_child(_status)
+	_bar = ProgressBar.new()
+	_bar.max_value = 1.0
+	_bar.step = 0.001
+	_bar.custom_minimum_size = Vector2(0, 18)
+	col.add_child(_bar)
+	_options = VBoxContainer.new()
+	_options.add_theme_constant_override("separation", 6)
+	col.add_child(_options)
+	_build_debug(col)
+
+	Home.changed.connect(_refresh)
+	Inventory.changed.connect(_refresh)
+	Home.completed.connect(func(_id: String) -> void: _refresh())
+	visibility_changed.connect(_refresh)
+	# While open, the progress and the requirement counts refresh every few seconds.
+	var t := Timer.new()
+	t.wait_time = 2.0
+	t.autostart = true
+	t.timeout.connect(_refresh)
+	add_child(t)
+	_refresh()
+
+
+func _build_debug(col: VBoxContainer) -> void:
+	_debug_box = VBoxContainer.new()
+	_debug_box.visible = false
+	_debug_box.add_theme_constant_override("separation", 4)
+	col.add_child(_debug_box)
+	_debug_box.add_child(HSeparator.new())
+	var l := Label.new()
+	l.text = "Debug: building"
+	_debug_box.add_child(l)
+	var skip := HBoxContainer.new()
+	_debug_box.add_child(skip)
+	for entry in [["+1 min", 60.0], ["+10 min", 600.0], ["+1 hour", 3600.0]]:
+		var b := Button.new()
+		b.text = entry[0]
+		var secs: float = entry[1]
+		b.pressed.connect(func() -> void: Home.debug_skip(secs))
+		skip.add_child(b)
+	var done := Button.new()
+	done.text = "Complete now"
+	done.pressed.connect(Home.debug_complete)
+	skip.add_child(done)
+	var row := HBoxContainer.new()
+	_debug_box.add_child(row)
+	_stage_pick = OptionButton.new()
+	for id in Home.stages:
+		_stage_pick.add_item("%s (%s)" % [Home.stages[id]["name"], id])
+		_stage_pick.set_item_metadata(_stage_pick.item_count - 1, id)
+	row.add_child(_stage_pick)
+	var set_btn := Button.new()
+	set_btn.text = "Set stage"
+	set_btn.pressed.connect(func() -> void:
+		if _stage_pick.selected >= 0:
+			Home.debug_set_stage(str(_stage_pick.get_item_metadata(_stage_pick.selected))))
+	row.add_child(set_btn)
+	var row2 := HBoxContainer.new()
+	_debug_box.add_child(row2)
+	var fish := Button.new()
+	fish.text = "+100 fish"
+	fish.pressed.connect(func() -> void: Inventory.add("fish", 100))
+	row2.add_child(fish)
+	var reset := Button.new()
+	reset.text = "Reset building"
+	reset.pressed.connect(Home.debug_reset)
+	row2.add_child(reset)
+	var vl := Label.new()
+	vl.text = "Debug: bus and visitors"
+	_debug_box.add_child(vl)
+	var vrow := HBoxContainer.new()
+	_debug_box.add_child(vrow)
+	var bus_buttons := [
+		["Call bus", func() -> void: Visits.debug_call_bus(false)],
+		["Bus with candidate", func() -> void: Visits.debug_call_bus(true)],
+		["Next bus now", func() -> void: Visits.debug_skip_to_next_bus()],
+		["Clear people", func() -> void: Visits.debug_clear_people()],
+	]
+	for entry in bus_buttons:
+		var vb := Button.new()
+		vb.text = entry[0]
+		vb.pressed.connect(entry[1])
+		vrow.add_child(vb)
+	var rrow := HBoxContainer.new()
+	_debug_box.add_child(rrow)
+	var add_one := Button.new()
+	add_one.text = "Add resident"
+	add_one.pressed.connect(func() -> void: Residents.debug_add(""))
+	rrow.add_child(add_one)
+	var add_all := Button.new()
+	add_all.text = "Add one of each"
+	add_all.pressed.connect(_add_each_archetype)
+	rrow.add_child(add_all)
+	var tl := Label.new()
+	tl.text = "Debug: time of day"
+	_debug_box.add_child(tl)
+	var trow := HBoxContainer.new()
+	_debug_box.add_child(trow)
+	var hours := [["Dawn", 6.0], ["Noon", 12.0], ["Dusk", 18.0], ["Midnight", 0.0]]
+	for entry in hours:
+		var tb := Button.new()
+		tb.text = entry[0]
+		var h: float = entry[1]
+		tb.pressed.connect(func() -> void: TimeSystem.debug_set_hour(h))
+		trow.add_child(tb)
+	var trow2 := HBoxContainer.new()
+	_debug_box.add_child(trow2)
+	var plus1 := Button.new()
+	plus1.text = "+1 hour"
+	plus1.pressed.connect(func() -> void: TimeSystem.debug_skip_hours(1.0))
+	trow2.add_child(plus1)
+	var plus6 := Button.new()
+	plus6.text = "+6 hours"
+	plus6.pressed.connect(func() -> void: TimeSystem.debug_skip_hours(6.0))
+	trow2.add_child(plus6)
+	var freeze := Button.new()
+	freeze.text = "Freeze clock"
+	freeze.toggle_mode = true
+	freeze.toggled.connect(func(on: bool) -> void: TimeSystem.frozen = on)
+	trow2.add_child(freeze)
+	var note := Label.new()
+	note.text = "(With the real clock on, the time snaps back to your computer's within a second.)"
+	note.modulate = Color(1, 1, 1, 0.6)
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	note.custom_minimum_size = Vector2(400, 0)
+	_debug_box.add_child(note)
+
+
+func _add_each_archetype() -> void:
+	for id in Residents.archetypes:
+		Residents.debug_add(str(id))
+
+
+func _unhandled_key_input(event: InputEvent) -> void:
+	var k := event as InputEventKey
+	if k == null or not k.pressed or k.echo:
+		return
+	if k.keycode == KEY_F10:
+		visible = true
+		_debug_btn.button_pressed = not _debug_btn.button_pressed
+	elif k.keycode == KEY_ESCAPE and visible:
+		visible = false
+
+
+func toggle() -> void:
+	visible = not visible
+
+
+static func _hours_text(seconds: float) -> String:
+	var m := int(ceil(seconds / 60.0))
+	if m >= 60:
+		return "%d h %02d min" % [m / 60, m % 60]
+	return "%d min" % m
+
+
+func _refresh() -> void:
+	if not visible:
+		return
+	var cur := Home.current()
+	_title.text = str(cur.get("name", "Home"))
+	_desc.text = str(cur.get("description", ""))
+	if Home.building != "":
+		var b := Home.stage_data(Home.building)
+		_status.text = "Building: %s - %s left (counts real play time)" % [b["name"], _hours_text(Home.remaining_seconds())]
+		_bar.visible = true
+		_bar.value = Home.fraction()
+	else:
+		_bar.visible = false
+		_status.text = "Nothing is being built." if not Home.options().is_empty() else "Fully built. Nothing more to add here yet."
+	for c in _options.get_children():
+		c.queue_free()
+	for id in Home.options():
+		_options.add_child(_option_row(id))
+
+
+func _option_row(id: String) -> Control:
+	var d := Home.stage_data(id)
+	var box := VBoxContainer.new()
+	var name_l := Label.new()
+	name_l.text = "%s - %s, %s" % [d["name"], Home.cost_text(d["cost"]), _hours_text(float(d["build_hours"]) * 3600.0)]
+	box.add_child(name_l)
+	var info := Label.new()
+	info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	info.custom_minimum_size = Vector2(400, 0)
+	info.modulate = Color(1, 1, 1, 0.7)
+	info.text = d["description"]
+	box.add_child(info)
+	var reqs := PackedStringArray()
+	for r in Home.requirement_status(id):
+		reqs.append(("[x] " if r["ok"] else "[ ] ") + Home.requirement_text(r))
+	if not Inventory.can_afford(d["cost"]):
+		reqs.append("[ ] need %s" % Home.cost_text(d["cost"]))
+	if not reqs.is_empty():
+		var rl := Label.new()
+		rl.text = "   ".join(reqs)
+		box.add_child(rl)
+	var btn := Button.new()
+	btn.text = "Build"
+	btn.disabled = not Home.can_start(id)
+	btn.pressed.connect(func() -> void: Home.start(id))
+	box.add_child(btn)
+	return box

@@ -1,0 +1,77 @@
+{
+	"_readme": "The home building. Every stage shares one 4x4-tile footprint and one canvas. 'canvas' is [width, height] in px: width should stay 128 (4 tiles); height may be raised (power of two: 128, 256) if the art is taller. Pivot = (width/2, height-32), sort line = bottom of the canvas. Change a number here and everything follows; no code changes.",
+	"canvas": [128, 128],
+	"start": "tent",
+	"stages": {
+		"tent": {
+			"name": "Tent",
+			"description": "A patched canvas tent. Cosy enough for one cat.",
+			"next": ["cabin", "fishing_hut"],
+			"layers": [
+				{"id": "body"}
+			]
+		},
+		"cabin": {
+			"name": "Wooden cabin",
+			"description": "Four proper walls and a roof that does not drip.",
+			"requires": {"plants": 3},
+			"cost": {"fish": 15},
+			"build_hours": 0.25,
+			"next": ["cottage", "workshop"],
+			"layers": [
+				{"id": "body"},
+				{"id": "windows", "when": "night"}
+			]
+		},
+		"fishing_hut": {
+			"name": "Fishing hut",
+			"description": "Nets on the wall, a lantern on the porch. Smells of fish.",
+			"requires": {"fish_caught": 20},
+			"cost": {"fish": 15},
+			"build_hours": 0.25,
+			"next": ["lighthouse"],
+			"layers": [
+				{"id": "body"},
+				{"id": "windows", "when": "night"}
+			]
+		},
+		"cottage": {
+			"name": "Garden cottage",
+			"description": "Climbing vines, a window box and a smoking chimney.",
+			"requires": {"plants": 8, "creatures": 2},
+			"cost": {"fish": 60},
+			"build_hours": 0.5,
+			"next": [],
+			"layers": [
+				{"id": "body"},
+				{"id": "windows", "when": "night"},
+				{"id": "smoke", "animated": true, "fps": 3}
+			]
+		},
+		"workshop": {
+			"name": "Workshop",
+			"description": "A bench, a forge and a lot of half-finished ideas.",
+			"requires": {"plants": 8},
+			"cost": {"fish": 60},
+			"build_hours": 0.5,
+			"next": [],
+			"layers": [
+				{"id": "body"},
+				{"id": "windows", "when": "night"},
+				{"id": "smoke", "animated": true, "fps": 3}
+			]
+		},
+		"lighthouse": {
+			"name": "Lighthouse",
+			"description": "A tall white tower. Its light sweeps the clouds all night.",
+			"requires": {"fish_caught": 100},
+			"cost": {"fish": 80},
+			"build_hours": 1.0,
+			"next": [],
+			"layers": [
+				{"id": "body"},
+				{"id": "beam", "when": "night", "animated": true, "fps": 2}
+			]
+		}
+	}
+}

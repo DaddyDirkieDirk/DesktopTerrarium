@@ -1,8 +1,19 @@
 extends Node
 
-const NIGHT_BG := Color(0.07, 0.09, 0.18)
-const DAY_BG := Color(0.72, 0.87, 0.90)
-const NIGHT_TINT := Color(0.5, 0.55, 0.8)
+## The light of the day, as colour stops along the day fraction (0 = midnight, 0.25 = dawn, 0.5 = noon,
+## 0.75 = dusk). [offset, island tint, window background]. Colours blend smoothly between stops.
+const SKY := [
+	[0.00, Color(0.50, 0.55, 0.80), Color(0.07, 0.09, 0.18)],  # deep night
+	[0.19, Color(0.50, 0.55, 0.80), Color(0.07, 0.09, 0.18)],
+	[0.26, Color(1.00, 0.80, 0.74), Color(0.93, 0.66, 0.58)],  # dawn: rosy
+	[0.34, Color(1.00, 0.97, 0.90), Color(0.78, 0.86, 0.90)],  # morning
+	[0.50, Color(1.00, 1.00, 1.00), Color(0.72, 0.87, 0.90)],  # noon
+	[0.66, Color(1.00, 0.98, 0.92), Color(0.76, 0.86, 0.88)],  # afternoon
+	[0.74, Color(1.00, 0.74, 0.58), Color(0.88, 0.52, 0.42)],  # dusk: orange
+	[0.81, Color(0.64, 0.56, 0.80), Color(0.26, 0.20, 0.40)],  # twilight
+	[0.88, Color(0.50, 0.55, 0.80), Color(0.07, 0.09, 0.18)],  # night
+	[1.00, Color(0.50, 0.55, 0.80), Color(0.07, 0.09, 0.18)],
+]
 
 @onready var _terrarium: Terrarium = $Terrarium
 @onready var _hud: Node = $HUD
@@ -99,11 +110,26 @@ func _catch_up_offline() -> String:
 	return message
 
 
+## The sky colours at a point of the day: [island tint, window background], blended between stops.
+static func sky_at(fraction: float) -> Array:
+	for i in range(1, SKY.size()):
+		var b: Array = SKY[i]
+		if fraction <= float(b[0]):
+			var a: Array = SKY[i - 1]
+			var t := inverse_lerp(float(a[0]), float(b[0]), fraction)
+			return [(a[1] as Color).lerp(b[1], t), (a[2] as Color).lerp(b[2], t)]
+	var last: Array = SKY[SKY.size() - 1]
+	return [last[1], last[2]]
+
+
 func _update_tint() -> void:
-	var bg := NIGHT_BG.lerp(DAY_BG, TimeSystem.daylight())
+	var sky := sky_at(TimeSystem.day_fraction)
+	var bg: Color = sky[1]
 	if not bg.is_equal_approx(_background.color):
 		_background.color = bg
-	var tint := NIGHT_TINT.lerp(Color.WHITE, clampf(TimeSystem.light_level() * 1.4, 0.0, 1.0))
+	# The player's lamp lifts the island's tint towards plain white, as it always did.
+	var lift := clampf(Tuning.LAMP_WEIGHT * TimeSystem.lamp * 1.4, 0.0, 1.0)
+	var tint: Color = (sky[0] as Color).lerp(Color.WHITE, lift)
 	# Skip tiny changes: every change repaints the whole island.
 	if absf(tint.r - _modulate.color.r) + absf(tint.g - _modulate.color.g) \
 			+ absf(tint.b - _modulate.color.b) > 0.012:

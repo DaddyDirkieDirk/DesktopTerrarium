@@ -1,8 +1,11 @@
 extends Node
 ## The player's resources and catch log. Resources are plain ids ("fish" for now);
-## later phases add more (windmill upgrades spend them via can_afford / spend).
+## later phases add more (building stages spend them via can_afford / spend).
 
 signal changed
+
+## Resources that were removed from the game; old saves may still hold them, and they are dropped on load.
+const REMOVED := ["flour"]
 
 ## Resource id -> amount.
 var amounts := {}
@@ -69,6 +72,8 @@ func set_state(d: Dictionary) -> void:
 	caught.clear()
 	var a: Dictionary = d.get("amounts", {})
 	for id in a:
+		if REMOVED.has(str(id)):
+			continue  # a resource that no longer exists (flour went with the windmill)
 		amounts[str(id)] = int(a[id])
 	var c: Dictionary = d.get("caught", {})
 	for id in c:

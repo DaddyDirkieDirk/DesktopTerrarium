@@ -1,0 +1,80 @@
+class_name ResidentsPanel
+extends PanelContainer
+## Everyone who lives on the island (R): name, what they are, and what they are doing right now.
+## Click a row's "Find" to make them wave (a heart over their head).
+
+var _list: VBoxContainer
+var _title: Label
+
+
+func setup(panel_style: StyleBox) -> void:
+	set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	grow_horizontal = Control.GROW_DIRECTION_BOTH
+	grow_vertical = Control.GROW_DIRECTION_BOTH
+	custom_minimum_size = Vector2(460, 0)
+	visible = false
+	add_theme_stylebox_override("panel", panel_style)
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 8)
+	add_child(col)
+	var head := HBoxContainer.new()
+	col.add_child(head)
+	_title = Label.new()
+	_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_title.add_theme_font_size_override("font_size", 20)
+	head.add_child(_title)
+	var close := Button.new()
+	close.text = "Close"
+	close.pressed.connect(func() -> void: visible = false)
+	head.add_child(close)
+	_list = VBoxContainer.new()
+	_list.add_theme_constant_override("separation", 4)
+	col.add_child(_list)
+	Residents.changed.connect(_refresh)
+	visibility_changed.connect(_refresh)
+	# While open, what everyone is doing refreshes every few seconds.
+	var t := Timer.new()
+	t.wait_time = 3.0
+	t.autostart = true
+	t.timeout.connect(_refresh)
+	add_child(t)
+
+
+func _unhandled_key_input(event: InputEvent) -> void:
+	var k := event as InputEventKey
+	if k == null or not k.pressed or k.echo:
+		return
+	if k.keycode == KEY_R:
+		visible = not visible
+	elif k.keycode == KEY_ESCAPE and visible:
+		visible = false
+
+
+func _refresh() -> void:
+	if not visible:
+		return
+	_title.text = "Residents (%d)" % Residents.members.size()
+	for c in _list.get_children():
+		c.queue_free()
+	for m in Residents.members:
+		if not is_instance_valid(m):
+			continue
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 10)
+		var name_l := Label.new()
+		name_l.text = "%s the %s" % [m.display_name, m.kind_label().to_lower()]
+		name_l.custom_minimum_size = Vector2(170, 0)
+		row.add_child(name_l)
+		var st := Label.new()
+		st.text = m.status_text() if m is Cat else (m as Person).status_text().get_slice(": ", 1)
+		st.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		st.modulate = Color(1, 1, 1, 0.75)
+		st.clip_text = true
+		row.add_child(st)
+		var find := Button.new()
+		find.text = "Find"
+		find.pressed.connect(func() -> void:
+			if is_instance_valid(m):
+				m.react())
+		row.add_child(find)
+		_list.add_child(row)

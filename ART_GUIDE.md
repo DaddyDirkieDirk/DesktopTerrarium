@@ -29,7 +29,7 @@ Three separate things, never mixed up:
   (`Tuning.TILE_SIZE` = 32; height is half the width). Movement, blocking, pathfinding and spawning
   all work in whole tiles.
 - **Footprint.** How many tiles an object occupies, given in `sprites.json` as `"footprint": [w, h]`
-  (tiles). The windmill is `[3, 3]` (a 96x48 px diamond); the cat, plants, grass and critters are
+  (tiles). The home building is `[4, 4]` (a 128x64 px diamond); the cat, plants, grass and critters are
   `[1, 1]` (a 32x16 px diamond). The footprint drives blocking and placement. **It is never read from the
   PNG size.**
 - **Canvas.** The size of the image frame. **Width and height must each be a power of two** (16, 32,
@@ -44,27 +44,29 @@ How the canvas sits on the footprint (the "alignment convention"):
   top-left. Generated sheets put it at the horizontal middle of the canvas.
 - The **anchor** `"anchor": [x, y]` is the bottom point of the footprint inside the canvas. Its y is the
   **sort line**: characters are drawn in front of an object when they stand below that line, and behind
-  it when they stand above. For a 1x1 object the sort line is 8 px below the pivot; for the 3x3
-  windmill it is 24 px below.
+  it when they stand above. For a 1x1 object the sort line is 8 px below the pivot; for the 4x4
+  home building it is 32 px below.
 - The footprint is the bottom of the canvas: **the canvas is bottom-aligned to the footprint**, and
   anything taller or wider (a tall tower, a roof overhang, leaves, blades) extends up and sideways into
   the transparent padding.
 
-### The windmill canvas
+## Home building
 
-- `tower_<tier>`: **64x128**, footprint 3x3. The pivot is (32, 104), so the footprint diamond (96x48)
-  is centred on the pivot and its bottom point is at y = 128, the bottom of the canvas. The diamond is
-  wider than the canvas: the tower itself (about 32 px wide plus roof) stands in the middle, and
-  nothing needs to be drawn out to the diamond's corners. The roof overhang may use the full 64 px
-  width. Everything above the base grows upwards into the top 104 rows.
-- `ground`: **128x64**, footprint 3x3, pivot (64, 40), sort line y = 64: the worn patch fits the diamond.
-- `sails_<tier>`: square power-of-two cells (64x64 for tiers 0 and 1, 128x128 for tiers 2 and 3), 4 frames
-  per row, **the hub exactly in the centre of every cell** (that is the pivot).
-  Blades pivot around the hub: frame `i` shows the sails rotated by `i / frames` of one blade's share of a
-  turn (360 / `symmetry` degrees). The game places the hub on the tower's hub point
-  (`Windmill.hub_offset()`, 62 design px above the base, moved a little right on a damaged tower), then
-  steps through the frames while the wind blows. Blades may not leave the cell: leave the blade tips a
-  pixel from the edge.
+All stages of the home building share **one canvas** and the **4x4 footprint** (a 128x64 px diamond). The canvas is `[128, 128]` by default;
+its height is set in `content/building/home.json` (`"canvas"`) and can be raised later for taller art (use a power of two: 128, 256).
+Pivot (footprint centre) = (64, height-32). The sort line is the pivot line, NOT the bottom of the canvas (see "Drawing order" in DESIGN.md): anyone standing lower on screen than the pivot is drawn in front of the building. `art/templates/home_template.png` shows the current canvas.
+Sheet ids: `home.<stage>` is the body (one frame), `home.<stage>.<layer>` an extra layer (`windows`, `smoke`, `beam`; several frames if
+animated, left to right), and `home.construction` the scaffold shown while building. Add each to `art/sprites.json` with the same
+`frame`, `pivot`, `footprint: [4, 4]` and `anchor` (see any other sheet). Stages and their layers are listed in the data file.
+
+## Bus and visitors
+
+- `bus.body`: canvas **64x32**, one frame, pivot (32, 26) = the middle of its underside (6 px of cloud or hover glow below). The game bobs it
+  one pixel up and down and always draws it in front of everything. Template: `art/templates/bus_template.png`.
+- `visitors.walker`: canvas **16x32**, **2 frames** side by side (stand, walk), pivot (8, 28) = the feet; drawn facing right and mirrored for
+  left. The game tints it by a per-person hue (draw it light/neutral where you want the tint), the one waiting candidate additionally gets
+  a "!" bubble drawn in code. Residents and visitors share the sheet for now. Template: `art/templates/visitor_template.png`.
+- Add both to `art/sprites.json` like any other sheet; with no art the code-drawn placeholders are used.
 
 ## Folder map
 
@@ -77,9 +79,8 @@ art/
   cat/                  one sheet per cat animation
   creatures/            one sheet per critter species
   fish/                 the fish that hops out of the clouds
-  windmill/             ground patch, tower per tier, sails per tier
   effects/              heart, sparkle, water drop, cloud
-  icons/                small icons (fish, flour)
+  icons/                small icons (fish)
   ui/                   the dock/panel background (nine-patch)
   templates/            blank guides to paint on (not used by the game)
 ```
@@ -95,41 +96,49 @@ This table is **rewritten by the placeholder generator** from `sprites.json` eac
 <!-- sizes:start -->
 | Sheet id | Sheet px | Canvas px (one frame) | Canvas in tiles | Frames | Footprint (tiles / px) | Pivot | Sort line y | Speed |
 |---|---|---|---|---|---|---|---|---|
-| `cat.fish` | 32x64 | 32x64 | 1x2 | 1 | 1x1 / 32x16 | (16, 56) | 64 | - |
-| `cat.idle` | 32x64 | 32x64 | 1x2 | 1 | 1x1 / 32x16 | (16, 56) | 64 | - |
-| `cat.nap` | 32x64 | 32x64 | 1x2 | 1 | 1x1 / 32x16 | (16, 56) | 64 | - |
-| `cat.react` | 128x64 | 32x64 | 1x2 | 4 | 1x1 / 32x16 | (16, 56) | 64 | 3,33333333333333 fps |
-| `cat.sit` | 32x64 | 32x64 | 1x2 | 1 | 1x1 / 32x16 | (16, 56) | 64 | - |
-| `cat.walk` | 128x64 | 32x64 | 1x2 | 4 | 1x1 / 32x16 | (16, 56) | 64 | 6 fps |
-| `creatures.beetle` | 64x16 | 16x16 | 0,5x0,5 | 4 | 1x1 / 32x16 | (8, 8) | 16 | - |
-| `creatures.firefly` | 64x32 | 16x32 | 0,5x1 | 4 | 1x1 / 32x16 | (8, 24) | 32 | - |
-| `creatures.frog` | 64x16 | 16x16 | 0,5x0,5 | 4 | 1x1 / 32x16 | (8, 8) | 16 | - |
-| `creatures.goldfrog` | 64x16 | 16x16 | 0,5x0,5 | 4 | 1x1 / 32x16 | (8, 8) | 16 | - |
-| `effects.cloud` | 32x16 | 32x16 | 1x0,5 | 1 | - | (16, 8) | - | - |
-| `effects.drop` | 16x16 | 16x16 | 0,5x0,5 | 1 | - | (8, 14) | - | - |
-| `effects.heart` | 16x16 | 16x16 | 0,5x0,5 | 1 | - | (8, 12) | - | - |
-| `effects.sparkle` | 2048x1024 | 2048x1024 | 64x32 | 1 | - | (1024, 1024) | - | - |
-| `fish.pop` | 16x16 | 16x16 | 0,5x0,5 | 1 | - | (8, 13) | - | - |
-| `grass.flower` | 64x32 | 16x32 | 0,5x1 | 4 | 1x1 / 32x16 | (8, 24) | 32 | - |
-| `grass.rock` | 64x32 | 16x16 | 0,5x0,5 | 5 | 1x1 / 32x16 | (8, 8) | 16 | - |
-| `grass.tuft` | 64x32 | 16x32 | 0,5x1 | 4 | 1x1 / 32x16 | (8, 24) | 32 | - |
-| `icons.fish` | 16x16 | 16x16 | 0,5x0,5 | 1 | - | (0, 0) | - | - |
-| `icons.flour` | 16x16 | 16x16 | 0,5x0,5 | 1 | - | (0, 0) | - | - |
-| `plants.fern` | 128x64 | 32x64 | 1x2 | 4 | 1x1 / 32x16 | (16, 56) | 64 | - |
-| `plants.glowcap` | 128x32 | 32x32 | 1x1 | 4 | 1x1 / 32x16 | (16, 24) | 32 | - |
-| `plants.moss` | 128x32 | 32x32 | 1x1 | 4 | 1x1 / 32x16 | (16, 24) | 32 | - |
-| `plants.vine` | 128x64 | 32x64 | 1x2 | 4 | 1x1 / 32x16 | (16, 56) | 64 | - |
-| `tiles.atlas` | 256x128 | 32x32 | 1x1 | 30 | 1x1 / 32x16 | (16, 8) | 16 | - |
-| `ui.panel` | 32x32 | 32x32 | 1x1 | 1 | - | (0, 0) | - | - |
-| `windmill.ground` | 128x64 | 128x64 | 4x2 | 1 | 3x3 / 96x48 | (64, 40) | 64 | - |
-| `windmill.sails_0` | 64x64 | 64x64 | 2x2 | 1 | - | (32, 32) | - | - |
-| `windmill.sails_1` | 256x192 | 64x64 | 2x2 | 12 | - | (32, 32) | - | - |
-| `windmill.sails_2` | 512x384 | 128x128 | 4x4 | 12 | - | (64, 64) | - | - |
-| `windmill.sails_3` | 512x384 | 128x128 | 4x4 | 12 | - | (64, 64) | - | - |
-| `windmill.tower_0` | 32x128 | 32x128 | 1x4 | 1 | 3x3 / 96x48 | (16, 104) | 128 | - |
-| `windmill.tower_1` | 32x128 | 32x128 | 1x4 | 1 | 3x3 / 96x48 | (16, 104) | 128 | - |
-| `windmill.tower_2` | 32x128 | 32x128 | 1x4 | 1 | 3x3 / 96x48 | (16, 104) | 128 | - |
-| `windmill.tower_3` | 32x128 | 32x128 | 1x4 | 1 | 3x3 / 96x48 | (16, 104) | 128 | - |
+| `%s` | %dx%d | %dx%d | %.2gx%.2g | %d | %s | (%d, %d) | %s | %s |
+| `%s` | %dx%d | %dx%d | %.2gx%.2g | %d | %s | (%d, %d) | %s | %s |
+| `%s` | %dx%d | %dx%d | %.2gx%.2g | %d | %s | (%d, %d) | %s | %s |
+| `%s` | %dx%d | %dx%d | %.2gx%.2g | %d | %s | (%d, %d) | %s | %s |
+| `%s` | %dx%d | %dx%d | %.2gx%.2g | %d | %s | (%d, %d) | %s | %s |
+| `%s` | %dx%d | %dx%d | %.2gx%.2g | %d | %s | (%d, %d) | %s | %s |
+| `%s` | %dx%d | %dx%d | %.2gx%.2g | %d | %s | (%d, %d) | %s | %s |
+| `%s` | %dx%d | %dx%d | %.2gx%.2g | %d | %s | (%d, %d) | %s | %s |
+| `%s` | %dx%d | %dx%d | %.2gx%.2g | %d | %s | (%d, %d) | %s | %s |
+| `%s` | %dx%d | %dx%d | %.2gx%.2g | %d | %s | (%d, %d) | %s | %s |
+| `%s` | %dx%d | %dx%d | %.2gx%.2g | %d | %s | (%d, %d) | %s | %s |
+| `%s` | %dx%d | %dx%d | %.2gx%.2g | %d | %s | (%d, %d) | %s | %s |
+| `%s` | %dx%d | %dx%d | %.2gx%.2g | %d | %s | (%d, %d) | %s | %s |
+| `%s` | %dx%d | %dx%d | %.2gx%.2g | %d | %s | (%d, %d) | %s | %s |
+| `%s` | %dx%d | %dx%d | %.2gx%.2g | %d | %s | (%d, %d) | %s | %s |
+| `%s` | %dx%d | %dx%d | %.2gx%.2g | %d | %s | (%d, %d) | %s | %s |
+| `%s` | %dx%d | %dx%d | %.2gx%.2g | %d | %s | (%d, %d) | %s | %s |
+| `%s` | %dx%d | %dx%d | %.2gx%.2g | %d | %s | (%d, %d) | %s | %s |
+| `%s` | %dx%d | %dx%d | %.2gx%.2g | %d | %s | (%d, %d) | %s | %s |
+| `%s` | %dx%d | %dx%d | %.2gx%.2g | %d | %s | (%d, %d) | %s | %s |
+| `%s` | %dx%d | %dx%d | %.2gx%.2g | %d | %s | (%d, %d) | %s | %s |
+| `%s` | %dx%d | %dx%d | %.2gx%.2g | %d | %s | (%d, %d) | %s | %s |
+| `%s` | %dx%d | %dx%d | %.2gx%.2g | %d | %s | (%d, %d) | %s | %s |
+| `%s` | %dx%d | %dx%d | %.2gx%.2g | %d | %s | (%d, %d) | %s | %s |
+| `%s` | %dx%d | %dx%d | %.2gx%.2g | %d | %s | (%d, %d) | %s | %s |
+| `home.cabin` † | 128x128 | 128x128 | %.2gx%.2g | 1 | 4x4 / 128x64 | (64, 96) | 96 | - |
+| `home.cabin.windows` † | 128x128 | 128x128 | %.2gx%.2g | 1 | 4x4 / 128x64 | (64, 96) | 96 | - |
+| `home.cottage` † | 128x128 | 128x128 | %.2gx%.2g | 1 | 4x4 / 128x64 | (64, 96) | 96 | - |
+| `home.cottage.windows` † | 128x128 | 128x128 | %.2gx%.2g | 1 | 4x4 / 128x64 | (64, 96) | 96 | - |
+| `home.cottage.smoke` † | 512x128 | 128x128 | %.2gx%.2g | 4 (suggested) | 4x4 / 128x64 | (64, 96) | 96 | %g fps |
+| `home.fishing_hut` † | 128x128 | 128x128 | %.2gx%.2g | 1 | 4x4 / 128x64 | (64, 96) | 96 | - |
+| `home.fishing_hut.windows` † | 128x128 | 128x128 | %.2gx%.2g | 1 | 4x4 / 128x64 | (64, 96) | 96 | - |
+| `home.lighthouse` † | 128x128 | 128x128 | %.2gx%.2g | 1 | 4x4 / 128x64 | (64, 96) | 96 | - |
+| `home.lighthouse.beam` † | 512x128 | 128x128 | %.2gx%.2g | 4 (suggested) | 4x4 / 128x64 | (64, 96) | 96 | %g fps |
+| `home.tent` † | 128x128 | 128x128 | %.2gx%.2g | 1 | 4x4 / 128x64 | (64, 96) | 96 | - |
+| `home.workshop` † | 128x128 | 128x128 | %.2gx%.2g | 1 | 4x4 / 128x64 | (64, 96) | 96 | - |
+| `home.workshop.windows` † | 128x128 | 128x128 | %.2gx%.2g | 1 | 4x4 / 128x64 | (64, 96) | 96 | - |
+| `home.workshop.smoke` † | 512x128 | 128x128 | %.2gx%.2g | 4 (suggested) | 4x4 / 128x64 | (64, 96) | 96 | %g fps |
+| `home.construction` † | 128x128 | 128x128 | %.2gx%.2g | 1 | 4x4 / 128x64 | (64, 96) | 96 | - |
+| `bus.body` † | 64x32 | 64x32 | 2x1 | 1 | - | (32, 26) | - | - |
+| `visitors.walker` † | 32x32 | 16x32 | 0.5x1 | 2 (stand, walk) | - | (8, 28) | - | - |
+
+† Not generated yet: drawn in code until real art exists. Sizes are what the game expects. The home sort line is the pivot line (see DESIGN.md, Drawing order).
 <!-- sizes:end -->
 
 `icons.*` and `ui.panel` are the HUD's own artwork and stay at their native size: the HUD is drawn in real
@@ -147,15 +156,13 @@ screen pixels, not scaled with the game canvas.
 - **Fish pop (16x16), heart, drop, sparkle.** Very little room for detail: 3 to 8 px shapes. Treat them as icons.
 - **Tiles (32x32 cells).** The 32x16 diamond leaves a 10 px cliff band under it (16 px at most in the cell).
   Strata, stones and a bright lip get only a pixel or two each. The 45-degree pieces have 16x8 px of land.
-- **Windmill sails (tiers 2 and 3).** 128x128 cells for blades up to about 30 px long: lots of space but only 12
-  frames to draw per tier. The 3x3 footprint (96x48 px) is wider than the tower canvas (64) by design.
 
 ## Rules that apply to everything
 
 - **Pixel art, drawn 1:1.** One image pixel is one pixel of the game canvas. The window is a whole-number
-  multiple of the canvas (1x to 5x, the "Window" button; default 3x), so each art pixel is shown as an N x N
+  multiple of the canvas (1x to 6x, the "Window" button; default 3x), so each art pixel is shown as an N x N
   block and the picture is never resampled unevenly. Nearest-neighbour filtering and pixel snapping are on.
-- **Pivot = where the thing stands.** Plants, grass, rocks, the cat, critters and the windmill tower: the
+- **Pivot = where the thing stands.** Plants, grass, rocks, the cat, critters and the home building: the
   pivot is the middle of the footprint on the ground. For a 1x1 object the base sits at the pivot and the
   sort line is 8 px lower.
 - **Facing.** Draw the cat, critters and the fish facing **right**. The game mirrors them for left.
@@ -163,7 +170,7 @@ screen pixels, not scaled with the game canvas.
   **bottom of the footprint (the pivot)**; the shader treats the pivot as the base of the plant and moves
   pixels more the higher they are above it. **Leave empty canvas rows at the top** (the generated sheets
   keep at least 6). Anything that touches the top edge when it sways is cut off. Rocks, tiles and the
-  windmill do not sway.
+  other solid objects do not sway.
 - **Transparent background.** Use a straight-alpha PNG. Semi-transparent shadows are fine.
 - **Same canvas size for every frame of a sheet.** Frames sit side by side with no gaps and no padding
   between them (nearest-neighbour filtering would otherwise bleed one frame into the next).
@@ -261,10 +268,6 @@ then updates each frame while in that pose; with "Motion: Off" it holds frame 1)
 alternately), `sleep`. The hop, the ground shadow and the "z z" while asleep are added by the game,
 so **do not draw a shadow** into these. The firefly's night glow is also added in code.
 
-## Windmill
-
-See "The windmill canvas" above. Tiers 0 to 3; tier 0 is the broken windmill: one static sails frame, which never turns.
-The click area and the 3x3 cell footprint of the windmill are unchanged by art; use the **F3** overlay to check yours.
 
 ## Effects, fish, icons, panel
 
@@ -283,15 +286,14 @@ so you can use it as a locked bottom layer in your pixel editor. No text is draw
 | Mark | Meaning |
 |---|---|
 | white border | the canvas (the whole frame: art must stay inside) |
-| orange diamond | the footprint on the grid (for the 3x3 windmill it is wider than the tower canvas) |
+| orange diamond | the footprint on the grid (for the 4x4 home building it is as wide as its 128 px canvas) |
 | green line | the sort line (bottom of the footprint) |
 | magenta cross | the pivot (where the object stands) |
 | blue band at the top | rows kept empty for wind sway (plants and grass only) |
 | faint lines | an 8 px pixel grid |
 
 Files: `tile_atlas_template.png`, `plant_template.png` (also usable for any 32x64 plant), `grass_template.png`,
-`cat_template.png`, `creature_template.png`, `windmill_tower_template.png`, `windmill_ground_template.png`,
-`windmill_sails_template.png`.
+`cat_template.png`, `creature_template.png`, `home_template.png`, `bus_template.png`, `visitor_template.png`, 
 
 ## Preview in Godot
 

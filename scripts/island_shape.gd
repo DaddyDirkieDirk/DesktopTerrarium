@@ -6,7 +6,8 @@ extends RefCounted
 ##
 ## Recipe: an ellipse of the wanted area, its coastline pushed in and out by noise, smoothed
 ## with a few cellular-automata passes, then only the largest connected land region is kept
-## (and enclosed holes are filled) so there are no floating fragments.
+## (and enclosed holes are filled) so there are no floating fragments. IslandPlots then makes sure
+## the home plot and the dock fit (adjusting the mask deterministically if they do not).
 
 const G := Tuning.GRID
 
@@ -30,14 +31,29 @@ static func count(mask: PackedByteArray) -> int:
 	return n
 
 
-## A good island for `seed_value`. Tries shapes until one satisfies `is_good_shape`
-## (size range, room for the windmill); falls back to a plain ellipse that always does.
+## A good island for `seed_value`: a random shape that has both plots (adjusted deterministically
+## if the raw shape lacks them), a land count in range and that fits the window. Tries seeded shapes
+## in turn; if every one fails it returns the plain block IslandPlots.fallback_mask(), which satisfies
+## every rule by construction. The same seed always gives the same island.
 static func generate(seed_value: int) -> PackedByteArray:
 	for attempt in 60:
-		var mask := _attempt(seed_value * 7919 + attempt, attempt)
+		var raw := _attempt(seed_value * 7919 + attempt, attempt)
+		var fixed := IslandPlots.ensure(raw)
+		if fixed.is_empty():
+			continue
+		var mask: PackedByteArray = fixed["mask"]
 		if is_good_shape(mask) and fits_window(mask, seed_value):
 			return mask
-	return _ellipse_only(seed_value)
+	return IslandPlots.fallback_mask()
+
+
+## A mask for a loaded save or any other source: the same mask if it already has both plots, the
+## mask adjusted to have them, or (if it cannot be repaired) a fresh island from the seed.
+static func with_plots(mask: PackedByteArray, seed_value: int) -> PackedByteArray:
+	var fixed := IslandPlots.ensure(mask)
+	if fixed.is_empty():
+		return generate(seed_value)
+	return fixed["mask"]
 
 
 ## True if the island, drawn 1:1 with its headroom, rock and fishing gear, fits the base window.
@@ -52,7 +68,7 @@ static func is_good_shape(mask: PackedByteArray) -> bool:
 	var n := count(mask)
 	if n < Tuning.LAND_MIN or n > Tuning.LAND_MAX:
 		return false
-	return find_site(mask) != Vector2i(-1, -1)
+	return not IslandPlots.find_both(mask).is_empty()
 
 
 static func _attempt(seed: int, attempt: int) -> PackedByteArray:
@@ -62,10 +78,14 @@ static func _attempt(seed: int, attempt: int) -> PackedByteArray:
 	# Later attempts aim for the middle of the range, where success is likelier.
 	if attempt > 20:
 		target = (Tuning.LAND_MIN + Tuning.LAND_MAX) / 2
-	var aspect := rng.randf_range(0.7, 1.0)
+	# Lower aspect = longer and thinner. Down to 0.5, so islands can be much wider than they are long.
+	var aspect := rng.randf_range(0.5, 1.0)
 	var rx := sqrt(target / PI / aspect)
 	var ry := rx * aspect
 	var theta := rng.randf() * PI
+	if aspect < 0.85:
+		# A long island lies along the screen's horizontal (the x - y diagonal), so it is wider than tall.
+		theta = -PI * 0.25 + (theta / PI - 0.5) * 0.7
 	var centre := Vector2(G - 1, G - 1) * 0.5 + Vector2(rng.randf_range(-0.6, 0.6), rng.randf_range(-0.6, 0.6))
 	var noise := FastNoiseLite.new()
 	noise.seed = rng.randi()
@@ -119,18 +139,6 @@ static func tidy(mask: PackedByteArray) -> PackedByteArray:
 		if not changed:
 			break
 	return out
-
-
-static func _ellipse_only(seed_value: int) -> PackedByteArray:
-	var target := (Tuning.LAND_MIN + Tuning.LAND_MAX) / 2
-	var r := sqrt(target / PI)
-	var mask := PackedByteArray()
-	mask.resize(G * G)
-	var centre := Vector2(G - 1, G - 1) * 0.5
-	for y in G:
-		for x in G:
-			mask[y * G + x] = 1 if Vector2(x, y).distance_to(centre) < r else 0
-	return mask
 
 
 ## Cells with at least 5 land neighbours (of 8) become land, with 3 or fewer become sky.
@@ -212,30 +220,6 @@ static func centroid(mask: PackedByteArray) -> Vector2:
 			sum += Vector2(i % G, i / G)
 			n += 1
 	return sum / maxf(n, 1)
-
-
-## Centre of a spot where a 3x3 footprint fits with a ring of land all around it (a 5x5 block
-## of land), nearest the middle of the island. (-1, -1) if there is none.
-static func find_site(mask: PackedByteArray) -> Vector2i:
-	var mid := centroid(mask)
-	var best := Vector2i(-1, -1)
-	var best_d := INF
-	for y in range(2, G - 2):
-		for x in range(2, G - 2):
-			var ok := true
-			for dy in range(-2, 3):
-				for dx in range(-2, 3):
-					if mask[(y + dy) * G + x + dx] != 1:
-						ok = false
-						break
-				if not ok:
-					break
-			if ok:
-				var d := Vector2(x, y).distance_squared_to(mid)
-				if d < best_d:
-					best_d = d
-					best = Vector2i(x, y)
-	return best
 
 
 static func encode(mask: PackedByteArray) -> String:

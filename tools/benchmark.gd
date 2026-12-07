@@ -24,6 +24,7 @@ func _ready() -> void:
 		if a.begins_with("label="):
 			_label = a.substr(6)
 	SaveSystem.path = TEST_SAVE  # before the game scene exists: it loads and autosaves from here
+	Visits.enabled = false  # no bus during the measurement
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(TEST_SAVE))
 	var main: Node = load("res://scenes/main.tscn").instantiate()
 	add_child(main)
