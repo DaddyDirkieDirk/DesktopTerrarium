@@ -372,12 +372,17 @@ func simulate_offline(game_seconds: float) -> Dictionary:
 	var n := mini(int(game_seconds * Tuning.FISH_OFFLINE_FRACTION / cycle), Tuning.FISH_OFFLINE_MAX_CATCHES)
 	var total := 0
 	var best: FishData = null
+	var counts := {}
+	var by_id := {}
 	for i in n:
 		var fish := Content.pick_fish(_rng, _rng.randf() < 0.4)  # roughly the night share
-		Inventory.record_catch(fish)
+		counts[fish.id] = int(counts.get(fish.id, 0)) + 1
+		by_id[fish.id] = fish
 		total += fish.value
 		if best == null or fish.rarity > best.rarity or (fish.rarity == best.rarity and fish.value > best.value):
 			best = fish
+	if n > 0:
+		Inventory.record_catches(counts, by_id)  # one update, not one per catch
 	return {"count": n, "fish": total, "best": best}
 
 

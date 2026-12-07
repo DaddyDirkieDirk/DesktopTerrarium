@@ -10,6 +10,7 @@ var species := {}  # String id -> SpeciesData
 var combinations: Array[CombinationData] = []
 var fish := {}  # String id -> FishData
 var windmill_tiers: Array[WindmillTierData] = []
+var _sorted_fish: Array[FishData] = []
 
 
 func _ready() -> void:
@@ -54,16 +55,16 @@ func _resource_paths(dir: String) -> PackedStringArray:
 	return out
 
 
-## Fish ordered by rarity, then name (for the catch log).
+## Fish ordered by rarity, then name (for the catch log). Built once; the fish set does not change.
 func sorted_fish() -> Array[FishData]:
-	var out: Array[FishData] = []
-	for fd in fish.values():
-		out.append(fd)
-	out.sort_custom(func(a: FishData, b: FishData) -> bool:
-		if a.rarity != b.rarity:
-			return a.rarity < b.rarity
-		return a.display_name < b.display_name)
-	return out
+	if _sorted_fish.is_empty():
+		for fd in fish.values():
+			_sorted_fish.append(fd)
+		_sorted_fish.sort_custom(func(a: FishData, b: FishData) -> bool:
+			if a.rarity != b.rarity:
+				return a.rarity < b.rarity
+			return a.display_name < b.display_name)
+	return _sorted_fish
 
 
 ## Weighted random fish; night-loving fish get a bigger share after dark.
