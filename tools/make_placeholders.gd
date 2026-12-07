@@ -12,8 +12,11 @@ extends Node
 const ROOT := "res://art/"
 const VIEW := Vector2i(1400, 1000)
 const ORIGIN := Vector2(700, 760)  # where a sprite's own (0, 0) lands in the render view
-const PAD := 2
-const SWAY_HEADROOM := 14  # extra empty rows above anything that sways
+const PAD := 1
+## The code-drawn placeholders (cat, plants, effects...) are written in "design pixels" for 88 px
+## tiles. They are rendered inside a holder scaled by Tuning.TILE_SCALE (see _holder), so they come
+## out at the current tile size. Tiles and icons are drawn natively, unscaled.
+const SWAY_HEADROOM := 6  # extra empty rows above anything that sways (about 14 px at 88 px tiles)
 
 var _vp: SubViewport
 var _manifest := {"version": 1, "sheets": {}}
@@ -55,6 +58,7 @@ func _ready() -> void:
 	await _effects()
 	await _ui_and_icons()
 	_write_manifest()
+	_write_size_table()
 	await _templates()
 	Art.force_placeholders = false
 	print("Placeholders written: %d sheets." % _manifest["sheets"].size())
@@ -84,24 +88,42 @@ func _save(img: Image, file: String) -> void:
 	img.save_png(ProjectSettings.globalize_path(ROOT + file))
 
 
+## Puts `node` in the view with its origin at `at`. Scaled holders draw design-pixel code at the
+## current tile size; the node's own position stays zero inside the holder.
+func _holder(node: Node2D, at: Vector2, scaled: bool) -> Node2D:
+	var h := Node2D.new()
+	h.position = at
+	h.scale = Vector2.ONE * (Tuning.TILE_SCALE if scaled else 1.0)
+	node.position = Vector2.ZERO
+	h.add_child(node)
+	_vp.add_child(h)
+	return h
+
+
 ## Renders `node` with its origin at `at` and returns the whole view as an image.
-func _snap(node: Node2D, at := ORIGIN) -> Image:
-	node.position = at
-	_vp.add_child(node)
+func _snap(node: Node2D, at := ORIGIN, scaled := true) -> Image:
+	var h := _holder(node, at, scaled)
 	await get_tree().process_frame
 	_vp.render_target_update_mode = SubViewport.UPDATE_ONCE
 	await RenderingServer.frame_post_draw
 	var img := _vp.get_texture().get_image()
-	_vp.remove_child(node)
-	node.queue_free()
+	_vp.remove_child(h)
+	h.queue_free()
 	_vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	return img
 
 
-func _canvas(fn: Callable, at := ORIGIN) -> Image:
+func _canvas(fn: Callable, at := ORIGIN, scaled := true) -> Image:
 	var c := Canvas.new()
 	c.fn = fn
-	return await _snap(c, at)
+	return await _snap(c, at, scaled)
+
+
+func _po2(n: int) -> int:
+	var p := 1
+	while p < n:
+		p *= 2
+	return p
 
 
 ## Union of the non-empty areas of `shots`, relative to ORIGIN (or `origin`).
@@ -114,24 +136,40 @@ func _union(shots: Array, origin := ORIGIN) -> Rect2i:
 			continue
 		u = r if first else u.merge(r)
 		first = false
+	if first:  # nothing drawn at all: a 2x2 stub at the origin, never a huge canvas
+		return Rect2i(-1, -1, 2, 2)
 	return Rect2i(u.position - Vector2i(origin), u.size)
 
 
 ## Cuts every shot to one common frame (the union grown by PAD and `headroom` above), lays the
 ## frames out in a row and saves the PNG. Returns the sheet entry for sprites.json.
 func _sheet(id: String, file: String, shots: Array, extra := {}, headroom := 0, union_override := Rect2i(),
-		origin := ORIGIN) -> Dictionary:
+		origin := ORIGIN, footprint := Vector2i.ZERO, min_canvas := Vector2i.ZERO) -> Dictionary:
 	var u := union_override if union_override.size != Vector2i.ZERO else _union(shots, origin)
-	var left := u.position.x - PAD
-	var top := u.position.y - PAD - headroom
-	var size := Vector2i(u.size.x + PAD * 2, u.size.y + PAD * 2 + headroom)
-	var strip := Image.create(size.x * shots.size(), size.y, false, Image.FORMAT_RGBA8)
-	for i in shots.size():
+	# Canvas rules: power-of-two width and height; the pivot (the object's position, the centre of
+	# its footprint) sits at the horizontal middle; the bottom of the footprint is the bottom of the
+	# canvas (art that hangs lower pushes the canvas down); everything taller grows upwards.
+	var foot_below := ceili(footprint.y * Tuning.TILE.y * 0.5) if footprint.x > 0 else 0
+	var half := maxi(-u.position.x + PAD, u.end.x + PAD)
+	var top_ext := -u.position.y + PAD + headroom
+	var bottom_ext := maxi(u.end.y + PAD, foot_below)
+	var w := maxi(maxi(16, min_canvas.x), _po2(half * 2))
+	var h := maxi(maxi(16, min_canvas.y), _po2(top_ext + bottom_ext))
+	var pivot := Vector2i(w / 2, h - bottom_ext)
+	var n := shots.size()
+	var cols := _po2(mini(n, 4))
+	var rows := _po2(ceili(float(n) / cols))
+	var sheet := Image.create(w * cols, h * rows, false, Image.FORMAT_RGBA8)
+	for i in n:
 		var src: Image = shots[i]
-		strip.blit_rect(src, Rect2i(Vector2i(origin) + Vector2i(left, top), size), Vector2i(i * size.x, 0))
-	_save(strip, file)
-	var entry := {"file": file, "frame": [size.x, size.y], "frames": shots.size(),
-		"pivot": [-left, -top]}
+		sheet.blit_rect(src, Rect2i(Vector2i(origin) - pivot, Vector2i(w, h)),
+			Vector2i((i % cols) * w, (i / cols) * h))
+	_save(sheet, file)
+	var entry := {"file": file, "frame": [w, h], "frames": n, "columns": cols,
+		"pivot": [pivot.x, pivot.y]}
+	if footprint.x > 0:
+		entry["footprint"] = [footprint.x, footprint.y]
+		entry["anchor"] = [pivot.x, pivot.y + foot_below]
 	entry.merge(extra, true)
 	_manifest["sheets"][id] = entry
 	return entry
@@ -140,9 +178,9 @@ func _sheet(id: String, file: String, shots: Array, extra := {}, headroom := 0, 
 # ---------------------------------------------------------------------- tiles
 
 func _tiles() -> void:
-	var cols := 6
-	var fw := int(Tuning.TILE.x)
-	var fh := int(Tuning.TILE.y + Tuning.THICKNESS)
+	var cols := 8  # 8 x 4 cells of 32x32 = a 256x128 sheet; 30 pieces + 2 spare slots
+	var fw := _po2(ceili(Tuning.TILE.x))
+	var fh := _po2(ceili(Tuning.TILE.y + Tuning.THICKNESS))  # diamond + cliff band, padded to a power of two
 	var names := _tile_names
 	var rows := ceili(float(names.size()) / cols)
 	var atlas := Image.create(fw * cols, fh * rows, false, Image.FORMAT_RGBA8)
@@ -156,11 +194,13 @@ func _tiles() -> void:
 		# its neighbour in the atlas.
 		var shot := await _canvas(func(ci: Canvas) -> void:
 			IslandPlaceholder.draw_piece(ci, base, Vector2(fw * 0.5, Tuning.TILE.y * 0.5), checker, Vector2i(i, 0)),
-			Vector2.ZERO)
+			Vector2.ZERO, false)
 		atlas.blit_rect(shot, Rect2i(0, 0, fw, fh), Vector2i((i % cols) * fw, (i / cols) * fh))
 	_save(atlas, "tiles/tiles_atlas.png")
+	# Footprint 1x1: the diamond. Anchor = its bottom point (the y-sort line); the cliff band hangs below it.
 	_manifest["sheets"]["tiles.atlas"] = {"file": "tiles/tiles_atlas.png", "frame": [fw, fh],
-		"frames": names.size(), "columns": cols, "pivot": [fw / 2, int(Tuning.TILE.y / 2)], "names": names}
+		"frames": names.size(), "columns": cols, "pivot": [fw / 2, int(Tuning.TILE.y / 2)], "names": names,
+		"footprint": [1, 1], "anchor": [fw / 2, int(Tuning.TILE.y)]}
 
 
 # ---------------------------------------------------------------------- grass
@@ -176,13 +216,13 @@ func _grass() -> void:
 			d.material = null
 			var shot := await _snap_with_material_cleared(d, ORIGIN - Decor.offset_for(kind, v))
 			shots.append(shot)
-		_sheet("grass." + kind, spec[2], shots, {"fps": 0, "loop": true}, 0 if kind == "rock" else SWAY_HEADROOM)
+		_sheet("grass." + kind, spec[2], shots, {"fps": 0, "loop": true}, 0 if kind == "rock" else SWAY_HEADROOM,
+			Rect2i(), ORIGIN, Vector2i(1, 1))
 
 
 ## Nodes that set a wind material in _ready: clear it before the first draw.
 func _snap_with_material_cleared(n: CanvasItem, at: Vector2) -> Image:
-	n.position = at
-	_vp.add_child(n)
+	var h := _holder(n as Node2D, at, true)
 	n.material = null
 	await get_tree().process_frame
 	n.queue_redraw()
@@ -190,8 +230,8 @@ func _snap_with_material_cleared(n: CanvasItem, at: Vector2) -> Image:
 	_vp.render_target_update_mode = SubViewport.UPDATE_ONCE
 	await RenderingServer.frame_post_draw
 	var img := _vp.get_texture().get_image()
-	_vp.remove_child(n)
-	n.queue_free()
+	_vp.remove_child(h)
+	h.queue_free()
 	_vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	return img
 
@@ -211,7 +251,7 @@ func _plants() -> void:
 			p.bare = true
 			shots.append(await _snap_with_material_cleared(p, ORIGIN))
 		_sheet("plants." + sp.id, "plants/%s.png" % sp.id, shots,
-			{"columns": 4, "fps": 0, "loop": true, "names": ["seed", "sprout", "mature", "flowering"]}, SWAY_HEADROOM)
+			{"columns": 4, "fps": 0, "loop": true, "names": ["seed", "sprout", "mature", "flowering"]}, SWAY_HEADROOM, Rect2i(), ORIGIN, Vector2i(1, 1))
 
 
 # ------------------------------------------------------------------------ cat
@@ -245,7 +285,7 @@ func _cat() -> void:
 		first = false
 	for entry in plan:
 		_sheet("cat." + entry[0], "cat/%s.png" % entry[0], all[entry[0]],
-			{"fps": entry[2], "loop": entry[3]}, 0, union)
+			{"fps": entry[2], "loop": entry[3]}, 0, union, ORIGIN, Vector2i(1, 1))
 
 
 # ------------------------------------------------------------------ creatures
@@ -266,7 +306,7 @@ func _creatures() -> void:
 			cr._facing = 1.0
 			shots.append(await _snap(cr))
 		_sheet("creatures." + sp.id, "creatures/%s.png" % sp.id, shots,
-			{"columns": 4, "fps": 0, "loop": true, "names": ["rest", "move_a", "move_b", "sleep"]})
+			{"columns": 4, "fps": 0, "loop": true, "names": ["rest", "move_a", "move_b", "sleep"]}, 0, Rect2i(), ORIGIN, Vector2i(1, 1))
 
 
 # ------------------------------------------------------------------- windmill
@@ -274,11 +314,12 @@ func _creatures() -> void:
 func _windmill() -> void:
 	var tiers := Content.sorted_windmill_tiers()
 	var ground: Image = await _snap_windmill(0, "ground", 0.0)
-	_sheet("windmill.ground", "windmill/ground.png", [ground], {"fps": 0})
+	_sheet("windmill.ground", "windmill/ground.png", [ground], {"fps": 0}, 0, Rect2i(), ORIGIN, Vector2i(3, 3))
 	for t in tiers.size():
 		var d: WindmillTierData = tiers[t]
 		var tower: Image = await _snap_windmill(t, "tower", 0.0)
-		_sheet("windmill.tower_%d" % t, "windmill/tower_%d.png" % t, [tower], {"fps": 0})
+		_sheet("windmill.tower_%d" % t, "windmill/tower_%d.png" % t, [tower], {"fps": 0}, 0, Rect2i(), ORIGIN, Vector2i(3, 3),
+			Vector2i(64, 128))  # tower canvas: room for a roof overhang and a wide base
 		# Sails: square frames centred on the hub, covering one blade's turn (the sails look the
 		# same after 1/blade_count of a full turn). A broken tier is one fixed frame.
 		var hub := Vector2(0, 0)
@@ -288,16 +329,19 @@ func _windmill() -> void:
 		for i in count:
 			var angle := TAU / sym * float(i) / float(count)
 			shots.append(await _snap_windmill(t, "sails", angle, true))
+		# Power-of-two square cells, hub exactly in the middle; frames wrap after 4 columns.
 		var half := ceili((d.blade_length + 9.0) * Tuning.WINDMILL_SCALE) + PAD
-		var size := half * 2
-		var strip := Image.create(size * shots.size(), size, false, Image.FORMAT_RGBA8)
+		var size := maxi(16, _po2(half * 2))
+		var cols := _po2(mini(shots.size(), 4))
+		var rows := _po2(ceili(float(shots.size()) / cols))
+		var strip := Image.create(size * cols, size * rows, false, Image.FORMAT_RGBA8)
 		for i in shots.size():
-			strip.blit_rect(shots[i], Rect2i(Vector2i(ORIGIN) - Vector2i(half, half), Vector2i(size, size)),
-				Vector2i(i * size, 0))
+			strip.blit_rect(shots[i], Rect2i(Vector2i(ORIGIN) - Vector2i(size / 2, size / 2), Vector2i(size, size)),
+				Vector2i((i % cols) * size, (i / cols) * size))
 		_save(strip, "windmill/sails_%d.png" % t)
 		_manifest["sheets"]["windmill.sails_%d" % t] = {"file": "windmill/sails_%d.png" % t,
-			"frame": [size, size], "frames": shots.size(), "pivot": [half, half], "fps": 0,
-			"symmetry": sym}
+			"frame": [size, size], "frames": shots.size(), "columns": cols,
+			"pivot": [size / 2, size / 2], "fps": 0, "symmetry": sym}
 
 
 ## Renders one windmill part. For "sails" the hub is placed at ORIGIN.
@@ -333,8 +377,8 @@ func _effects() -> void:
 	_sheet("effects.heart", "effects/heart.png", [heart], {"fps": 0})
 	var sparkle := await _canvas(func(ci: Canvas) -> void:
 		var col := Color(1.0, 0.95, 0.6)
-		ci.draw_line(Vector2(-3.5, 0), Vector2(3.5, 0), col, 1.5)
-		ci.draw_line(Vector2(0, -3.5), Vector2(0, 3.5), col, 1.5))
+		ci.draw_line(Vector2(-5.0, 0), Vector2(5.0, 0), col, 3.0)
+		ci.draw_line(Vector2(0, -5.0), Vector2(0, 5.0), col, 3.0))
 	_sheet("effects.sparkle", "effects/sparkle.png", [sparkle], {"fps": 0})
 	var drop := await _canvas(func(ci: Canvas) -> void:
 		ci.draw_circle(Vector2.ZERO, 2.5, Color(0.4, 0.7, 1.0)))
@@ -359,7 +403,7 @@ func _ui_and_icons() -> void:
 		sb.bg_color = Color(0.1, 0.12, 0.16, 0.92)
 		sb.set_corner_radius_all(10)
 		ci.draw_style_box(sb, Rect2(0, 0, 32, 32)),
-		Vector2.ZERO)
+		Vector2.ZERO, false)
 	var img := Image.create(32, 32, false, Image.FORMAT_RGBA8)
 	img.blit_rect(panel, Rect2i(0, 0, 32, 32), Vector2i.ZERO)
 	_save(img, "ui/panel.png")
@@ -372,13 +416,13 @@ func _ui_and_icons() -> void:
 		ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 		ci.draw_colored_polygon(PackedVector2Array([Vector2(11, 8), Vector2(15.5, 4), Vector2(15.5, 12)]), col)
 		ci.draw_circle(Vector2(4, 7), 1.0, Color(0.1, 0.1, 0.12)),
-		Vector2.ZERO)
+		Vector2.ZERO, false)
 	_icon("fish", fish_icon)
 	var flour_icon := await _canvas(func(ci: Canvas) -> void:
 		ci.draw_colored_polygon(PackedVector2Array([Vector2(3, 6), Vector2(13, 6), Vector2(14, 14), Vector2(2, 14)]), Color(0.95, 0.9, 0.78))
 		ci.draw_polyline(PackedVector2Array([Vector2(4, 6), Vector2(8, 2), Vector2(12, 6)]), Color(0.7, 0.62, 0.45), 1.5)
 		ci.draw_rect(Rect2(5, 9, 6, 2), Color(0.8, 0.7, 0.5)),
-		Vector2.ZERO)
+		Vector2.ZERO, false)
 	_icon("flour", flour_icon)
 
 
@@ -410,69 +454,129 @@ func _write_manifest() -> void:
 	f.close()
 
 
+## Templates are drawn 1:1 with the real canvas (one template pixel = one art pixel), so they can be
+## dropped in as a bottom layer in any pixel editor. No text is drawn on them (it would not fit);
+## ART_GUIDE.md has the legend. Colours: white border = canvas, orange diamond = footprint on the
+## grid, green line = sort line (bottom of the footprint), magenta cross = pivot (the object's
+## position), blue band = empty rows kept free for wind sway.
 func _templates() -> void:
 	var sheets: Dictionary = _manifest["sheets"]
 	await _tile_template()
-	await _pivot_template("plant", sheets["plants.fern"], "Plant: base of the stem sits on the pivot.\nLeave empty rows at the top: it sways there.")
-	await _pivot_template("cat", sheets["cat.idle"], "Cat: feet on the pivot, facing right\n(the game mirrors it for left).")
-	await _pivot_template("windmill", sheets["windmill.tower_2"], "Windmill tower: middle of the base on the pivot.\nSails are a separate sheet, centred on the hub.")
+	await _object_template("plant", sheets["plants.fern"], true)
+	await _object_template("grass", sheets["grass.tuft"], true)
+	await _object_template("cat", sheets["cat.idle"], false)
+	await _object_template("creature", sheets["creatures.frog"], false)
+	await _object_template("windmill_tower", sheets["windmill.tower_2"], false)
+	await _object_template("windmill_ground", sheets["windmill.ground"], false)
+	await _object_template("windmill_sails", sheets["windmill.sails_2"], false)
+	# Old file names from the 88 px layout.
+	for old in ["plant", "cat", "windmill"]:
+		var p := ProjectSettings.globalize_path(ROOT + "templates/%s_pivot_template.png" % old)
+		if FileAccess.file_exists(p):
+			DirAccess.remove_absolute(p)
 
 
-## The tile atlas as a blank template: every cell labelled, the 88x44 diamond outlined, the cliff
-## band below it shaded, and a faint pixel grid.
+func _diamond(c: Vector2, half_w: float, half_h: float) -> PackedVector2Array:
+	return PackedVector2Array([c + Vector2(0, -half_h), c + Vector2(half_w, 0), c + Vector2(0, half_h),
+		c + Vector2(-half_w, 0), c + Vector2(0, -half_h)])
+
+
+## The tile atlas as a blank template: the 1x1 footprint diamond outlined in every cell, the cliff
+## band below it shaded, the pivot marked, and a faint 8 px grid. Cell order is in ART_GUIDE.md.
 func _tile_template() -> void:
-	var cols := 6
-	var fw := int(Tuning.TILE.x)
-	var fh := int(Tuning.TILE.y + Tuning.THICKNESS)
+	var cols := 8
+	var fw := _po2(ceili(Tuning.TILE.x))
+	var fh := _po2(ceili(Tuning.TILE.y + Tuning.THICKNESS))
 	var names := _tile_names
 	var rows := ceili(float(names.size()) / cols)
 	var img := await _canvas(func(ci: Canvas) -> void:
-		var font := ThemeDB.fallback_font
 		for i in names.size():
 			var o := Vector2((i % cols) * fw, (i / cols) * fh)
-			ci.draw_rect(Rect2(o, Vector2(fw, fh)), Color(0.12, 0.12, 0.14))
-			ci.draw_rect(Rect2(o + Vector2(0, Tuning.TILE.y), Vector2(fw, Tuning.THICKNESS)), Color(0.22, 0.17, 0.14, 0.6))
-			for gx in range(0, fw, 8):
-				ci.draw_line(o + Vector2(gx, 0), o + Vector2(gx, fh), Color(1, 1, 1, 0.05), 1.0)
-			for gy in range(0, fh, 8):
-				ci.draw_line(o + Vector2(0, gy), o + Vector2(fw, gy), Color(1, 1, 1, 0.05), 1.0)
-			var poly := IslandMap.piece_polygon(names[i], o + Vector2(fw * 0.5, Tuning.TILE.y * 0.5))
+			var c := o + Vector2(fw * 0.5, Tuning.TILE.y * 0.5)
+			ci.draw_rect(Rect2(o, Vector2(fw, fh)), Color(0.2, 0.2, 0.24))
+			ci.draw_rect(Rect2(o + Vector2(0, Tuning.TILE.y), Vector2(fw, Tuning.THICKNESS)), Color(0.35, 0.26, 0.2, 0.6))
+			for gx in range(8, fw, 8):
+				ci.draw_rect(Rect2(o + Vector2(gx, 0), Vector2(1, fh)), Color(1, 1, 1, 0.06))
+			for gy in range(8, fh, 8):
+				ci.draw_rect(Rect2(o + Vector2(0, gy), Vector2(fw, 1)), Color(1, 1, 1, 0.06))
+			var poly := IslandMap.piece_polygon(names[i], c)
 			var closed := poly.duplicate()
 			closed.append(poly[0])
-			ci.draw_polyline(closed, Color(0.5, 0.9, 0.5, 0.9), 1.0)
-			ci.draw_rect(Rect2(o, Vector2(fw, fh)), Color(1, 1, 1, 0.25), false, 1.0)
-			ci.draw_circle(o + Vector2(fw * 0.5, Tuning.TILE.y * 0.5), 1.5, Color(1, 0.3, 0.9))
-			ci.draw_string(font, o + Vector2(3, fh - 3), names[i], HORIZONTAL_ALIGNMENT_LEFT, fw - 4, 9, Color(1, 1, 1, 0.85)),
-		Vector2.ZERO)
+			ci.draw_polyline(closed, Color(1.0, 0.6, 0.1, 0.95), 1.0)
+			ci.draw_rect(Rect2(o + Vector2(0, Tuning.TILE.y), Vector2(fw, 1)), Color(0.3, 1.0, 0.4, 0.8))
+			ci.draw_rect(Rect2(c - Vector2(1, 0), Vector2(3, 1)), Color(1, 0.3, 0.9))
+			ci.draw_rect(Rect2(c - Vector2(0, 1), Vector2(1, 3)), Color(1, 0.3, 0.9))
+			ci.draw_rect(Rect2(o, Vector2(fw, fh)), Color(1, 1, 1, 0.5), false, 1.0),
+		Vector2.ZERO, false)
 	var out := Image.create(fw * cols, fh * rows, false, Image.FORMAT_RGBA8)
 	out.blit_rect(img, Rect2i(0, 0, fw * cols, fh * rows), Vector2i.ZERO)
 	out.save_png(ProjectSettings.globalize_path(ROOT + "templates/tile_atlas_template.png"))
 
 
-## An empty frame of `entry`'s size with the pivot marked, the ground line and the headroom band.
-func _pivot_template(name: String, entry: Dictionary, note: String) -> void:
+## One empty canvas of `entry`'s size with its footprint, sort line, pivot and canvas bounds marked.
+func _object_template(name: String, entry: Dictionary, sways: bool) -> void:
 	var fw: int = entry["frame"][0]
 	var fh: int = entry["frame"][1]
 	var pv := Vector2(float(entry["pivot"][0]), float(entry["pivot"][1]))
-	var margin := 70
+	var fp: Array = entry.get("footprint", [])
+	var an: Array = entry.get("anchor", [])
 	var img := await _canvas(func(ci: Canvas) -> void:
-		ci.draw_rect(Rect2(Vector2.ZERO, Vector2(fw + 4, fh + margin)), Color(0.12, 0.12, 0.14))
-		ci.draw_rect(Rect2(2, 2, fw, fh), Color(0.2, 0.2, 0.24))
-		for gx in range(0, fw, 8):
-			ci.draw_line(Vector2(2 + gx, 2), Vector2(2 + gx, 2 + fh), Color(1, 1, 1, 0.05), 1.0)
-		for gy in range(0, fh, 8):
-			ci.draw_line(Vector2(2, 2 + gy), Vector2(2 + fw, 2 + gy), Color(1, 1, 1, 0.05), 1.0)
-		ci.draw_rect(Rect2(2, 2, fw, SWAY_HEADROOM), Color(0.3, 0.6, 1.0, 0.18))
-		ci.draw_line(Vector2(2, 2 + pv.y), Vector2(2 + fw, 2 + pv.y), Color(0.3, 1.0, 0.4, 0.9), 1.0)
-		ci.draw_line(Vector2(2 + pv.x, 2), Vector2(2 + pv.x, 2 + fh), Color(1, 0.3, 0.9, 0.5), 1.0)
-		ci.draw_circle(Vector2(2 + pv.x, 2 + pv.y), 2.5, Color(1, 0.3, 0.9))
-		ci.draw_rect(Rect2(2, 2, fw, fh), Color(1, 1, 1, 0.4), false, 1.0)
-		var font := ThemeDB.fallback_font
-		var lines := (note + "\n%dx%d, pivot (%d, %d)\nblue band = headroom, green line = ground" % [fw, fh, pv.x, pv.y]).split("\n")
-		for i in lines.size():
-			ci.draw_string(font, Vector2(4, fh + 16 + i * 12), lines[i], HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(1, 1, 1, 0.9)),
-		Vector2.ZERO)
-	var w := maxi(fw + 4, 330)
-	var out := Image.create(w, fh + margin, false, Image.FORMAT_RGBA8)
-	out.blit_rect(img, Rect2i(0, 0, w, fh + margin), Vector2i.ZERO)
-	out.save_png(ProjectSettings.globalize_path(ROOT + "templates/%s_pivot_template.png" % name))
+		ci.draw_rect(Rect2(0, 0, fw, fh), Color(0.2, 0.2, 0.24))
+		for gx in range(8, fw, 8):
+			ci.draw_rect(Rect2(gx, 0, 1, fh), Color(1, 1, 1, 0.06))
+		for gy in range(8, fh, 8):
+			ci.draw_rect(Rect2(0, gy, fw, 1), Color(1, 1, 1, 0.06))
+		if sways:
+			ci.draw_rect(Rect2(0, 0, fw, SWAY_HEADROOM), Color(0.3, 0.6, 1.0, 0.22))
+		if fp.size() == 2:
+			ci.draw_polyline(_diamond(pv, fp[0] * Tuning.TILE.x * 0.5, fp[1] * Tuning.TILE.y * 0.5),
+				Color(1.0, 0.6, 0.1, 0.95), 1.0)
+		if an.size() == 2:
+			ci.draw_rect(Rect2(0, float(an[1]) - 1.0, fw, 1), Color(0.3, 1.0, 0.4, 0.9))
+		ci.draw_rect(Rect2(pv.x - 2, pv.y, 5, 1), Color(1, 0.3, 0.9))
+		ci.draw_rect(Rect2(pv.x, pv.y - 2, 1, 5), Color(1, 0.3, 0.9))
+		ci.draw_rect(Rect2(0, 0, fw, fh), Color(1, 1, 1, 0.6), false, 1.0),
+		Vector2.ZERO, false)
+	var out := Image.create(fw, fh, false, Image.FORMAT_RGBA8)
+	out.blit_rect(img, Rect2i(0, 0, fw, fh), Vector2i.ZERO)
+	out.save_png(ProjectSettings.globalize_path(ROOT + "templates/%s_template.png" % name))
+
+
+## Rewrites the size table inside ART_GUIDE.md (between the "sizes:start" and "sizes:end" markers)
+## from the sheets just generated, so the guide always matches sprites.json.
+func _write_size_table() -> void:
+	var path := ProjectSettings.globalize_path("res://ART_GUIDE.md")
+	if not FileAccess.file_exists(path):
+		return
+	var text := FileAccess.get_file_as_string(path)
+	var a := text.find("<!-- sizes:start -->")
+	var b := text.find("<!-- sizes:end -->")
+	if a < 0 or b < a:
+		return
+	var t := Tuning.TILE_SIZE
+	var rows := PackedStringArray([
+		"| Sheet id | Sheet px | Canvas px (one frame) | Canvas in tiles | Frames | Footprint (tiles / px) | Pivot | Sort line y | Speed |",
+		"|---|---|---|---|---|---|---|---|---|"])
+	var ids: Array = _manifest["sheets"].keys()
+	ids.sort()
+	for id in ids:
+		var e: Dictionary = _manifest["sheets"][id]
+		var fr: Array = e["frame"]
+		var n := int(e.get("frames", 1))
+		var cols := maxi(1, int(e.get("columns", n)))
+		var sheet_w: int = int(fr[0]) * cols
+		var sheet_h: int = int(fr[1]) * ceili(float(n) / cols)
+		var fp: Array = e.get("footprint", [])
+		var foot := "-"
+		if fp.size() == 2:
+			foot = "%dx%d / %dx%d" % [fp[0], fp[1], int(fp[0]) * t, int(fp[1]) * t / 2]
+		var an: Array = e.get("anchor", [])
+		var fps := float(e.get("fps", 0))
+		rows.append("| `%s` | %dx%d | %dx%d | %.2gx%.2g | %d | %s | (%d, %d) | %s | %s |" % [
+			id, sheet_w, sheet_h, fr[0], fr[1], float(fr[0]) / t, float(fr[1]) / t, n, foot,
+			e["pivot"][0], e["pivot"][1], str(an[1]) if an.size() == 2 else "-",
+			("%g fps" % fps) if fps > 0.0 else "-"])
+	var out := text.substr(0, a) + "<!-- sizes:start -->\n" + "\n".join(rows) + "\n" + text.substr(b)
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	f.store_string(out)
+	f.close()

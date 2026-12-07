@@ -25,7 +25,7 @@ static func is_blocking(k: String) -> bool:
 static func offset_for(k: String, v: int) -> Vector2:
 	if k != "tuft":
 		return Vector2.ZERO
-	return Vector2((v % 5 - 2) * 6.0, ((v / 5) % 3 - 1) * 3.0)
+	return Vector2((v % 5 - 2) * 6.0, ((v / 5) % 3 - 1) * 3.0) * Tuning.TILE_SCALE
 
 
 func _ready() -> void:

@@ -34,13 +34,13 @@ func _draw() -> void:
 		"drops":
 			for i in 8:
 				var sd := _seeds[i]
-				var p := Vector2((sd - 0.5) * 44.0, -55.0 + 70.0 * k * (0.6 + sd * 0.4))
+				var p := Vector2((sd - 0.5) * 44.0, -55.0 + 70.0 * k * (0.6 + sd * 0.4)) * Tuning.TILE_SCALE
 				if not Art.draw(self, "effects.drop", 0, p, false, Color(1, 1, 1, fade)):
 					draw_circle(p, 2.5, Color(0.4, 0.7, 1.0, fade))
 		"fish_pop":
 			_draw_fish_pop(k, fade)
 		"heart":
-			var y := -42.0 - k * 30.0
+			var y := (-42.0 - k * 30.0) * Tuning.TILE_SCALE
 			if Art.draw(self, "effects.heart", 0, Vector2(0, y), false, Color(1, 1, 1, fade)):
 				return
 			var col := Color(1.0, 0.45, 0.55, fade)
@@ -53,7 +53,7 @@ func _draw() -> void:
 				var sd := _seeds[i]
 				var ang := sd * TAU
 				var r := 10.0 + k * 35.0 * (0.5 + sd)
-				var p := Vector2(cos(ang), sin(ang)) * r + Vector2(0, -25)
+				var p := (Vector2(cos(ang), sin(ang)) * r + Vector2(0, -25)) * Tuning.TILE_SCALE
 				if Art.draw(self, "effects.sparkle", 0, p, false, Color(1, 1, 1, fade)):
 					continue
 				var sz := 3.5 * fade
@@ -64,7 +64,7 @@ func _draw() -> void:
 
 ## A fish hops up out of the clouds toward the island, with a "+N" that floats away.
 func _draw_fish_pop(k: float, fade: float) -> void:
-	var p := Vector2(dir * k * 26.0, -sin(k * PI) * 42.0)
+	var p := Vector2(dir * k * 26.0, -sin(k * PI) * 42.0) * Tuning.TILE_SCALE
 	# The fish faces the way it hops: nose up on the way out, nose down on the way back.
 	var tilt := -cos(k * PI) * 0.9 * dir
 	var col := Color(color, minf(1.0, fade * 1.6))
@@ -80,6 +80,7 @@ func _draw_fish_pop(k: float, fade: float) -> void:
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	if text != "":
 		var font := ThemeDB.fallback_font
-		var at := Vector2(-10, -52 - k * 22.0)
-		draw_string_outline(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, 4, Color(0, 0, 0, fade * 0.8))
-		draw_string(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(1, 1, 1, fade))
+		var at := Vector2(-10, -52 - k * 22.0) * Tuning.TILE_SCALE
+		var fs := maxi(6, roundi(15.0 * Tuning.TILE_SCALE))
+		draw_string_outline(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 2, Color(0, 0, 0, fade * 0.8))
+		draw_string(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(1, 1, 1, fade))

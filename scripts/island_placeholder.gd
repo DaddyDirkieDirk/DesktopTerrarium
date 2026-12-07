@@ -64,15 +64,15 @@ static func draw_piece(ci: CanvasItem, piece: String, p: Vector2, checker: int, 
 	pts.append(pts[0])
 	ci.draw_polyline(pts, Color(0, 0, 0, 0.07), 1.0)
 	if se:
-		ci.draw_polyline(PackedVector2Array([right, bottom]), Color(0.62, 0.82, 0.45), 3.0)
+		ci.draw_polyline(PackedVector2Array([right, bottom]), Color(0.62, 0.82, 0.45), maxf(1.0, 3.0 * Tuning.TILE_SCALE))
 	if sw:
-		ci.draw_polyline(PackedVector2Array([bottom, left]), Color(0.62, 0.82, 0.45), 3.0)
+		ci.draw_polyline(PackedVector2Array([bottom, left]), Color(0.62, 0.82, 0.45), maxf(1.0, 3.0 * Tuning.TILE_SCALE))
 	if ne:
-		ci.draw_polyline(PackedVector2Array([top, right]), Color(0.40, 0.58, 0.30), 2.0)
+		ci.draw_polyline(PackedVector2Array([top, right]), Color(0.40, 0.58, 0.30), maxf(1.0, 2.0 * Tuning.TILE_SCALE))
 	if nw:
-		ci.draw_polyline(PackedVector2Array([left, top]), Color(0.40, 0.58, 0.30), 2.0)
+		ci.draw_polyline(PackedVector2Array([left, top]), Color(0.40, 0.58, 0.30), maxf(1.0, 2.0 * Tuning.TILE_SCALE))
 	if piece.begins_with("inner_"):  # a little shadow notch where the cliff turns
-		ci.draw_circle(p + Vector2(0, hy * 0.55), 3.0, Color(0, 0, 0, 0.10))
+		ci.draw_circle(p + Vector2(0, hy * 0.55), 3.0 * Tuning.TILE_SCALE, Color(0, 0, 0, 0.10))
 
 
 ## A diagonal piece: the half-diamond of land, with the cliff face on a flat (south-facing) cut.
@@ -104,9 +104,9 @@ static func _draw_diagonal(ci: CanvasItem, piece: String, cut: Vector2, p: Vecto
 			a = pa
 			b = pb
 	if cut.y < 0.0:
-		ci.draw_polyline(PackedVector2Array([a, b]), Color(0.40, 0.58, 0.30), 2.0)
+		ci.draw_polyline(PackedVector2Array([a, b]), Color(0.40, 0.58, 0.30), maxf(1.0, 2.0 * Tuning.TILE_SCALE))
 	else:
-		ci.draw_polyline(PackedVector2Array([a, b]), Color(0.62, 0.82, 0.45), 3.0)
+		ci.draw_polyline(PackedVector2Array([a, b]), Color(0.62, 0.82, 0.45), maxf(1.0, 3.0 * Tuning.TILE_SCALE))
 
 
 ## Horizontal strata lines and stones on a cliff face between top-edge points a and b.
@@ -117,7 +117,7 @@ static func _strata(ci: CanvasItem, a: Vector2, b: Vector2, cell: Vector2i, k: i
 		ci.draw_line(a + Vector2(0, y), b + Vector2(0, y), dark, 1.0)
 	var t := 0.25 + 0.5 * hash01(cell, k)
 	var stone := a.lerp(b, t) + Vector2(0, BAND * (0.3 + 0.4 * hash01(cell, k + 5)))
-	ci.draw_circle(stone, 2.2, base.lightened(0.18))
+	ci.draw_circle(stone, 2.2 * Tuning.TILE_SCALE, base.lightened(0.18))
 
 
 ## A small static cloud puff. `side` mirrors the shape (1 left, -1 right).

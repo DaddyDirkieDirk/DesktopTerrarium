@@ -23,7 +23,9 @@ class Sheet extends RefCounted:
 	var columns := 0  # 0 = all frames in one row
 	var fps := 0.0
 	var loop := true
-	var pivot := Vector2.ZERO
+	var pivot := Vector2.ZERO  # canvas px that sits on the object's position (footprint centre)
+	var footprint := Vector2i.ZERO  # tiles the object occupies on the grid (0 = not a grid object)
+	var anchor := Vector2.ZERO  # canvas px of the footprint's bottom point: the y-sort line
 	var symmetry := 1  # sails: frames cover 1/symmetry of a turn
 	var margin := 8  # nine-patch border (ui.panel)
 	var names: Array = []  # optional frame names (tile atlas)
@@ -154,6 +156,10 @@ func _build(id: String) -> Sheet:
 	var pv: Array = e.get("pivot", [s.frame.x / 2, s.frame.y])
 	s.pivot = Vector2(float(pv[0]), float(pv[1])) if pv.size() == 2 else Vector2(s.frame.x / 2.0, s.frame.y)
 	s.names = e.get("names", [])
+	var fp: Array = e.get("footprint", [])
+	s.footprint = Vector2i(int(fp[0]), int(fp[1])) if fp.size() == 2 else Vector2i.ZERO
+	var an: Array = e.get("anchor", [])
+	s.anchor = Vector2(float(an[0]), float(an[1])) if an.size() == 2 else s.pivot
 	s.symmetry = maxi(1, int(e.get("symmetry", 1)))
 	s.margin = maxi(0, int(e.get("margin", 8)))
 	var file := str(e.get("file", ""))
@@ -164,13 +170,21 @@ func _build(id: String) -> Sheet:
 		return null
 	var want := Vector2i(s.frame.x * s.cols(), s.frame.y * ceili(float(s.count) / s.cols()))
 	var got := Vector2i(tex.get_width(), tex.get_height())
-	if got != want:
+	# The sheet may be larger than the frames need (blank cells so the whole sheet is a power of two).
+	if got.x < want.x or got.y < want.y or got.x % s.frame.x != 0 or got.y % s.frame.y != 0:
 		_warn(id, "art/%s is %dx%d but sprites.json expects %dx%d (%d frame(s) of %dx%d); using the placeholder."
 			% [file, got.x, got.y, want.x, want.y, s.count, s.frame.x, s.frame.y])
 		return null
+	if not (_is_pot(s.frame.x) and _is_pot(s.frame.y)):
+		_warn(id + ":pot", "'%s' frames are %dx%d: canvases should be powers of two (16, 32, 64, 128...)."
+			% [id, s.frame.x, s.frame.y])
 	s.texture = tex
 	s.image = tex.get_image() if tex.has_method("get_image") else null
 	return s
+
+
+static func _is_pot(n: int) -> bool:
+	return n > 0 and (n & (n - 1)) == 0
 
 
 ## Imported textures in the editor and exports; for files just dropped into the folder (not yet

@@ -5,6 +5,15 @@ extends RefCounted
 ## species .tres files so new content needs no code. Later phases add fish
 ## drop rates and windmill tiers as data files too, with their global knobs here.
 
+# ------------------------------------------------------------------ tile size
+## THE size setting. Width in pixels of one tile (the isometric diamond is TILE_SIZE wide and
+## half as tall). Everything with a pixel size below derives from it through TILE_SCALE.
+const TILE_SIZE := 32
+## The game was first tuned with 88 px tiles. Pixel values below are written as those "design
+## pixels" times TILE_SCALE, so they scale with TILE_SIZE (TILE_SCALE is exactly 1.0 at 88). Use TILE_SCALE for any new
+## number that is a distance or size on screen.
+const TILE_SCALE := TILE_SIZE / 88.0
+
 # --------------------------------------------------------------- performance
 ## Every drawn frame costs real CPU with a transparent window (about 1% of a core
 ## per frame-per-second on the dev machine), so the cap is low while nothing is
@@ -31,24 +40,27 @@ const WIND_BASE_STRENGTH := 0.5
 const WIND_GUST_STRENGTH := 0.5
 ## How fast gust crests travel across the island (screen px per second) and the
 ## distance between crests (px). Longer wavelength = rarer, broader gusts.
-const WIND_GUST_SPEED := 70.0
-const WIND_GUST_WAVELENGTH := 520.0
+const WIND_GUST_SPEED := 70.0 * TILE_SCALE
+const WIND_GUST_WAVELENGTH := 520.0 * TILE_SCALE
 ## Small fast flutter on top of the breeze (radians per second).
 const WIND_FLUTTER_SPEED := 2.2
 ## Tip offset in local pixels at strength 1.0 for a sway amount of 1.0.
-const WIND_SWAY_PIXELS := 22.0
+const WIND_SWAY_PIXELS := 22.0 * TILE_SCALE
+## Move foliage in whole canvas pixels (true: crisp pixel-art steps) or smoothly in sub-pixel
+## amounts (false). Try both: with small 32 px tiles the steps are coarse but never shimmer.
+const WIND_SNAP_PIXELS := true
 ## Sway per kind of decor (the key is the decor kind) or plant shape. `amount`
 ## scales the sway (0 = still), `height` is the blade height in local px that counts
 ## as "full tip": a bigger plant needs a bigger value so it does not whip around.
 ## `push` is how strongly it bends when the cat or a critter walks past (0 = not at all).
 ## Anything not listed does not sway (rocks, the windmill).
 const SWAY := {
-	"tuft": {"amount": 1.0, "height": 14.0, "push": 1.0},
-	"flower": {"amount": 0.6, "height": 16.0, "push": 0.6},
-	"moss": {"amount": 0.5, "height": 18.0, "push": 0.4},
-	"vine": {"amount": 0.7, "height": 40.0, "push": 0.3},
-	"fern": {"amount": 0.7, "height": 52.0, "push": 0.4},
-	"mushroom": {"amount": 0.3, "height": 20.0, "push": 0.0},
+	"tuft": {"amount": 1.0, "height": 14.0 * TILE_SCALE, "push": 1.0},
+	"flower": {"amount": 0.6, "height": 16.0 * TILE_SCALE, "push": 0.6},
+	"moss": {"amount": 0.5, "height": 18.0 * TILE_SCALE, "push": 0.4},
+	"vine": {"amount": 0.7, "height": 40.0 * TILE_SCALE, "push": 0.3},
+	"fern": {"amount": 0.7, "height": 52.0 * TILE_SCALE, "push": 0.4},
+	"mushroom": {"amount": 0.3, "height": 20.0 * TILE_SCALE, "push": 0.0},
 }
 
 # ------------------------------------------------------- walk-through reaction
@@ -57,22 +69,22 @@ const SWAY := {
 ## Overall strength knob (1.0 = default, 0 = no reaction).
 const PUSH_STRENGTH := 1.0
 ## Peak bend in local pixels at strength 1.0 (the first swing peaks near 70% of this).
-const PUSH_PIXELS := 20.0
+const PUSH_PIXELS := 20.0 * TILE_SCALE
 ## Wobble frequency (Hz) and how fast it dies away (1/s); the effect ends after PUSH_DURATION.
 const PUSH_FREQ := 2.2
 const PUSH_DAMPING := 3.5
 const PUSH_DURATION := 1.6
 ## Foliage within this many island pixels of the mover bends, fading smoothly with distance
-## (so neighbouring tiles blend instead of stepping). A tile is 88 px wide.
-const PUSH_RADIUS := 75.0
+## (so neighbouring tiles blend instead of stepping). About 0.85 of a tile width.
+const PUSH_RADIUS := 75.0 * TILE_SCALE
 ## How much of the wind direction is added to the push direction.
 const PUSH_WIND_BEND := 0.35
 ## A mover touches the grass on entering a tile, or after walking this far (island px).
-const PUSH_STEP_DISTANCE := 28.0
+const PUSH_STEP_DISTANCE := 28.0 * TILE_SCALE
 ## Push weight of the cat; critters use CREATURE_PUSH scaled by speed / PUSH_SPEED_REF.
 const CAT_PUSH := 1.0
 const CREATURE_PUSH := 0.6
-const PUSH_SPEED_REF := 40.0
+const PUSH_SPEED_REF := 40.0 * TILE_SCALE
 ## "Reduce motion" levels, cycled by the Motion button. `amount` scales wind sway and the
 ## walk-through push; `fps` is the idle frame cap while the wind blows. Off stops the ambient
 ## animation completely (no wind, no push), so the window goes back to near-zero idle redraws.
@@ -98,14 +110,14 @@ const LAMP_WEIGHT := 0.6
 # ------------------------------------------------------------ island geometry
 ## The island is an irregular blob of land cells on a GRID x GRID mask (see IslandShape).
 const GRID := 16
-const TILE := Vector2(88, 44)
+const TILE := Vector2(TILE_SIZE, TILE_SIZE * 0.5)
 ## Wanted land tile count per island (the generator retries until it lands in the range).
 const LAND_MIN := 60
 const LAND_MAX := 120
 ## Height of the earth/cliff band under the grass, and how far the hanging rock
 ## underside reaches below that (at the centre).
-const THICKNESS := 26.0
-const UNDERSIDE_DEPTH := 80.0
+const THICKNESS := TILE_SIZE * 0.3125  # 10 px at 32
+const UNDERSIDE_DEPTH := TILE_SIZE * 0.9375  # 30 px at 32
 ## Shape generation: how lumpy the coastline is (fraction of the radius), and the noise scale.
 const SHAPE_NOISE_AMOUNT := 0.28
 const SHAPE_NOISE_FREQ := 0.22
@@ -114,20 +126,21 @@ const SHAPE_SMOOTH_PASSES := 2
 ## everything visible: plants, the cat, the fishing line and the windmill blades.
 ## The shape is the convex hull of every land cell plus these allowances (island units):
 ## headroom above each cell for tall objects (plants, windmill), ...
-const OBJECT_PAD := 90.0
+const OBJECT_PAD := 90.0 * TILE_SCALE
 ## ... room beside a fishing spot for the rod and line, and the cloud under it.
-const MASK_SIDE_PAD := 40.0
-const MASK_LINE_DEPTH := 90.0
+const MASK_SIDE_PAD := 40.0 * TILE_SCALE
+const MASK_LINE_DEPTH := 90.0 * TILE_SCALE
 ## The island is drawn 1:1 (never scaled), so pixel art stays crisp. BASE window size in game
 ## pixels; the player picks a whole-number window scale (Settings.window_scale) on top of it.
-const WINDOW_SIZE := Vector2(960, 820)
-const WINDOW_SCALES: Array[int] = [1, 2, 3]
-const WINDOW_MARGIN := 12.0
+const WINDOW_SIZE := Vector2(11.0, 9.5) * TILE_SIZE  # 352x304 at 32
+const WINDOW_SCALES: Array[int] = [1, 2, 3, 4, 5]
+const DEFAULT_WINDOW_SCALE := 3
+const WINDOW_MARGIN := 12.0 * TILE_SCALE
 ## Lowest window y the rock tip may reach (the dock hangs below it).
-const TIP_MAX_Y := 680.0
-const WINDOW_CENTER_X := 480.0
+const TIP_MAX_Y := 9.5 * TILE_SIZE - 140.0 * TILE_SCALE
+const WINDOW_CENTER_X := 11.0 * TILE_SIZE * 0.5
 ## How far the dock overlaps the rock tip so the click-through mask is one shape.
-const DOCK_OVERLAP := 10.0
+const DOCK_OVERLAP := 10.0 * TILE_SCALE
 ## Fishing spots: cliff-edge cells where the cat can sit with the line hanging in open sky.
 ## How many are chosen per island, and how far apart (in cells) at least.
 const FISH_SPOT_COUNT := 4
@@ -191,7 +204,7 @@ const AUTOSAVE_INTERVAL := 30.0
 
 # ----------------------------------------------------------------------- cat
 const CAT_NAME := "Miso"
-const CAT_SPEED := 48.0  # pixels per game second
+const CAT_SPEED := 48.0 * TILE_SCALE  # pixels per game second
 ## Game seconds spent in each state (CAT_SIT is one fishing session).
 const CAT_IDLE_MIN := 4.0
 const CAT_IDLE_MAX := 10.0
@@ -217,7 +230,7 @@ const CAT_MOOD_DRIFT := 0.0015  # per game second
 const CAT_REACT_SECONDS := 1.2  # real seconds
 ## Where the rod tip is, relative to the cat's feet (facing right; mirrored for left).
 ## Phase 3 hangs the fishing line from here.
-const CAT_ROD_TIP := Vector2(40, -50)
+const CAT_ROD_TIP := Vector2(40, -50) * TILE_SCALE
 
 # ------------------------------------------------------------------- fishing
 const FISHING_ENABLED := true
@@ -227,7 +240,7 @@ const FISH_WAIT_MAX := 14.0
 ## Real seconds the bobber bobs before the catch comes up.
 const FISH_BITE_SECONDS := 1.2
 ## How far the line hangs below the rod tip.
-const FISH_LINE_LENGTH := 80.0
+const FISH_LINE_LENGTH := 80.0 * TILE_SCALE
 ## Rare and better catches get a message (0 common, 1 uncommon, 2 rare, 3 legendary).
 const FISH_TOAST_MIN_RARITY := 2
 ## Offline fishing: the share of away time the cat spends fishing, and a safety cap.
@@ -242,7 +255,7 @@ const WINDMILL_GUST_MAX := 45.0
 const WINDMILL_GUST_SECONDS := 4.0
 const WINDMILL_SPIN_SPEED := 2.4  # radians per second at full gust
 ## The windmill stands on a 3x3 footprint and is drawn this much larger than its design size.
-const WINDMILL_SCALE := 2.4
+const WINDMILL_SCALE := 2.4 * TILE_SCALE
 ## Headroom and sideways reach the window shape must allow above the windmill (island units).
-const WINDMILL_HEIGHT := 250.0
-const WINDMILL_REACH := 100.0
+const WINDMILL_HEIGHT := 250.0 * TILE_SCALE
+const WINDMILL_REACH := 100.0 * TILE_SCALE

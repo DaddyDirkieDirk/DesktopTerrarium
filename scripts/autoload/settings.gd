@@ -8,17 +8,19 @@ const PATH := "user://settings.cfg"
 
 ## Index into Tuning.MOTION_LEVELS: 0 = Full, 1 = Calm, 2 = Off ("reduce motion").
 var motion := 0
-## Whole-number window scale (1x, 2x, 3x of Tuning.WINDOW_SIZE); pixels stay crisp.
-var window_scale := 1
+## Whole-number window scale (1x..5x of Tuning.WINDOW_SIZE); pixels stay crisp. A scale chosen for a
+## different tile size is dropped (see _ready), since the window base size changes with it.
+var window_scale := Tuning.DEFAULT_WINDOW_SCALE
 
 
 func _ready() -> void:
 	var cfg := ConfigFile.new()
 	if cfg.load(PATH) == OK:
 		motion = clampi(int(cfg.get_value("display", "motion", 0)), 0, Tuning.MOTION_LEVELS.size() - 1)
-		window_scale = int(cfg.get_value("display", "window_scale", 1))
+		if int(cfg.get_value("display", "tile_size", 0)) == Tuning.TILE_SIZE:
+			window_scale = int(cfg.get_value("display", "window_scale", Tuning.DEFAULT_WINDOW_SCALE))
 	if not Tuning.WINDOW_SCALES.has(window_scale):
-		window_scale = 1
+		window_scale = Tuning.DEFAULT_WINDOW_SCALE
 
 
 ## The window scales that fit the current screen (always includes 1).
@@ -58,6 +60,7 @@ func _save_key(key: String, value: Variant) -> void:
 	var cfg := ConfigFile.new()
 	cfg.load(PATH)  # keep any other keys; a missing file is fine
 	cfg.set_value("display", key, value)
+	cfg.set_value("display", "tile_size", Tuning.TILE_SIZE)
 	cfg.save(PATH)
 
 

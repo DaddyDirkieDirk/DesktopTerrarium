@@ -1,7 +1,7 @@
 class_name DebugOverlay
 extends Node2D
 ## F3 toggles an art-checking overlay on the island: tile outlines, walkable and blocked cells,
-## every sprite's pivot (the point its image is placed by) and the windmill's 3x3 footprint.
+## every sprite's canvas, footprint, sort line and pivot (from art/sprites.json), and the windmill's 3x3 footprint.
 ## Hidden by default and then free: it draws and refreshes only while it is shown.
 
 const REFRESH := 0.2  # seconds between redraws while shown (characters move)
@@ -52,37 +52,62 @@ func _draw() -> void:
 			draw_polyline(closed, Color(1, 0.9, 0.2, 0.9), 1.0)
 	# Walkable cells: a green dot where a walker stands in that cell. Blocked: a red cross.
 	for c in map.walkable_cells():
-		draw_circle(map.anchor(c), 2.5, Color(0.2, 1.0, 0.3, 0.9))
+		draw_circle(map.anchor(c), 1.5, Color(0.2, 1.0, 0.3, 0.9))
 	for c in map.blocked:
 		var p := terrarium.cell_to_pos(c)
-		draw_line(p + Vector2(-8, -4), p + Vector2(8, 4), Color(1, 0.2, 0.2, 0.9), 2.0)
-		draw_line(p + Vector2(-8, 4), p + Vector2(8, -4), Color(1, 0.2, 0.2, 0.9), 2.0)
+		draw_line(p + Vector2(-4, -2), p + Vector2(4, 2), Color(1, 0.2, 0.2, 0.9), 1.0)
+		draw_line(p + Vector2(-4, 2), p + Vector2(4, -2), Color(1, 0.2, 0.2, 0.9), 1.0)
 	# Windmill footprint: the 3x3 block of cells around the site.
 	if map.site != IslandMap.NO_CELL:
 		var m := terrarium.cell_to_pos(map.site)
 		var r := PackedVector2Array([
 			m + Vector2(0, -3 * hy), m + Vector2(3 * hx, 0), m + Vector2(0, 3 * hy), m + Vector2(-3 * hx, 0)])
 		r.append(r[0])
-		draw_polyline(r, Color(1, 0.6, 0.1, 0.95), 2.0)
-	# Sprite pivots.
-	var pivots: Array[Vector2] = []
+		draw_polyline(r, Color(1, 0.6, 0.1, 0.95), 1.0)
+	# Every sprite: canvas bounds (cyan), footprint on the grid (orange), sort line = bottom of the
+	# footprint (green), pivot (pink +). All from art/sprites.json, never from the PNG size.
+	var marks: Array = []  # [sheet id, island-local position of its pivot]
 	for p in terrarium.plants.values():
-		pivots.append(terrarium.to_local(p.global_position))
+		marks.append(["plants." + p.species.id, terrarium.to_local(p.global_position)])
 	for d in terrarium.decor_nodes:
-		pivots.append(terrarium.to_local(d.global_position))
+		var dpos: Vector2 = terrarium.to_local(d.global_position)
+		if d.kind == "tuft":
+			dpos += Decor.offset_for("tuft", d.variant)
+		marks.append(["grass." + d.kind, dpos])
 	for cr in terrarium.creatures:
-		pivots.append(terrarium.to_local(cr.global_position))
+		marks.append(["creatures." + cr.species.id, terrarium.to_local(cr.global_position)])
 	if terrarium.cat != null:
-		pivots.append(terrarium.to_local(terrarium.cat.global_position))
+		marks.append(["cat." + terrarium.cat._anim, terrarium.to_local(terrarium.cat.global_position)])
 	if terrarium.windmill != null:
-		pivots.append(terrarium.to_local(terrarium.windmill.global_position))
-		pivots.append(terrarium.to_local(terrarium.windmill.global_position) + terrarium.windmill.hub_offset())
-	for p in pivots:
-		draw_line(p + Vector2(-6, 0), p + Vector2(6, 0), Color(1, 0.2, 0.9), 1.0)
-		draw_line(p + Vector2(0, -6), p + Vector2(0, 6), Color(1, 0.2, 0.9), 1.0)
+		var wp := terrarium.to_local(terrarium.windmill.global_position)
+		marks.append(["windmill.ground", wp])
+		marks.append(["windmill.tower_%d" % terrarium.windmill.tier, wp])
+		marks.append(["windmill.sails_%d" % terrarium.windmill.tier, wp + terrarium.windmill.hub_offset()])
+	for m in marks:
+		_draw_sheet_marks(str(m[0]), m[1])
 	var font := ThemeDB.fallback_font
-	var at := map.bounds.position + Vector2(4, 14)
-	draw_string(font, at, "F3 art debug: white = tiles, yellow = diagonal cut, green = walkable, red x = blocked,",
-		HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color.WHITE)
-	draw_string(font, at + Vector2(0, 12), "pink + = sprite pivots, orange = windmill 3x3 footprint, F6 = reload art",
-		HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color.WHITE)
+	var at := map.bounds.position + Vector2(2, 8)
+	var lines := ["F3 art debug  (F6 reloads art)",
+		"white tiles, yellow diagonal cut", "green walkable, red x blocked",
+		"cyan canvas, orange footprint", "green line sort line, pink + pivot"]
+	for i in lines.size():
+		draw_string(font, at + Vector2(0, i * 7), lines[i], HORIZONTAL_ALIGNMENT_LEFT, -1, 6, Color.WHITE)
+
+
+## Canvas rectangle, footprint diamond, sort line and pivot of sheet `id`, placed by its pivot at `at`.
+func _draw_sheet_marks(id: String, at: Vector2) -> void:
+	var sh := Art.sheet(id)
+	var pink := Color(1, 0.2, 0.9)
+	draw_line(at + Vector2(-3, 0), at + Vector2(3, 0), pink, 1.0)
+	draw_line(at + Vector2(0, -3), at + Vector2(0, 3), pink, 1.0)
+	if sh == null:
+		return  # no art: only the position is known
+	var top_left := (at - sh.pivot).round()
+	draw_rect(Rect2(top_left, Vector2(sh.frame)), Color(0.3, 0.9, 1.0, 0.7), false, 1.0)
+	if sh.footprint.x > 0:
+		var hw := sh.footprint.x * Tuning.TILE.x * 0.5
+		var hh := sh.footprint.y * Tuning.TILE.y * 0.5
+		draw_polyline(PackedVector2Array([at + Vector2(0, -hh), at + Vector2(hw, 0), at + Vector2(0, hh),
+			at + Vector2(-hw, 0), at + Vector2(0, -hh)]), Color(1, 0.6, 0.1, 0.9), 1.0)
+		var sort_y := top_left.y + sh.anchor.y
+		draw_line(Vector2(top_left.x, sort_y), Vector2(top_left.x + sh.frame.x, sort_y), Color(0.3, 1.0, 0.4, 0.9), 1.0)

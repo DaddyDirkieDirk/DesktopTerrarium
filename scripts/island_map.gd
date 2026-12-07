@@ -31,9 +31,9 @@ const DIAG_CUT := {
 	"diag_e": Vector2(1, 0), "diag_w": Vector2(-1, 0),
 }
 ## How far in from the cut line a fishing cat sits (px).
-const DIAG_INSET := 12.0
+const DIAG_INSET := 12.0 * Tuning.TILE_SCALE
 
-const WALK_MARGIN: Array[Vector2] = [Vector2.ZERO, Vector2(10, 0), Vector2(-10, 0), Vector2(0, 5), Vector2(0, -5)]
+const WALK_MARGIN: Array[Vector2] = [Vector2.ZERO, Vector2(10, 0) * Tuning.TILE_SCALE, Vector2(-10, 0) * Tuning.TILE_SCALE, Vector2(0, 5) * Tuning.TILE_SCALE, Vector2(0, -5) * Tuning.TILE_SCALE]
 
 var mask := PackedByteArray()
 var land_cells: Array[Vector2i] = []
@@ -516,7 +516,7 @@ func _find_fish_spots(seed_value: int) -> void:
 				offset = -cut * DIAG_INSET
 			else:
 				# A flat diagonal cliff: sit on the land half near the cut, to one side.
-				offset = Vector2(f * 16.0, -cut.y * DIAG_INSET * 0.8)
+				offset = Vector2(f * 16.0 * Tuning.TILE_SCALE, -cut.y * DIAG_INSET * 0.8)
 			var pos := cell_to_pos(c) + offset
 			if pos_to_cell(pos) != c or (cut != Vector2.ZERO and not walkable_at(pos)):
 				continue

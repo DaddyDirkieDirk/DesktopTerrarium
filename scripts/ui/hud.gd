@@ -28,9 +28,11 @@ var _panels: Array[Control] = []
 
 func _ready() -> void:
 	_root = Control.new()
-	_root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_root.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_root)
+	Settings.changed.connect(_apply_scale)
+	_apply_scale()
 	_build_dock()
 	_build_toast()
 	_build_journal()
@@ -65,15 +67,39 @@ func setup(t: Terrarium) -> void:
 	_build_windmill_panel()
 
 
+## The HUD is laid out in real screen pixels (text and buttons stay as large and crisp as they
+## are at any window size), while the game underneath is a small pixel canvas magnified by the
+## whole-number window scale. This layer is therefore drawn 1/scale, and every position that
+## crosses between the two (the dock, the windmill panel, hit tests, the click-through shape)
+## is converted with `_k()`.
+func _k() -> float:
+	return float(Settings.effective_scale())
+
+
+func _apply_scale() -> void:
+	var k := _k()
+	scale = Vector2.ONE / k
+	_root.position = Vector2.ZERO
+	_root.size = Tuning.WINDOW_SIZE * k
+	if terrarium != null and _dock != null:
+		_place_dock()
+
+
+## A rectangle from HUD pixels to the game canvas (what the terrarium and window code use).
+func _to_canvas(r: Rect2) -> Rect2:
+	var k := _k()
+	return Rect2(r.position / k, r.size / k)
+
+
 func is_over_ui(p: Vector2) -> bool:
 	for c in _panels:
-		if c.visible and c.get_global_rect().has_point(p):
+		if c.visible and _to_canvas(c.get_global_rect()).has_point(p):
 			return true
 	return false
 
 
 func dock_rect() -> Rect2:
-	return _dock.get_global_rect()
+	return _to_canvas(_dock.get_global_rect())
 
 
 func is_journal_open() -> bool:
@@ -553,8 +579,8 @@ Cost: %s" % [n.display_name, _effect_text(n), _cost_text(n.cost)]
 
 ## The dock hangs from the rock tip, which moves whenever the island is laid out.
 func _place_dock() -> void:
-	_dock.offset_top = terrarium.dock_top_y()
-	_dock.offset_bottom = terrarium.dock_top_y()
+	_dock.offset_top = terrarium.dock_top_y() * _k()
+	_dock.offset_bottom = terrarium.dock_top_y() * _k()
 	_place_mill_panel()
 
 
@@ -563,11 +589,13 @@ func _place_mill_panel() -> void:
 	if _mill_panel == null or terrarium.windmill == null or terrarium.mask_polygon().is_empty():
 		return
 	var size := Vector2(258, 200)
+	var k := _k()
 	var hull := PackedVector2Array()
 	for p in terrarium.mask_polygon():
-		hull.append(terrarium.to_global(p))
-	var mill := terrarium.to_global(terrarium.windmill.position)
-	var s := terrarium.scale.x
+		hull.append(terrarium.to_global(p) * k)
+	var mill := terrarium.to_global(terrarium.windmill.position) * k
+	# The avoid box below was measured on the original 88 px tiles; the windmill is smaller now.
+	var s := terrarium.scale.x * k * Tuning.TILE_SCALE
 	var avoid := Rect2(mill + Vector2(-110, -250) * s, Vector2(220, 300) * s)
 	var best := Vector2(170, 170)
 	var best_d := INF

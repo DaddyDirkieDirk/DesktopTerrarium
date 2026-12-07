@@ -35,6 +35,7 @@ func _ready() -> void:
 	_add("wind_gust_wavelength", RenderingServer.GLOBAL_VAR_TYPE_FLOAT, Tuning.WIND_GUST_WAVELENGTH)
 	_add("wind_flutter_speed", RenderingServer.GLOBAL_VAR_TYPE_FLOAT, Tuning.WIND_FLUTTER_SPEED)
 	_add("wind_sway_pixels", RenderingServer.GLOBAL_VAR_TYPE_FLOAT, Tuning.WIND_SWAY_PIXELS)
+	_add("wind_snap", RenderingServer.GLOBAL_VAR_TYPE_FLOAT, 1.0 if Tuning.WIND_SNAP_PIXELS else 0.0)
 	_push_img = Image.create(Tuning.GRID * 2, Tuning.GRID, false, Image.FORMAT_RGBAF)
 	_push_img.fill(Color(-1000.0, 0, 0, 0))  # "touched long ago": no reaction
 	_push_tex = ImageTexture.create_from_image(_push_img)

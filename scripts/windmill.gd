@@ -174,8 +174,8 @@ func _draw_sail_art(d: WindmillTierData) -> bool:
 ## A worn patch of ground over the 3x3 footprint.
 func _draw_ground() -> void:
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2(1.0, 0.5))
-	draw_circle(Vector2.ZERO, 112.0, Color(0.52, 0.42, 0.30, 0.45))
-	draw_circle(Vector2.ZERO, 82.0, Color(0.58, 0.47, 0.33, 0.45))
+	draw_circle(Vector2.ZERO, 112.0 * Tuning.TILE_SCALE, Color(0.52, 0.42, 0.30, 0.45))
+	draw_circle(Vector2.ZERO, 82.0 * Tuning.TILE_SCALE, Color(0.58, 0.47, 0.33, 0.45))
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 

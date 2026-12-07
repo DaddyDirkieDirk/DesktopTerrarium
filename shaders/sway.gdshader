@@ -16,6 +16,8 @@ global uniform float wind_gust_speed;
 global uniform float wind_gust_wavelength;
 global uniform float wind_flutter_speed;
 global uniform float wind_sway_pixels;
+// 1.0 = move in whole pixels of the game canvas (crisp, stepped); 0.0 = smooth sub-pixel motion.
+global uniform float wind_snap;
 
 // Walk-through reaction. push_map is a tiny data texture shared by everything (no per-node
 // parameters exist in 2D): for tile (x, y), texel (2x, y) = (touch time, push dir x, dir y,
@@ -48,19 +50,21 @@ void vertex() {
 
 	// Breeze that slowly swells and fades, plus a flutter that differs per node.
 	float swell = 0.8 + 0.2 * sin(wind_time * 0.21);
-	float phase = origin.x * 0.071 + origin.y * 0.113;
+	float tile_u = push_tile.x / 88.0;  // 1.0 at the original 88 px tile
+	float phase = (origin.x * 0.071 + origin.y * 0.113) / tile_u;
 	float flutter = sin(wind_time * wind_flutter_speed + phase);
 
 	float strength = wind_base * swell * (1.0 + 0.3 * flutter) + wind_gust * gust;
 	vec2 offset = wind_dir * strength * wind_sway_pixels * sway_amount * weight;
 	offset.y *= 0.5;
 
+	int grid = textureSize(push_map, 0).y;  // rows = Tuning.GRID
 	if (push_scale > 0.0 && weight > 0.0) {
 		vec2 lp = (origin - island_origin) / island_scale;  // island-local pixels
 		float a = lp.x / (push_tile.x * 0.5);
 		float b = lp.y / (push_tile.y * 0.5);
 		ivec2 cell = ivec2(int(floor((a + b) * 0.5 + 0.5)), int(floor((b - a) * 0.5 + 0.5)));
-		if (cell.x >= 0 && cell.y >= 0 && cell.x < 16 && cell.y < 16) {  // 16 = Tuning.GRID
+		if (cell.x >= 0 && cell.y >= 0 && cell.x < grid && cell.y < grid) {
 			vec4 hit = texelFetch(push_map, ivec2(cell.x * 2, cell.y), 0);
 			float t = wind_time - hit.x;
 			if (t > 0.0 && t < push_duration) {
@@ -72,5 +76,8 @@ void vertex() {
 			}
 		}
 	}
+	// Offsets are in canvas pixels (one pixel = 1/window-scale of a screen pixel), so rounding them
+	// keeps the art on the pixel grid. Tuning.WIND_SNAP_PIXELS picks stepped or smooth.
+	offset = mix(offset, round(offset), wind_snap);
 	VERTEX += offset;
 }

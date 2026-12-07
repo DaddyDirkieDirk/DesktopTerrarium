@@ -134,17 +134,17 @@ func _draw_art() -> bool:
 	if Art.sheet(id) == null:
 		return false
 	var tint := Color.WHITE.lerp(Color(0.78, 0.70, 0.50), wilt * 0.75)
-	var sway := _bounce * sin(_t * 30.0) * 4.0
+	var sway := _bounce * sin(_t * 30.0) * 4.0 * Tuning.TILE_SCALE
 	if sway != 0.0:
-		draw_set_transform_matrix(Transform2D(Vector2(1, 0), Vector2(-sway / 40.0, 1), Vector2.ZERO))
+		draw_set_transform_matrix(Transform2D(Vector2(1, 0), Vector2(-sway / (40.0 * Tuning.TILE_SCALE), 1), Vector2.ZERO))
 	Art.draw(self, id, stage(), Vector2.ZERO, false, tint)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	if species.shape == "mushroom" and stage() > 0:
 		var glow := (1.0 - TimeSystem.daylight()) * (1.0 - wilt) * (0.4 + 0.6 * float(stage() >= 2))
 		if glow > 0.05:
-			var top := Vector2(0, -16.0 * (0.4 + 0.2 * stage()))
-			draw_circle(top, 30.0, Color(species.accent, 0.12 * glow))
-			draw_circle(top, 16.0, Color(species.accent, 0.14 * glow))
+			var top := Vector2(0, -16.0 * Tuning.TILE_SCALE * (0.4 + 0.2 * stage()))
+			draw_circle(top, 30.0 * Tuning.TILE_SCALE, Color(species.accent, 0.12 * glow))
+			draw_circle(top, 16.0 * Tuning.TILE_SCALE, Color(species.accent, 0.14 * glow))
 	return true
 
 
@@ -155,7 +155,7 @@ func _draw_placeholder() -> void:
 	var col := species.color.lerp(Color(0.62, 0.55, 0.32), wilt * 0.75)
 	var accent := species.accent
 	# Ambient sway now comes from the wind shader; only the "watered" wobble is drawn here.
-	var sway := _bounce * sin(_t * 30.0) * 4.0
+	var sway := _bounce * sin(_t * 30.0) * 4.0 * Tuning.TILE_SCALE
 
 	# Ground shadow.
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2(1.0, 0.5))
