@@ -86,8 +86,17 @@ the cat a real fishing or nap pose later, draw it into a free frame and change t
 **The people** use nine looks, one folder each in `art/characters/` (borglar, detecto, finn, ginger, jack, munch, pinky, princess,
 spaceman), same layout as the cat (16x16 frames, 8 per row, 2x, pivot (8, 15)). Each look has three entries in `sprites_custom.json`:
 `people.<look>.idle` (frames 0-3), `people.<look>.walk` (4-15) and `people.<look>.other` (frame 16: resting, tending a plant, sitting at the
-dock). A new person is given a look nobody on the island has yet, when one is free. To add a look, copy one set of three entries, change the
+dock). A pool person wears the look named in `residents.json`; a plain visitor gets one nobody has yet when one is free. To add a look, copy one set of three entries, change the
 name and file; it is picked up automatically. The old code-drawn figure is only the fallback when a look's art is missing.
+
+**Props** (small things held in the hand; declare them in `art/sprites_custom.json`, 1 frame, pivot at the bottom centre of the prop):
+`props.sack` (what residents carry before handing it in at the door) and `props.bag` (the bag a visitor leaves the shop with). Both sit at
+`Tuning.CARRY_PROP_OFFSET` from the carrier's feet (mirrored when facing left). With no art a small placeholder is drawn.
+
+**The shop window and the door** are part of the home building (`home.<stage>` body art): the door is on the south-east (right-hand) wall
+and the counter window on the south-west (left-hand) wall. Their positions per stage are in `content/building/home.json` (`layout`; F3 draws
+them: door red, counter blue, delivery point yellow, serving spot "S", waiting spots 1-3). The window itself is two layers: `home.<stage>.shop`
+(static window and counter) and `home.<stage>.shop_awning` (animated overlay, 4 frames by default; same canvas and pivot as the stage).
 
 ## Folder map
 

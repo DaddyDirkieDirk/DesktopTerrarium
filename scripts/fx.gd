@@ -1,6 +1,6 @@
 class_name Fx
 extends Node2D
-## Short-lived visual reaction: "drops" (watering), "heart" (petting), "sparkle" (discovery/placing), "handoff" (a delivery at the door), "fish_pop" (a catch).
+## Short-lived visual reaction: "drops" (watering), "heart" (petting), "sparkle" (discovery/placing), "handoff" (a delivery at the door), "coin" (a sale), "shrug" (nothing to buy), "fish_pop" (a catch).
 
 const LIFETIME := 1.2
 
@@ -37,6 +37,10 @@ func _draw() -> void:
 				var p := Vector2((sd - 0.5) * 44.0, -55.0 + 70.0 * k * (0.6 + sd * 0.4)) * Tuning.TILE_SCALE
 				if not Art.draw(self, "effects.drop", 0, p, false, Color(1, 1, 1, fade)):
 					draw_circle(p, 2.5, Color(0.4, 0.7, 1.0, fade))
+		"coin":
+			_draw_coin(k, fade)
+		"shrug":
+			_draw_shrug(k, fade)
 		"handoff":
 			_draw_handoff(k, fade)
 		"fish_pop":
@@ -97,3 +101,23 @@ func _draw_handoff(k: float, fade: float) -> void:
 	for i in 4:
 		var a := _seeds[i] * TAU
 		draw_circle(Vector2(cos(a), sin(a) * 0.5) * (2.0 + k * 8.0) + Vector2(0, -4), 1.0, Color(1.0, 0.95, 0.7, fade * 0.7))
+
+
+## A sale: a gold coin hops up with the amount ("+4") beside it.
+func _draw_coin(k: float, fade: float) -> void:
+	var y := -4.0 - sin(minf(k * 1.6, 1.0) * PI) * 8.0 - k * 6.0
+	var c := Vector2(-4, y)
+	draw_circle(c, 3.6, Color(0.75, 0.55, 0.1, fade))
+	draw_circle(c, 2.8, Color(1.0, 0.85, 0.25, fade))
+	draw_line(c + Vector2(0, -1.5), c + Vector2(0, 1.5), Color(0.75, 0.55, 0.1, fade), 1.0)
+	var font := ThemeDB.fallback_font
+	draw_string_outline(font, Vector2(1, y + 3), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 8, 2, Color(0, 0, 0, fade * 0.8))
+	draw_string(font, Vector2(1, y + 3), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color(1.0, 0.95, 0.6, fade))
+
+
+## A shrug: a small "?" over the head.
+func _draw_shrug(k: float, fade: float) -> void:
+	var font := ThemeDB.fallback_font
+	var at := Vector2(-2, -k * 6.0)
+	draw_string_outline(font, at, "?", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, 2, Color(0, 0, 0, fade * 0.8))
+	draw_string(font, at, "?", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(1, 1, 1, fade))

@@ -4,7 +4,8 @@ extends RefCounted
 ##
 ##   HOME PLOT  A flat block of land on the back (north-east) rim of the island for the home
 ##              building: HOME_PLOT_W x HOME_PLOT_D cells for the building at its largest stage, plus the
-##              entrance row(s) in front of it (towards +y, the south-west face). The cells
+##              entrance strip: a row along the +y (south-west) face for the shop window and its queue and a
+##              column along the +x (south-east) face for the door (an L, 5x5 cells in all). The cells
 ##              directly behind the building (the -y side) are open sky, so the building stands
 ##              flush on the rim.
 ##   DOCK       Called "pier" in code (the HUD already has a "dock"). Its approach is a straight
@@ -21,6 +22,7 @@ const NONE := Vector2i(-1, -1)
 const HOME_W := Tuning.HOME_PLOT_W
 const HOME_D := Tuning.HOME_PLOT_D
 const HOME_ROWS := Tuning.HOME_PLOT_D + Tuning.HOME_ENTRANCE_ROWS
+const HOME_COLS := Tuning.HOME_PLOT_W + Tuning.HOME_ENTRANCE_COLS
 const PIER_W := Tuning.PIER_W
 const PIER_D := Tuning.PIER_D
 const PIER_HALF := Tuning.PIER_W / 2  # the platform is centred on the approach cell
@@ -37,18 +39,27 @@ static func home_cells(p: Vector2i) -> Array[Vector2i]:
 	return out
 
 
-## The walkable rows in front of the building.
+## The walkable L around the building's front: the row(s) along the south-west (+y) face (shop window
+## and queue) and the column(s) along the south-east (+x) face (door and delivery point), corner included.
 static func entrance_strip(p: Vector2i) -> Array[Vector2i]:
 	var out: Array[Vector2i] = []
 	for dy in range(HOME_D, HOME_ROWS):
-		for dx in HOME_W:
+		for dx in HOME_COLS:
+			out.append(p + Vector2i(dx, dy))
+	for dx in range(HOME_W, HOME_COLS):
+		for dy in HOME_D:
 			out.append(p + Vector2i(dx, dy))
 	return out
 
 
-## The cell in front of the door.
+## The cell in front of the door (the delivery point) in the default layout; stages may move it (Home.layout).
 static func entrance_cell(p: Vector2i) -> Vector2i:
-	return p + Vector2i(Tuning.HOME_ENTRANCE_X, HOME_D)
+	return layout_cell(p, Tuning.HOME_LAYOUT_DEFAULT["delivery"])
+
+
+## A layout offset ([dx, dy] from the plot's origin corner) as a cell.
+static func layout_cell(p: Vector2i, offset: Array) -> Vector2i:
+	return p + Vector2i(int(offset[0]), int(offset[1]))
 
 
 ## Centre of the building footprint in cell units (for IslandMap.corner).
@@ -78,7 +89,7 @@ static func pier_cells(e: Vector2i) -> Array[Vector2i]:
 ## True if the home plot with origin `p` is valid on this mask.
 static func home_ok(mask: PackedByteArray, diag: Dictionary, p: Vector2i) -> bool:
 	for dy in HOME_ROWS:
-		for dx in HOME_W:
+		for dx in HOME_COLS:
 			var c := p + Vector2i(dx, dy)
 			if not IslandShape.at(mask, c) or diag.has(c):
 				return false
@@ -111,7 +122,7 @@ static func pier_ok(mask: PackedByteArray, diag: Dictionary, e: Vector2i, home: 
 ## (approach + platform).
 static func plot_distance(home: Vector2i, e: Vector2i) -> int:
 	var ax0 := home.x
-	var ax1 := home.x + HOME_W - 1
+	var ax1 := home.x + HOME_COLS - 1
 	var ay0 := home.y
 	var ay1 := home.y + HOME_ROWS - 1
 	var bx0 := e.x - PIER_HALF - 1
@@ -156,7 +167,7 @@ static func find_home(mask: PackedByteArray, diag: Dictionary) -> Vector2i:
 	var best := NONE
 	var best_score := INF
 	for py in range(1, G - HOME_ROWS + 1):
-		for px in range(0, G - HOME_W + 1):
+		for px in range(0, G - HOME_COLS + 1):
 			var p := Vector2i(px, py)
 			if not home_ok(mask, diag, p):
 				continue
@@ -238,11 +249,11 @@ static func _stamp_home(mask: PackedByteArray) -> PackedByteArray:
 	var best_cost := INF
 	var mid := IslandShape.centroid(mask)
 	for py in range(1, G - HOME_ROWS + 1):
-		for px in range(0, G - HOME_W + 1):
+		for px in range(0, G - HOME_COLS + 1):
 			var p := Vector2i(px, py)
 			var m := mask.duplicate()
 			for dy in HOME_ROWS:
-				for dx in HOME_W:
+				for dx in HOME_COLS:
 					m[IslandShape.idx(p + Vector2i(dx, dy))] = 1
 			for dx in HOME_W:
 				m[IslandShape.idx(p + Vector2i(dx, -1))] = 0

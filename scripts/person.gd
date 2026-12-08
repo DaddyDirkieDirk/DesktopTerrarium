@@ -16,6 +16,14 @@ var hue := 0.5
 var look := ""
 ## Real seconds this visitor still wants to stay (counted by Visits.advance).
 var stay_left := 60.0
+## A visitor's type (content/visitors/visitors.json), the coins they came with, whether they are heading for the
+## shop window, how many times they found the queue full, and whether they carry a bag from the shop.
+var visitor_type := ""
+var budget := 0
+var shopper := false
+var shop_tries := 0
+var has_bag := false
+var _force_other := false  # showing the "other" frame for a moment (buying, shrugging)
 
 var _path := PackedVector2Array()
 var _target := Vector2.ZERO
@@ -70,6 +78,8 @@ func _on_period(_period: int) -> void:
 
 
 func _exit_tree() -> void:
+	if role != Role.RESIDENT:
+		Shop.forget(self)
 	if role == Role.RESIDENT:
 		Residents.set_on_duty(self, 0.0)
 		Residents.unregister(self)
@@ -96,6 +106,50 @@ func start_wandering() -> void:
 	_begin_wait(randf_range(0.5, 3.0))
 
 
+## Stand about for `game_seconds` somewhere else, then call `then` (a visitor who must wait to try the shop again).
+func wander_then(game_seconds: float, then: Callable) -> void:
+	var walk := terrarium.map.walkable_cells()
+	var arrive := func() -> void:
+		_after_wait = then
+		_begin_wait(game_seconds)
+	if walk.is_empty():
+		arrive.call()
+		return
+	var c: Vector2i = walk[randi_range(0, walk.size() - 1)]
+	walk_to(terrarium.map.anchor(c), arrive)
+
+
+## A shrug (the shop has nothing to sell): a "?" over their head and the "other" frame, then `then`.
+func shrug(then: Callable) -> void:
+	_force_other = true
+	queue_redraw()
+	terrarium.spawn_fx("shrug", position + Vector2(0, -18))
+	_after_wait = func() -> void:
+		_force_other = false
+		queue_redraw()
+		then.call()
+	_begin_wait(Tuning.SHRUG_SECONDS)
+
+
+## At the counter: face the window and play the buy pose for `game_seconds`, then `done`.
+func begin_buying(game_seconds: float, done: Callable) -> void:
+	_facing = 1.0  # the window is north of the serving spot, up and to the right on screen
+	_force_other = true
+	queue_redraw()
+	_after_wait = func() -> void:
+		_force_other = false
+		queue_redraw()
+		done.call()
+	_begin_wait(game_seconds)
+
+
+## Done at the shop (bought, gave up or nothing to buy): wander about like any visitor until it is time to go.
+func finish_shopping() -> void:
+	shopper = false
+	_force_other = false
+	start_wandering()
+
+
 ## Stand at the door and wait to be welcomed.
 func wait_at_door() -> void:
 	_leaving = false
@@ -109,6 +163,9 @@ func leave() -> void:
 		return
 	_leaving = true
 	_timer.stop()
+	_after_wait = Callable()
+	_force_other = false
+	Shop.forget(self)
 	var door := terrarium.map.anchor(Visits.door_cell())
 	walk_to(door, _board)
 
@@ -133,13 +190,13 @@ func _begin_wait(game_seconds: float) -> void:
 func _on_wait_done() -> void:
 	if role == Role.CANDIDATE or _leaving:
 		return
+	if _after_wait.is_valid():
+		var cb := _after_wait
+		_after_wait = Callable()
+		cb.call()
+		return
 	if role == Role.RESIDENT:
-		if _after_wait.is_valid():
-			var cb := _after_wait
-			_after_wait = Callable()
-			cb.call()
-		else:
-			_resident_step()
+		_resident_step()
 		return
 	var walk := terrarium.map.walkable_cells()
 	if walk.is_empty():
@@ -444,7 +501,8 @@ func status_text() -> String:
 		Role.RESIDENT:
 			var s := _status if _status != "" else "Relaxing"
 			return "%s the %s: %s%s" % [display_name, kind_label().to_lower(), s, carry_text()]
-	return "%s is visiting." % display_name
+	var kind := Shop.type_name(visitor_type).to_lower() if visitor_type != "" else "visitor"
+	return "%s the %s is visiting%s." % [display_name, kind, " (with a bag)" if has_bag else ""]
 
 
 func get_state() -> Dictionary:
@@ -462,7 +520,7 @@ func _sheet_id() -> String:
 	var kind := "idle"
 	if _moving:
 		kind = "walk"
-	elif role == Role.RESIDENT and (_resting or _anim_slot == "other"):
+	elif _force_other or (role == Role.RESIDENT and (_resting or _anim_slot == "other")):
 		kind = "other"
 	return "people.%s.%s" % [look, kind]
 
@@ -489,6 +547,7 @@ func _draw() -> void:
 	else:
 		_placeholder(step, f)
 	_draw_carry_prop(f)
+	_draw_bag(f)
 	if role == Role.CANDIDATE:
 		# A speech bubble with "!" so the one waiting person is easy to spot.
 		var top := (-float(sh.frame.y) * float(sh.scale) - 8.0) if sh != null else -36.0
@@ -524,3 +583,15 @@ func _placeholder(step: int, f: float) -> void:
 				draw_line(Vector2(4.0 * f, -16), Vector2(12.0 * f, -30), Color(0.45, 0.32, 0.2), 1.0)  # rod
 			"night_owl":
 				draw_circle(Vector2(0, -14), 1.5, Color(1, 0.95, 0.6))  # a little moon on the cloak
+
+
+## The bag from the shop (visitors who bought something). Art id "props.bag" (pivot at the bag's bottom
+## centre) if drawn, else a small paper-bag placeholder in the same hand position as the carry prop.
+func _draw_bag(face: float) -> void:
+	if not has_bag:
+		return
+	var at := Vector2(Tuning.CARRY_PROP_OFFSET.x * face, Tuning.CARRY_PROP_OFFSET.y)
+	if Art.draw(self, "props.bag", 0, at, face < 0.0):
+		return
+	draw_rect(Rect2(at + Vector2(-2, -5), Vector2(4, 5)), Color(0.93, 0.88, 0.76))
+	draw_rect(Rect2(at + Vector2(-2, -5), Vector2(4, 1)), Color(0.75, 0.68, 0.55))

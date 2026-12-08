@@ -21,6 +21,8 @@ var stages := {}
 var start_id := "tent"
 ## Shared canvas of every stage, px. Set in the data file (default 128x128).
 var canvas := DEFAULT_CANVAS
+## Layout of the building's working tiles unless a stage says otherwise (see layout()).
+var default_layout: Dictionary = Tuning.HOME_LAYOUT_DEFAULT
 
 var stage := "tent"        # the stage that stands now
 var building := ""         # stage under construction, "" when none
@@ -42,6 +44,7 @@ func _ready() -> void:
 func _load() -> void:
 	stages.clear()
 	canvas = DEFAULT_CANVAS
+	default_layout = Tuning.HOME_LAYOUT_DEFAULT
 	if not FileAccess.file_exists(PATH):
 		push_warning("Home: %s not found; using one empty stage." % PATH)
 		stages["tent"] = _fill("tent", {"name": "Tent"})
@@ -55,6 +58,7 @@ func _load() -> void:
 	var cv: Array = d.get("canvas", [])
 	if cv.size() == 2 and float(cv[0]) > 0.0 and float(cv[1]) > 0.0:
 		canvas = Vector2(float(cv[0]), float(cv[1]))
+	default_layout = _merged_layout(Tuning.HOME_LAYOUT_DEFAULT, d.get("layout", {}), "layout")
 	start_id = str(d.get("start", "tent"))
 	var raw: Dictionary = d.get("stages", {})
 	for id in raw:
@@ -84,7 +88,50 @@ func _fill(id: String, e: Dictionary) -> Dictionary:
 		"build_hours": maxf(0.0, float(e.get("build_hours", 0.0))),
 		"next": next,
 		"layers": layers,
+		"layout": _merged_layout(default_layout, e.get("layout", {}), id),
 	}
+
+
+## `over` laid over `base`, checked against the plot's geometry; a bad layout falls back to `base` with a warning.
+## The door is a footprint cell on the south-east (+x) wall, the counter one on the south-west (+y) wall; the
+## serving spot and the waiting spots are in the row along the +y face; the delivery point is in the column
+## along the +x face. All offsets are from the plot's smallest-x, smallest-y corner.
+func _merged_layout(base: Dictionary, over: Dictionary, label: String) -> Dictionary:
+	var out := base.duplicate(true)
+	for k in over:
+		out[k] = over[k]
+	var w := Tuning.HOME_PLOT_W
+	var dd := Tuning.HOME_PLOT_D
+	var ok := true
+	var seen := {}
+	var spots: Array = [out.get("serving"), out.get("delivery")] + (out.get("waiting", []) as Array)
+	for s in spots:
+		if not (s is Array and s.size() == 2) or seen.has(str(s)):
+			ok = false
+			break
+		seen[str(s)] = true
+	if ok:
+		var door: Array = out.get("door", [])
+		var counter: Array = out.get("counter", [])
+		ok = door.size() == 2 and counter.size() == 2 \
+			and int(door[0]) == w - 1 and int(door[1]) >= 0 and int(door[1]) < dd \
+			and int(counter[1]) == dd - 1 and int(counter[0]) >= 0 and int(counter[0]) < w
+		var serving: Array = out["serving"]
+		ok = ok and int(serving[1]) == dd and int(serving[0]) >= 0 and int(serving[0]) < Tuning.HOME_PLOT_W + Tuning.HOME_ENTRANCE_COLS
+		var delivery: Array = out["delivery"]
+		ok = ok and int(delivery[0]) == w and int(delivery[1]) >= 0 and int(delivery[1]) < dd
+		for s in out["waiting"]:
+			ok = ok and int(s[1]) == dd and int(s[0]) >= 0 and int(s[0]) < Tuning.HOME_PLOT_W + Tuning.HOME_ENTRANCE_COLS
+	if not ok:
+		push_warning("Home: the layout of '%s' is not valid (see the readme in home.json); using the default." % label)
+		return base.duplicate(true)
+	return out
+
+
+## The working tiles of the stage that stands now: {"door", "counter", "serving", "waiting": [...],
+## "delivery"}, each an offset [dx, dy] from the plot origin (IslandMap.set_layout turns them into cells).
+func layout() -> Dictionary:
+	return current().get("layout", default_layout)
 
 
 func stage_data(id: String) -> Dictionary:

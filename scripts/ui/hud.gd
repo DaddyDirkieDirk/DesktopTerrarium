@@ -68,6 +68,8 @@ func setup(t: Terrarium) -> void:
 	_place_dock()
 	t.layout_changed.connect(_place_dock)
 	t.home_clicked.connect(open_home)
+	t.shop_clicked.connect(func() -> void:
+		show_toast("Shop: %d of %d %s in stock." % [Economy.stock, Economy.capacity(), Tuning.UNIT_NAME]))
 	_refresh_tool_buttons()
 	_apply_manual_visibility()
 

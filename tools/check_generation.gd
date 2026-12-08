@@ -59,6 +59,18 @@ func _check(mask: PackedByteArray, s: int) -> Array[String]:
 		e.append("land behind the home")
 	if not m.is_walkable(m.entrance):
 		e.append("entrance not walkable")
+	# Every stage's working tiles: the door and counter are building walls, the delivery point, the serving
+	# spot and the waiting spots are walkable and reachable from the dock.
+	for sid in Home.stages:
+		var lay: Dictionary = Home.stages[sid]["layout"]
+		for key in ["door", "counter"]:
+			if not m.structure_cells.has(IslandPlots.layout_cell(m.home_cell, lay[key])):
+				e.append("%s: %s is not a building cell" % [sid, key])
+		var spots: Array = [lay["serving"], lay["delivery"]] + (lay["waiting"] as Array)
+		for off in spots:
+			var sc := IslandPlots.layout_cell(m.home_cell, off)
+			if not m.is_walkable(sc) or not m.is_reachable(sc, m.pier_cell):
+				e.append("%s: working tile %s is not walkable or not reachable" % [sid, sc])
 	if not m.is_reachable(m.entrance, m.pier_cell):
 		e.append("dock cannot be reached from the entrance")
 	if not m.is_reachable(m.entrance, m.nearest_walkable(Vector2i(8, 8))):

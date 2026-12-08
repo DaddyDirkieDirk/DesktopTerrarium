@@ -1,6 +1,7 @@
 {
-	"_readme": "The home building. Per stage: cost is MONEY, storage_cap is how many units the store holds (never above Tuning.STOCK_HARD_MAX). Every stage shares one 4x4-tile footprint and one canvas. 'canvas' is [width, height] in px: width should stay 128 (4 tiles); height may be raised (power of two: 128, 256) if the art is taller. Pivot = (width/2, height-32), sort line = bottom of the canvas. Change a number here and everything follows; no code changes.",
+	"_readme": "The home building. layout (here and, optionally, per stage) says where the working tiles are, as [dx, dy] cell offsets from the plot corner (smallest x and y): door = a footprint cell on the south-east (+x) wall, so dx must be 3; counter = the shop window, a footprint cell on the south-west (+y) wall, so dy must be 3; serving = the spot in front of the counter and waiting = the queue spots in order, both in the row dy 4; delivery = where residents hand in goods, in front of the door, dx 4. Visitors never go inside. Layers: body, shop (the counter window, static), shop_awning (animated overlay) and others. Per stage: cost is MONEY, storage_cap is how many units the store holds (never above Tuning.STOCK_HARD_MAX). Every stage shares one 4x4-tile footprint and one canvas. 'canvas' is [width, height] in px: width should stay 128 (4 tiles); height may be raised (power of two: 128, 256) if the art is taller. Pivot = (width/2, height-32), sort line = bottom of the canvas. Change a number here and everything follows; no code changes.",
 	"canvas": [128, 128],
+	"layout": {"door": [3, 2], "counter": [2, 3], "serving": [2, 4], "waiting": [[1, 4], [0, 4], [3, 4]], "delivery": [4, 2]},
 	"start": "tent",
 	"stages": {
 		"tent": {
@@ -9,7 +10,8 @@
 			"storage_cap": 20,
 			"next": ["cabin", "fishing_hut"],
 			"layers": [
-				{"id": "body"}
+				{"id": "body"},
+				{"id": "shop"}
 			]
 		},
 		"cabin": {
@@ -22,6 +24,8 @@
 			"next": ["cottage", "workshop"],
 			"layers": [
 				{"id": "body"},
+				{"id": "shop"},
+				{"id": "shop_awning", "animated": true, "fps": 3},
 				{"id": "windows", "when": "night"}
 			]
 		},
@@ -35,6 +39,8 @@
 			"next": ["lighthouse"],
 			"layers": [
 				{"id": "body"},
+				{"id": "shop"},
+				{"id": "shop_awning", "animated": true, "fps": 3},
 				{"id": "windows", "when": "night"}
 			]
 		},
@@ -48,6 +54,8 @@
 			"next": [],
 			"layers": [
 				{"id": "body"},
+				{"id": "shop"},
+				{"id": "shop_awning", "animated": true, "fps": 3},
 				{"id": "windows", "when": "night"},
 				{"id": "smoke", "animated": true, "fps": 3}
 			]
@@ -62,6 +70,8 @@
 			"next": [],
 			"layers": [
 				{"id": "body"},
+				{"id": "shop"},
+				{"id": "shop_awning", "animated": true, "fps": 3},
 				{"id": "windows", "when": "night"},
 				{"id": "smoke", "animated": true, "fps": 3}
 			]
@@ -76,6 +86,8 @@
 			"next": [],
 			"layers": [
 				{"id": "body"},
+				{"id": "shop"},
+				{"id": "shop_awning", "animated": true, "fps": 3},
 				{"id": "beam", "when": "night", "animated": true, "fps": 2}
 			]
 		}

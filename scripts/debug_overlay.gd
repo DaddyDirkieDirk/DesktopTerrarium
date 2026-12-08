@@ -106,7 +106,7 @@ func _draw_sheet_marks(id: String, at: Vector2) -> void:
 		draw_line(Vector2(top_left.x, sort_y), Vector2(top_left.x + sh.frame.x * k, sort_y), Color(0.3, 1.0, 0.4, 0.9), 1.0)
 
 
-## The two reserved plots: home footprint (orange) and entrance strip (yellow), dock approach
+## The two reserved plots: home footprint (orange) and entrance strip (yellow L), dock approach
 ## (cyan) and platform (magenta).
 func _draw_plots(map: IslandMap) -> void:
 	if map.home_cell != IslandMap.NO_CELL:
@@ -114,7 +114,7 @@ func _draw_plots(map: IslandMap) -> void:
 			draw_polyline(_closed(map.cell_polygon(c)), Color(1, 0.9, 0.2, 0.9), 1.0)
 		for c in IslandPlots.home_cells(map.home_cell):
 			draw_polyline(_closed(map.cell_polygon(c)), Color(1, 0.6, 0.1, 0.95), 1.0)
-		draw_circle(map.anchor(map.entrance), 2.5, Color(1, 0.9, 0.2))
+		_draw_working_tiles(map)
 	for c in map.pier_approach:
 		draw_polyline(_closed(map.cell_polygon(c)), Color(0.3, 0.9, 1.0, 0.95), 1.0)
 	for c in map.pier_platform:
@@ -125,3 +125,20 @@ func _closed(poly: PackedVector2Array) -> PackedVector2Array:
 	var out := poly.duplicate()
 	out.append(poly[0])
 	return out
+
+
+## The building's working tiles for the current stage: door (red) and counter window (blue) on the walls,
+## delivery point (yellow dot), serving spot (green dot "S") and the waiting spots (green dots 1, 2, 3).
+func _draw_working_tiles(map: IslandMap) -> void:
+	var font := ThemeDB.fallback_font
+	if map.door_cell != IslandMap.NO_CELL:
+		draw_polyline(_closed(map.cell_polygon(map.door_cell)), Color(1, 0.25, 0.2), 2.0)
+		draw_polyline(_closed(map.cell_polygon(map.counter_cell)), Color(0.3, 0.6, 1.0), 2.0)
+	draw_circle(map.anchor(map.entrance), 2.5, Color(1, 0.9, 0.2))
+	if map.serving_cell != IslandMap.NO_CELL:
+		draw_circle(map.anchor(map.serving_cell), 2.5, Color(0.2, 1.0, 0.3))
+		draw_string(font, map.anchor(map.serving_cell) + Vector2(-2, -4), "S", HORIZONTAL_ALIGNMENT_LEFT, -1, 6, Color.WHITE)
+	for i in map.waiting_cells.size():
+		var p := map.anchor(map.waiting_cells[i])
+		draw_circle(p, 2.0, Color(0.2, 1.0, 0.3))
+		draw_string(font, p + Vector2(-1, -4), str(i + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, 6, Color.WHITE)

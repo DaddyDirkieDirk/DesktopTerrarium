@@ -1,0 +1,8 @@
+{
+	"_readme": "The kinds of visitor the bus brings (they never live here, have no job and never go inside). 'weight' is how often a type is rolled; 'budget' is [min, max] coins a visitor arrives with. A visitor with at least one unit's price who 'feels like buying' (Tuning.purchase_chance, raised by the island's appeal) walks to the shop window, waits their turn, buys 1 to Tuning.BUY_UNITS_MAX units at the one fixed price (Tuning.UNIT_PRICE) and leaves with a bag. No tastes, no variety bonus. Add a type here and it appears.",
+	"types": {
+		"local": {"name": "Local", "weight": 4, "budget": [3, 8]},
+		"tourist": {"name": "Tourist", "weight": 3, "budget": [6, 14]},
+		"collector": {"name": "Collector", "weight": 1, "budget": [10, 20]}
+	}
+}

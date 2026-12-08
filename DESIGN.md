@@ -115,8 +115,8 @@ Every island has two reserved plots, guaranteed by `scripts/island_plots.gd` (`I
 always gives the same plots). `IslandShape.generate` only accepts a shape that has both, repairs one that nearly does, and
 falls back to a plain block after 60 failed attempts, so an island can never be without them.
 
-- **Home plot** (north / back rim): a `HOME_PLOT_W` x `HOME_PLOT_D` (4x4) block of flat land plus `HOME_ENTRANCE_ROWS` walkable
-  row(s) in front. The cells behind it are open sky, so the building stands flush on the rim. No cell may be a diagonal edge
+- **Home plot** (north / back rim): a `HOME_PLOT_W` x `HOME_PLOT_D` (4x4) block of flat land plus an L-shaped border of walkable land: `HOME_ENTRANCE_ROWS` row(s) along the south-west (+y) face, where the shop window and its queue are, and `HOME_ENTRANCE_COLS` column(s) along the south-east (+x) face, for the door (a 5x5 block of cells in all). Reserved at the largest stage, so foliage, decorations and fishing spots stay away from it.
+  The cells behind it are open sky, so the building stands flush on the rim. No cell may be a diagonal edge
   piece, and the island must stay one walkable piece with the building in place. Every stage of the home building uses this one
   footprint and one shared canvas (`Home.canvas`, 128x128 by default, set in `content/building/home.json`).
 - **Dock** (south-west): a straight stretch of cliff (`PIER_W` land cells, open sky on the +y side) with a `PIER_W` x `PIER_D`
@@ -137,7 +137,7 @@ Later obstacles (plant pots, decorations) go through `IslandMap.can_block` and `
 (`scripts/ui/home_panel.gd`) is the panel opened by clicking the building.
 
 - **Stages** form a graph: each stage lists `next` (what it can grow into, so the tree branches; the player picks one), `requires`
-  (counts the island must have: `plants`, `creatures`, `fish_caught`), `cost` (resources, spent when construction starts),
+  (counts the island must have: `plants`, `creatures`, `residents`), `cost` (money, spent when construction starts),
   `build_hours` and `layers`. `Home.start` pays and starts; `Home.can_start` checks everything.
 - **Construction time is real play time**: `Terrarium._on_tick` calls `Home.advance(real)` with the tick length clamped to 5 s. It is not
   multiplied by the game-speed button, it keeps counting while the window is minimised, and it never counts while the game is closed
@@ -147,7 +147,9 @@ Later obstacles (plant pots, decorations) go through `IslandMap.can_block` and `
 - **Layers**: a stage draws its `layers` in order: `body`, plus extras such as `windows` (`"when": "night"`) or an `animated` chimney `smoke`.
   Layer art sheet ids are `home.<stage>` (body) and `home.<stage>.<layer>`; with no art a code-drawn placeholder is used. While building,
   `home.construction` (or a scaffold placeholder) is shown. Animated layers stay still when Motion is Off.
-- **Debug panel** (F10, or the Debug button on the home panel): skip 1 min / 10 min / 1 h, complete now, set any stage, +100 fish, reset.
+- **Working tiles** (`layout` in `home.json`, a default for every stage and an optional override per stage; offsets from the plot corner): the **door** (a wall cell on the south-east face) with the **delivery point** in front of it (where residents hand in goods, `IslandMap.entrance`); the **counter** (the shop window, a wall cell on the south-west face) with the **serving spot** in front of it and 2 or 3 **waiting spots** along the same row. `IslandMap.set_layout` turns them into cells (the current stage's, set by `Terrarium._apply_home_layout`); F3 shows them (door red, counter blue, delivery yellow, serving "S", waiting 1-3). `tools/check_generation` checks they are walkable and reachable on 500 islands.
+- **Shop layers**: `shop` (static window and counter) and `shop_awning` (an animated overlay) are layers like any other: art ids `home.<stage>.shop` and `home.<stage>.shop_awning`.
+- **Debug panel** (F10, or the Debug button on the home panel): skip 1 min / 10 min / 1 h, complete now, set any stage, reset, and the economy, shop and visitor controls.
 - **Saving**: the save has a `home` object (`stage`, `building`, `progress`); a save without it starts at the start stage.
 
 ## Bus, visitors and residents
@@ -156,7 +158,7 @@ Later obstacles (plant pots, decorations) go through `IslandMap.can_block` and `
 `Tuning` (`VISIT_*`, `BUS_*`, `CANDIDATE_CHANCE`, `MAX_RESIDENTS`): the first bus 45-90 s after start, then one every 4-8 minutes.
 
 - A visit: `Bus` (`scripts/bus.gd`) slides in to hover past the dock platform's end, passengers (`Person`, `scripts/visitor.gd`) step off
-  one by one, visitors wander 60-120 s and walk back, the bus leaves once they are aboard (after 150 s it calls them back, 30 s later it
+  one by one, visitors wander 60-120 s (or shop first, see "The shop") and walk back, the bus leaves once they are aboard (after 150 s it calls them back, 30 s later it
   leaves regardless). It is drawn in front of everything (`z_index` 100) and only exists during a visit.
 - **One candidate at a time**: if nobody waits and there is room, the first passenger may be a candidate (40%). They walk to the home's
   door and wait, as long as it takes, with a "!" bubble. While one waits, every passenger is just a visitor. Click them: **Welcome**
@@ -166,6 +168,23 @@ Later obstacles (plant pots, decorations) go through `IslandMap.can_block` and `
 - **Saving**: `visits` holds the next-bus timer and the waiting candidate (name, hue, archetype). A visit in progress is not saved.
 - A welcomed candidate is handed to `Residents.adopt` and lives on as a resident (see "Residents").
 - **Debug** (F10 panel): call a bus, call a bus with a candidate, next bus now, clear people, add a resident (random or one of each).
+
+## The shop
+
+The only income. `Shop` (autoload, `scripts/autoload/shop.gd`); visitor types are data (`content/visitors/visitors.json`: weight and a coin
+budget range). Visitors never go inside the building and never use the residents' indoor state.
+
+1. The bus drops visitors; each is rolled once (`Shop.roll_visitor`): a type, a budget, and whether they feel like buying
+   (`Tuning.purchase_chance(appeal)`: 0.6 x (1 + 0.5 x island appeal), at most 0.95; needs at least one unit's price in budget).
+2. A buyer walks to the shop window. One is served at a time at the serving spot; as many as there are waiting spots (2 or 3, from the stage's
+   layout) wait in line. Anyone else wanders for `SHOP_RETRY_WAIT` game seconds and tries once more (`SHOP_RETRIES`), then gives up.
+3. At the counter: the buy pose for `BUY_SECONDS`, then 1 to `BUY_UNITS_MAX` units (limited by budget and stock) at the one price
+   `UNIT_PRICE`. Stock goes down, money goes up, a coin indicator shows and the visitor leaves with a bag (`props.bag`, placeholder drawn).
+4. No stock: a shrug ("?"), and they just wander. Stock is checked on joining and again at the counter.
+5. Clicking the shop window shows the stock readout (a toast); the money counter is in the dock bar.
+
+Everything is event driven (a walk ending, a timer). Island appeal (service workers on duty) only raises the purchase chance. F10 > Debug shows
+the queue and the totals, and "Visitors always buy" forces every visitor to buy.
 
 ## Day and night
 

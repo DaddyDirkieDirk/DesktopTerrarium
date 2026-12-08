@@ -52,10 +52,17 @@ var structure_cells := {}
 ## room to walk around the home and to reach the dock.
 var keep_clear := {}
 ## HOME PLOT (see IslandPlots): origin cell (smallest x and y) of the building footprint, the walkable
-## entrance row(s) in front of it and the cell in front of the door. NO_CELL if the island has none.
+## entrance strip (an L along its south-west and south-east faces) and the cell in front of the door. NO_CELL if the island has none.
 var home_cell := NO_CELL
 var entrance_strip: Array[Vector2i] = []
 var entrance := NO_CELL
+## The building's working tiles for the CURRENT stage (set_layout): the door and the counter (footprint
+## cells on the south-east and south-west walls), the serving spot in front of the counter, the waiting
+## spots (in queue order) and the delivery point in front of the door. `entrance` is the delivery point.
+var door_cell := NO_CELL
+var counter_cell := NO_CELL
+var serving_cell := NO_CELL
+var waiting_cells: Array[Vector2i] = []
 ## DOCK ("pier"): the middle land cell of its approach, the approach cells, and the platform cells.
 ## The platform is open sky in the mask but walkable (nothing can walk off its outer edge).
 var pier_cell := NO_CELL
@@ -459,6 +466,21 @@ func is_reachable(from: Vector2i, to: Vector2i) -> bool:
 
 # ----------------------------------------------------------------- structures
 
+## Positions the door, counter, serving spot, waiting spots and delivery point for a stage's layout
+## ({"door": [dx, dy], ...}, offsets from the plot origin; see Home.layout and Tuning.HOME_LAYOUT_DEFAULT).
+## Every position of every stage must lie in the reserved footprint / strip.
+func set_layout(layout: Dictionary) -> void:
+	if home_cell == NO_CELL:
+		return
+	door_cell = IslandPlots.layout_cell(home_cell, layout["door"])
+	counter_cell = IslandPlots.layout_cell(home_cell, layout["counter"])
+	serving_cell = IslandPlots.layout_cell(home_cell, layout["serving"])
+	entrance = IslandPlots.layout_cell(home_cell, layout["delivery"])
+	waiting_cells.clear()
+	for w in layout["waiting"]:
+		waiting_cells.append(IslandPlots.layout_cell(home_cell, w))
+
+
 ## Places the two plots (IslandPlots finds them on the mask; the island generator made sure they
 ## exist). The home building's footprint is reserved AND blocked (the obstacle layer); its entrance
 ## row, the dock's approach and platform are reserved but walkable; a one-cell ring of land around
@@ -472,6 +494,10 @@ func _place_structures() -> void:
 	pier_platform.clear()
 	home_cell = NO_CELL
 	entrance = NO_CELL
+	door_cell = NO_CELL
+	counter_cell = NO_CELL
+	serving_cell = NO_CELL
+	waiting_cells.clear()
 	pier_cell = NO_CELL
 	var found := IslandPlots.find_both(mask)
 	if found.is_empty():
@@ -486,7 +512,7 @@ func _place_structures() -> void:
 	entrance_strip = IslandPlots.entrance_strip(home_cell)
 	for c in entrance_strip:
 		reserved[c] = true
-	entrance = IslandPlots.entrance_cell(home_cell)
+	set_layout(Tuning.HOME_LAYOUT_DEFAULT)
 	pier_approach = IslandPlots.pier_approach(pier_cell)
 	for c in pier_approach:
 		reserved[c] = true

@@ -124,12 +124,24 @@ const LAND_MAX := 130
 ## ---- The two reserved plots every island has (see IslandPlots). Cells are grid cells.
 ## HOME PLOT: the cat's home building stands on the back (north-east) rim of the island. Every
 ## stage uses the same footprint (HOME_PLOT_W along x, HOME_PLOT_D along y), so upgrades never
-## move or overlap anything; HOME_ENTRANCE_ROWS walkable rows lie in front of it (the +y side)
-## and the door is HOME_ENTRANCE_X cells in from the plot's left.
+## move or overlap anything. Two walkable strips stay clear of everything around it, so the L-shaped
+## border is reserved at the LARGEST stage: HOME_ENTRANCE_ROWS rows along the south-west (+y) face, where
+## the SHOP WINDOW and its queue are, and HOME_ENTRANCE_COLS columns along the south-east (+x) face, where
+## the DOOR and the delivery point are. The exact tiles (door, counter, serving spot, waiting spots,
+## delivery point) are data per stage in content/building/home.json; this is the default.
 const HOME_PLOT_W := 4
 const HOME_PLOT_D := 4
 const HOME_ENTRANCE_ROWS := 1
-const HOME_ENTRANCE_X := 1
+const HOME_ENTRANCE_COLS := 1
+## Cell offsets from the plot's smallest-x, smallest-y corner. door and counter are footprint cells (the
+## building's walls, on the +x and +y faces); serving, waiting and delivery are walkable strip cells.
+const HOME_LAYOUT_DEFAULT := {
+	"door": [3, 2],
+	"counter": [2, 3],
+	"serving": [2, 4],
+	"waiting": [[1, 4], [0, 4], [3, 4]],
+	"delivery": [4, 2],
+}
 ## DOCK (code name "pier", to keep it apart from the HUD dock): a walkable platform of PIER_SIZE
 ## cells (PIER_W along x, PIER_D along y) built out over open sky from a straight south-west cliff.
 const PIER_W := 3  # odd: the platform is centred on its middle approach cell
@@ -349,3 +361,18 @@ const DELIVERY_SECONDS := 0.6
 ## Where the carry prop (a sack; art id "props.sack", placeholder drawn in code) sits relative to the
 ## carrier's feet when facing right (mirrored when facing left).
 const CARRY_PROP_OFFSET := Vector2(5, -4)
+
+
+# ------------------------------------------------------------------ the shop window and visitors buying
+## ONE fixed price per unit (coins), and how many units a buying visitor takes (1 to N, limited by their
+## budget and the stock). Money is earned only like this.
+const UNIT_PRICE := 2
+const BUY_UNITS_MIN := 1
+const BUY_UNITS_MAX := 3
+## Game seconds a visitor spends at the counter (the buy animation), and a shrug when the shelf is empty.
+const BUY_SECONDS := 1.2
+const SHRUG_SECONDS := 1.0
+## A visitor who finds every waiting spot taken wanders for this many game seconds and tries again, at most
+## SHOP_RETRIES times, then gives up and just wanders.
+const SHOP_RETRY_WAIT := 15.0
+const SHOP_RETRIES := 1

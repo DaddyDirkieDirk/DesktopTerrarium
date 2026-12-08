@@ -15,6 +15,7 @@ var _stage_pick: OptionButton
 var _debug_btn: Button
 var _appeal_label: Label
 var _economy_label: Label
+var _shop_label: Label
 
 
 func setup(panel_style: StyleBox) -> void:
@@ -176,6 +177,18 @@ func _build_debug(col: VBoxContainer) -> void:
 		vb.text = entry[0]
 		vb.pressed.connect(entry[1])
 		vrow.add_child(vb)
+	var always := Button.new()
+	always.text = "Visitors always buy"
+	always.toggle_mode = true
+	always.tooltip_text = "Every visitor feels like buying (otherwise Tuning.purchase_chance of the island appeal)."
+	always.toggled.connect(func(on: bool) -> void: Shop.debug_always_buy = on)
+	vrow.add_child(always)
+	_shop_label = Label.new()
+	_shop_label.modulate = Color(1, 1, 1, 0.8)
+	_shop_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_shop_label.custom_minimum_size = Vector2(400, 0)
+	_debug_box.add_child(_shop_label)
+	Shop.sale.connect(func(_u: int, _m: int) -> void: _update_shop())
 	var rrow := HBoxContainer.new()
 	_debug_box.add_child(rrow)
 	var add_one := Button.new()
@@ -223,6 +236,12 @@ func _build_debug(col: VBoxContainer) -> void:
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	note.custom_minimum_size = Vector2(400, 0)
 	_debug_box.add_child(note)
+
+
+## The shop's queue and the sales so far.
+func _update_shop() -> void:
+	if _shop_label != null:
+		_shop_label.text = Shop.debug_text()
 
 
 ## Stock, cap, fill level and money (the player only ever sees the money).
@@ -280,6 +299,7 @@ func _refresh() -> void:
 		return
 	_update_appeal()
 	_update_economy()
+	_update_shop()
 	var cur := Home.current()
 	_title.text = str(cur.get("name", "Home"))
 	_desc.text = str(cur.get("description", ""))

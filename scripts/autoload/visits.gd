@@ -137,7 +137,11 @@ func _unload_one(as_candidate: bool) -> void:
 		v.wait_at_door()
 	else:
 		v.stay_left = _rng.randf_range(Tuning.VISIT_STAY_MIN, Tuning.VISIT_STAY_MAX)
-		v.start_wandering()
+		Shop.roll_visitor(v, _rng)
+		if v.shopper:
+			Shop.join(v)
+		else:
+			v.start_wandering()
 	changed.emit()
 
 
@@ -267,6 +271,7 @@ func _clear_lane() -> void:
 
 ## The island is being cleared or replaced: drop every node (the records stay for set_state).
 func reset_scene() -> void:
+	Shop.reset_scene()
 	for v in visitors:
 		if is_instance_valid(v):
 			v.queue_free()

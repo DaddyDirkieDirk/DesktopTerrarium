@@ -15,6 +15,8 @@ signal manual_placement_changed
 signal layout_changed
 ## The player clicked the home building.
 signal home_clicked
+## The shop window was clicked: the HUD shows the stock readout.
+signal shop_clicked
 
 const GRID := Tuning.GRID
 const TILE := Tuning.TILE
@@ -76,7 +78,9 @@ func _ready() -> void:
 	add_child(_tick)
 	_last_tick_ms = Time.get_ticks_msec()
 	Home.counts_provider = home_counts
+	Home.changed.connect(_apply_home_layout)
 	Visits.attach(self)
+	Shop.attach(self)
 	Residents.attach(self)
 
 
@@ -491,6 +495,10 @@ func _input(event: InputEvent) -> void:
 			person.clicked()
 			return
 		if held == null and home_building != null and home_building.visible \
+				and home_building.shop_hit_test(get_local_mouse_position()):
+			shop_clicked.emit()
+			return
+		if held == null and home_building != null and home_building.visible \
 				and home_building.hit_test(get_local_mouse_position()):
 			home_clicked.emit()
 			return
@@ -650,6 +658,9 @@ func _info_text() -> String:
 	var who: Person = Visits.hit_visitor(get_local_mouse_position()) if not _over_ui(get_viewport().get_mouse_position()) else null
 	if who != null:
 		return who.status_text()
+	if home_building != null and home_building.visible and not _over_ui(get_viewport().get_mouse_position()) \
+			and home_building.shop_hit_test(get_local_mouse_position()):
+		return "Shop window. Click to see the stock."
 	if home_building != null and home_building.visible and not _over_ui(get_viewport().get_mouse_position()) \
 			and home_building.hit_test(get_local_mouse_position()):
 		return "%s. Click to open." % Home.current().get("name", "Home")
@@ -932,6 +943,13 @@ var home_building: HomeBuilding
 var last_load := {"dropped": 0, "coast_changed": false}
 
 
+## The building's working tiles (door, counter, serving and waiting spots, delivery point) follow the
+## stage that stands now; the strips around the building are reserved for all of them.
+func _apply_home_layout() -> void:
+	if map.home_cell != IslandMap.NO_CELL:
+		map.set_layout(Home.layout())
+
+
 ## Puts the home building on its plot (or removes it if the island has none).
 func _place_home() -> void:
 	if home_building == null:
@@ -942,6 +960,7 @@ func _place_home() -> void:
 	home_building.set_process(has)
 	if has:
 		home_building.position = HomeBuilding.stand_position(map.home_cell)
+		_apply_home_layout()
 	home_building.queue_redraw()
 
 
