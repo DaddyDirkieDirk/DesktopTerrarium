@@ -1,25 +1,13 @@
 extends Node
-## One JSON save file holding the island, time and journal.
+## One JSON save file holding the island, time, residents, building and economy.
 ##
-## Format version history (Tuning.SAVE_VERSION):
-##   1  hand-placed terrarium (no seed, no decorations)
-##   2  seeded island with decorations, spawn counters and a `saved_at` timestamp (7x7 square)
-##   3  bigger square island (12x12 grid), windmill tier (the windmill was removed later; old tiers are ignored)
-##   4  irregular island: the land mask is stored (`terrarium.land`). Early builds of this format
-##      still wrote version 3 together with the mask; those load as is.
-##   5  the home plot and dock (every island has both; the coast may be adjusted to make room), the growing
-##      home building (`home`), the bus (`visits`: next-bus timer, waiting candidate), residents
-##      (`residents`: people, plus the cat's state under `residents.cat` instead of `terrarium.cat`) and
-##      the day/night cycle's 20-minute day. The windmill and flour are gone.
-## Saves from versions 2 and 3 are migrated: the old file is archived, the island is regenerated
-## from its seed in the new shape, and plants, critters, journal, resources and the
-## clock carry over. Version 1 has no seed, so only the journal, resources and clock carry over.
-## A version 4 save keeps its island, plants, critters, cat, journal, resources and clock; the old file is
-## archived as terrarium_save.v4.bak.json and a message says what the new plots changed.
+## Format version history (Tuning.SAVE_VERSION). Older saves are NOT converted: loading one shows a message
+## and starts a fresh game (the file is replaced by the next save).
+##   6  the single economy: `economy` {stock, money} replaces `inventory`; people have a `look` and a pool
+##      entry id (`archetype`); no fish species, no resource costs.
+##   5  and older: not loadable any more.
 ## Saves from a newer game and unreadable files are archived and ignored.
 
-## Edge length of the square grid each old version used (for placing plants on the new island).
-const OLD_GRID := {2: 7, 3: 12}
 
 const PATH := "user://terrarium_save.json"
 
@@ -28,7 +16,7 @@ var terrarium: Terrarium
 var path := PATH
 var window_pos: Variant = null  # [x, y] from the save file, if any
 var saved_at := 0.0  # unix time of the last save, for offline progress
-## A message for the player after loading (migration, corrupt file). Empty if none.
+## A message for the player after loading (old save, corrupt file). Empty if none.
 var notice := ""
 
 var _timer: Timer
@@ -59,7 +47,7 @@ func save_game() -> bool:
 		"saved_at": Time.get_unix_time_from_system(),
 		"time": TimeSystem.get_state(),
 		"journal": Journal.get_state(),
-		"inventory": Inventory.get_state(),
+		"economy": Economy.get_state(),
 		"home": Home.get_state(),
 		"visits": Visits.get_state(),
 		"residents": Residents.get_state(),
@@ -98,44 +86,24 @@ func load_game() -> bool:
 		var kept := _archive("newer-v%d" % version)
 		notice = "That save is from a newer version of the game, so it was set aside as %s. Started a new island." % kept
 		return false
-	# Versions 2 and 3 are square islands: regenerate the island in the new shape (see _migrate).
-	var island_has_mask: bool = parsed.get("terrarium", {}).has("land")
-	if version < 4 and not (version == 3 and island_has_mask):
-		return _migrate(parsed, version)
-
-	# Version 4 (and a version 3 that already holds a land mask, written by that island format before
-	# its version bump) is the same island, but it predates the home plot and the dock: the coast may be
-	# adjusted a little to make room, plants on reserved cells are dropped, and the home building, the
-	# bus, residents and the cat's place in the residents save are new. Keep the untouched file first.
-	var from_old := version < Tuning.SAVE_VERSION
-	var archived := _archive("v%d" % version) if from_old else ""
+	# Saves from an older version are not converted (and not kept): say so and start a fresh game. The
+	# unreadable-file and newer-version cases above archive the file; this one is simply replaced by the next save.
+	if version < Tuning.SAVE_VERSION:
+		notice = "That save is from an older version of the game and cannot be loaded, so a new game was started."
+		return false
 	saved_at = float(parsed.get("saved_at", 0.0))
 	TimeSystem.set_state(parsed.get("time", {}))
 	Journal.set_state(parsed.get("journal", []))
-	Inventory.set_state(parsed.get("inventory", {}))
 	Home.set_state(parsed.get("home", {}))
+	Economy.set_state(parsed.get("economy", {}))  # after Home: the building's stage sets the store's cap
 	var island: Dictionary = parsed.get("terrarium", {})
 	var cat_state := Residents.saved_cat(parsed)
 	if not cat_state.is_empty():
-		island["cat"] = cat_state  # version 5 keeps the cat with the other residents
+		island["cat"] = cat_state
 	terrarium.set_state(island)
-	Residents.set_state(parsed.get("residents", {}), parsed.get("visits", {}).get("residents", []))
+	Residents.set_state(parsed.get("residents", {}))
 	Visits.set_state(parsed.get("visits", {}))
-	if from_old:
-		notice = _plots_notice(archived)
-		save_game.call_deferred()  # write the new format once the window is back where it was
 	return true
-
-
-## The message after loading a version 4 save: what the new home plot and dock changed.
-func _plots_notice(archived: String) -> String:
-	var s := "The island now has a home plot at the back and a dock at the front."
-	if bool(terrarium.last_load.get("coast_changed", false)):
-		s += " Part of the coast was reshaped to fit them."
-	var dropped := int(terrarium.last_load.get("dropped", 0))
-	if dropped > 0:
-		s += " %d plants or critters had to make room." % dropped
-	return s + " Your old save is archived as %s." % archived
 
 
 ## Copies the current save to terrarium_save.<tag>.bak.json and returns its file name.
@@ -147,23 +115,3 @@ func _archive(tag: String) -> String:
 	return file_name
 
 
-## Brings a save from an older version onto the current format. Returns true if an island was
-## carried over (the caller then loads nothing more); false means a new island is needed.
-func _migrate(parsed: Dictionary, version: int) -> bool:
-	var archived := _archive("v%d" % version)
-	TimeSystem.set_state(parsed.get("time", {}))
-	Journal.set_state(parsed.get("journal", []))
-	Inventory.set_state(parsed.get("inventory", {}))
-	Home.set_state(parsed.get("home", {}))
-	var island: Dictionary = parsed.get("terrarium", {})
-	if not OLD_GRID.has(version) or not island.has("seed"):
-		notice = "The game was updated: your journal, resources and clock were kept and a new island was made. Your old save is archived as %s." % archived
-		return false
-	saved_at = float(parsed.get("saved_at", 0.0))
-	var result := terrarium.migrate_state(island, int(OLD_GRID[version]))
-	notice = "The island has a new natural shape! Your %d plants (and their critters) moved over to it, and your journal and resources carried over." % int(result["kept"])
-	if int(result["dropped"]) > 0:
-		notice += " %d plants had no room left." % int(result["dropped"])
-	notice += " The old save is archived as %s." % archived
-	save_game.call_deferred()  # write the new format once the window is back where it was
-	return true

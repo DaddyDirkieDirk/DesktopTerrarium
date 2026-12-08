@@ -13,7 +13,8 @@ extends Resident
 ## art gives that animation more than one frame).
 
 signal reacted
-signal caught(fish: FishData)
+const CATCH_COLOR := Color(0.6, 0.85, 1.0)
+signal caught(units: int)  # a catch came up; `units` went into the store (0 if it was full)
 
 enum State { IDLE, WANDER, WALK_TO_SPOT, FISH, NAP, REACT }
 
@@ -360,37 +361,23 @@ func hook_local() -> Vector2:
 
 
 func _catch() -> void:
-	var fish := Content.pick_fish(_rng, TimeSystem.is_night())
-	Inventory.record_catch(fish)
+	# One catch is one unit of the single resource, times this job's yield (jobs.json "fishing").
+	var added := Economy.add_stock(int(Residents.job_for("cat").get("yield", 1)))
 	mood = minf(1.0, mood + 0.04)
 	var at := position + hook_local()
-	terrarium.spawn_fx("fish_pop", at, {"color": fish.color, "text": "+%d" % fish.value, "dir": -facing})
-	if fish.rarity >= Tuning.FISH_TOAST_MIN_RARITY:
-		terrarium.toast.emit("%s caught a %s! (%s)" % [display_name, fish.display_name, fish.rarity_name()])
-		terrarium.spawn_fx("sparkle", at)
+	terrarium.spawn_fx("fish_pop", at, {"color": CATCH_COLOR, "text": ("+%d" % added) if added > 0 else "full", "dir": -facing})
 	Sfx.play("fish_catch")
-	caught.emit(fish)
+	caught.emit(added)
 
 
-## Fishing while the game was closed: she spends a share of the time fishing and
-## lands catches at the normal rate. Returns {"count", "fish", "best"}.
+## Fishing while the game was closed: she spends a share of the time fishing and lands catches at the
+## normal rate, as far as the store has room. Returns {"count": catches, "units": units stored}.
+## (Phase 7 reworks offline production for every resident.)
 func simulate_offline(game_seconds: float) -> Dictionary:
 	var cycle := (Tuning.FISH_WAIT_MIN + Tuning.FISH_WAIT_MAX) * 0.5 + Tuning.FISH_BITE_SECONDS
 	var n := mini(int(game_seconds * Tuning.FISH_OFFLINE_FRACTION / cycle), Tuning.FISH_OFFLINE_MAX_CATCHES)
-	var total := 0
-	var best: FishData = null
-	var counts := {}
-	var by_id := {}
-	for i in n:
-		var fish := Content.pick_fish(_rng, _rng.randf() < 0.4)  # roughly the night share
-		counts[fish.id] = int(counts.get(fish.id, 0)) + 1
-		by_id[fish.id] = fish
-		total += fish.value
-		if best == null or fish.rarity > best.rarity or (fish.rarity == best.rarity and fish.value > best.value):
-			best = fish
-	if n > 0:
-		Inventory.record_catches(counts, by_id)  # one update, not one per catch
-	return {"count": n, "fish": total, "best": best}
+	var per := int(Residents.job_for("cat").get("yield", 1))
+	return {"count": n, "units": Economy.add_stock(n * per) if n > 0 else 0}
 
 
 func _drift_mood(game_seconds: float) -> void:

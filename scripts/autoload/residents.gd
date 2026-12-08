@@ -186,15 +186,16 @@ func appeal() -> float:
 
 # ------------------------------------------------------------------ production hooks
 
-## True while resource jobs should not start (the store is full; Phase 3 sets this). Service jobs ignore it.
+## True while resource jobs should not start: the store is full and has not yet dropped below the resume
+## threshold (Economy). Service jobs ignore it.
 func resource_jobs_paused() -> bool:
-	return false
+	return Economy.jobs_paused()
 
 
-## A resident finished a resource cycle worth `units`. For now they go straight to the fish count; Phase 2
-## replaces this with the single pooled stock.
-func produce(_p: Person, units: int) -> void:
-	Inventory.add("fish", units)
+## A resident finished a resource cycle worth `units`; they go straight into the store (Phase 3 makes
+## residents carry them to the door first). Returns how many fitted.
+func produce(_p: Person, units: int) -> int:
+	return Economy.add_stock(units)
 
 # ------------------------------------------------------------------ registry
 
@@ -311,8 +312,7 @@ func get_state() -> Dictionary:
 	return {"people": list, "next_id": _next_id, "cat": cat_state}
 
 
-## `legacy` is the old Phase-3 list of residents (visits.residents) that earlier saves hold.
-func set_state(d: Dictionary, legacy := []) -> void:
+func set_state(d: Dictionary) -> void:
 	reset_scene()
 	_next_id = int(d.get("next_id", 1))
 	if terrarium == null:
@@ -327,19 +327,10 @@ func set_state(d: Dictionary, legacy := []) -> void:
 			at = terrarium.map.anchor(c)
 		spawn_person(str(r.get("name", "Resident")), float(r.get("hue", 0.5)), str(r.get("archetype", "")), at,
 			str(r.get("id", "")), str(r.get("look", "")))
-	if list.is_empty():
-		for r in legacy:
-			var cc: Array = r.get("cell", [])
-			var c2 := Vector2i(int(cc[0]), int(cc[1])) if cc.size() == 2 else terrarium.map.entrance
-			c2 = terrarium.map.nearest_walkable(c2)
-			if c2 != IslandMap.NO_CELL:
-				spawn_person(str(r.get("name", "Resident")), float(r.get("hue", 0.5)), "",
-					terrarium.map.anchor(c2))
 	changed.emit()
 
 
-## The cat's saved state from a whole save dictionary: `residents.cat` (version 5), or nothing (older
-## saves keep her inside `terrarium.cat`, which Terrarium.set_state still reads).
+## The cat's saved state from a whole save dictionary (`residents.cat`), or empty.
 func saved_cat(save: Dictionary) -> Dictionary:
 	var res: Dictionary = save.get("residents", {})
 	var c: Variant = res.get("cat", {})

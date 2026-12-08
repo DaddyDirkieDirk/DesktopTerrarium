@@ -26,7 +26,7 @@ var stage := "tent"        # the stage that stands now
 var building := ""         # stage under construction, "" when none
 var progress := 0.0        # play seconds spent on `building`
 
-## Returns {"plants": n, "creatures": n}; the Terrarium sets this. Fish caught comes from Inventory.
+## Returns {"plants": n, "creatures": n}; the Terrarium sets this.
 var counts_provider := Callable()
 
 var _emit_acc := 0.0
@@ -79,7 +79,8 @@ func _fill(id: String, e: Dictionary) -> Dictionary:
 		"name": str(e.get("name", id.capitalize())),
 		"description": str(e.get("description", "")),
 		"requires": e.get("requires", {}),
-		"cost": e.get("cost", {}),
+		"cost": maxi(0, int(e.get("cost", 0))),
+		"storage_cap": clampi(int(e.get("storage_cap", Tuning.STORAGE_CAP_DEFAULT)), 1, Tuning.STOCK_HARD_MAX),
 		"build_hours": maxf(0.0, float(e.get("build_hours", 0.0))),
 		"next": next,
 		"layers": layers,
@@ -114,11 +115,8 @@ func foot_below() -> float:
 
 func _count(key: String) -> int:
 	match key:
-		"fish_caught":
-			var n := 0
-			for id in Inventory.caught:
-				n += int(Inventory.caught[id])
-			return n
+		"residents":
+			return Residents.members.size()
 		"plants", "creatures":
 			if counts_provider.is_valid():
 				return int((counts_provider.call() as Dictionary).get(key, 0))
@@ -145,19 +143,16 @@ func requirements_met(id: String) -> bool:
 
 func can_start(id: String) -> bool:
 	return building == "" and options().has(id) and requirements_met(id) \
-		and Inventory.can_afford(stage_data(id).get("cost", {}))
+		and Economy.can_afford(int(stage_data(id)["cost"]))
 
 
 static func requirement_text(r: Dictionary) -> String:
-	var label: String = {"plants": "plants", "creatures": "critters", "fish_caught": "fish caught"}.get(r["key"], r["key"])
+	var label: String = {"plants": "plants", "creatures": "critters", "residents": "residents"}.get(r["key"], r["key"])
 	return "%d / %d %s" % [mini(r["have"], r["need"]), r["need"], label]
 
 
-static func cost_text(cost: Dictionary) -> String:
-	var parts := PackedStringArray()
-	for id in cost:
-		parts.append("%d %s" % [int(cost[id]), str(id)])
-	return ", ".join(parts) if not parts.is_empty() else "free"
+static func cost_text(cost: int) -> String:
+	return Economy.money_text(cost) if cost > 0 else "free"
 
 
 # ------------------------------------------------------------------ construction
@@ -166,7 +161,7 @@ static func cost_text(cost: Dictionary) -> String:
 func start(id: String) -> bool:
 	if not can_start(id):
 		return false
-	Inventory.spend(stage_data(id).get("cost", {}))
+	Economy.spend(int(stage_data(id)["cost"]))
 	building = id
 	progress = 0.0
 	changed.emit()

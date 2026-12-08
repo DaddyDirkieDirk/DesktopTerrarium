@@ -101,12 +101,7 @@ func _catch_up_offline() -> String:
 		minutes / 60, minutes % 60]
 	var fished: Dictionary = _terrarium.cat.simulate_offline(counted)
 	if fished["count"] > 0:
-		message += "\n%s caught %d fish while you were gone" % [_terrarium.cat.display_name, fished["fish"]]
-		var best: FishData = fished["best"]
-		if best != null and best.rarity >= Tuning.FISH_TOAST_MIN_RARITY:
-			message += ", including a %s!" % best.display_name
-		else:
-			message += "."
+		message += "\n%s caught %d %s while you were gone." % [_terrarium.cat.display_name, fished["units"], Tuning.UNIT_NAME]
 	return message
 
 

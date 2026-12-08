@@ -223,7 +223,7 @@ const OFFLINE_STEP := 30.0
 const OFFLINE_MIN_NOTICE := 60.0
 
 # -------------------------------------------------------------------- saving
-const SAVE_VERSION := 5
+const SAVE_VERSION := 6
 const AUTOSAVE_INTERVAL := 30.0
 
 # ----------------------------------------------------------------------- cat
@@ -265,8 +265,6 @@ const FISH_WAIT_MAX := 14.0
 const FISH_BITE_SECONDS := 1.2
 ## How far the line hangs below the rod tip.
 const FISH_LINE_LENGTH := 80.0 * TILE_SCALE
-## Rare and better catches get a message (0 common, 1 uncommon, 2 rare, 3 legendary).
-const FISH_TOAST_MIN_RARITY := 2
 ## Offline fishing: the share of away time the cat spends fishing, and a safety cap.
 const FISH_OFFLINE_FRACTION := 0.3
 const FISH_OFFLINE_MAX_CATCHES := 600
@@ -326,3 +324,17 @@ const PURCHASE_CHANCE_MAX := 0.95
 
 static func purchase_chance(appeal: float) -> float:
 	return minf(PURCHASE_CHANCE_MAX, PURCHASE_CHANCE_BASE * (1.0 + APPEAL_PURCHASE_BONUS * clampf(appeal, 0.0, 1.0)))
+
+
+# ------------------------------------------------------------------ economy (see Economy)
+## The names the player sees. The ONLY place they are written: rename them here.
+const UNIT_NAME := "fish"
+const CURRENCY_NAME := "coins"
+## Store size when a building stage does not say (`storage_cap` in home.json), and the cap nothing can exceed.
+const STORAGE_CAP_DEFAULT := 20
+const STOCK_HARD_MAX := 200
+## Fill levels for a future pallet (or any stock display): `Economy.stock_fill_changed` reports how many of
+## these thresholds (fractions of the cap) the stock has reached: 0 = empty, 4 = full.
+const STOCK_LEVELS: Array[float] = [0.25, 0.5, 0.75, 1.0]
+## Once full, resource jobs resume only when the stock falls below this share of the cap (no flip-flopping).
+const STORE_RESUME_FRACTION := 0.9

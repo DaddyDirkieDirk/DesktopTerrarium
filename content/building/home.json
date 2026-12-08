@@ -1,11 +1,12 @@
 {
-	"_readme": "The home building. Every stage shares one 4x4-tile footprint and one canvas. 'canvas' is [width, height] in px: width should stay 128 (4 tiles); height may be raised (power of two: 128, 256) if the art is taller. Pivot = (width/2, height-32), sort line = bottom of the canvas. Change a number here and everything follows; no code changes.",
+	"_readme": "The home building. Per stage: cost is MONEY, storage_cap is how many units the store holds (never above Tuning.STOCK_HARD_MAX). Every stage shares one 4x4-tile footprint and one canvas. 'canvas' is [width, height] in px: width should stay 128 (4 tiles); height may be raised (power of two: 128, 256) if the art is taller. Pivot = (width/2, height-32), sort line = bottom of the canvas. Change a number here and everything follows; no code changes.",
 	"canvas": [128, 128],
 	"start": "tent",
 	"stages": {
 		"tent": {
 			"name": "Tent",
 			"description": "A patched canvas tent. Cosy enough for one cat.",
+			"storage_cap": 20,
 			"next": ["cabin", "fishing_hut"],
 			"layers": [
 				{"id": "body"}
@@ -15,7 +16,8 @@
 			"name": "Wooden cabin",
 			"description": "Four proper walls and a roof that does not drip.",
 			"requires": {"plants": 3},
-			"cost": {"fish": 15},
+			"cost": 40,
+			"storage_cap": 40,
 			"build_hours": 0.25,
 			"next": ["cottage", "workshop"],
 			"layers": [
@@ -26,8 +28,9 @@
 		"fishing_hut": {
 			"name": "Fishing hut",
 			"description": "Nets on the wall, a lantern on the porch. Smells of fish.",
-			"requires": {"fish_caught": 20},
-			"cost": {"fish": 15},
+			"requires": {"residents": 2},
+			"cost": 40,
+			"storage_cap": 60,
 			"build_hours": 0.25,
 			"next": ["lighthouse"],
 			"layers": [
@@ -39,7 +42,8 @@
 			"name": "Garden cottage",
 			"description": "Climbing vines, a window box and a smoking chimney.",
 			"requires": {"plants": 8, "creatures": 2},
-			"cost": {"fish": 60},
+			"cost": 150,
+			"storage_cap": 80,
 			"build_hours": 0.5,
 			"next": [],
 			"layers": [
@@ -52,7 +56,8 @@
 			"name": "Workshop",
 			"description": "A bench, a forge and a lot of half-finished ideas.",
 			"requires": {"plants": 8},
-			"cost": {"fish": 60},
+			"cost": 150,
+			"storage_cap": 80,
 			"build_hours": 0.5,
 			"next": [],
 			"layers": [
@@ -64,8 +69,9 @@
 		"lighthouse": {
 			"name": "Lighthouse",
 			"description": "A tall white tower. Its light sweeps the clouds all night.",
-			"requires": {"fish_caught": 100},
-			"cost": {"fish": 80},
+			"requires": {"residents": 4},
+			"cost": 200,
+			"storage_cap": 120,
 			"build_hours": 1.0,
 			"next": [],
 			"layers": [

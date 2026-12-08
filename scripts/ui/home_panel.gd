@@ -14,6 +14,7 @@ var _debug_box: VBoxContainer
 var _stage_pick: OptionButton
 var _debug_btn: Button
 var _appeal_label: Label
+var _economy_label: Label
 
 
 func setup(panel_style: StyleBox) -> void:
@@ -63,7 +64,7 @@ func setup(panel_style: StyleBox) -> void:
 	_build_debug(col)
 
 	Home.changed.connect(_refresh)
-	Inventory.changed.connect(_refresh)
+	Economy.changed.connect(_refresh)
 	Home.completed.connect(func(_id: String) -> void: _refresh())
 	visibility_changed.connect(_refresh)
 	# While open, the progress and the requirement counts refresh every few seconds.
@@ -111,14 +112,43 @@ func _build_debug(col: VBoxContainer) -> void:
 	row.add_child(set_btn)
 	var row2 := HBoxContainer.new()
 	_debug_box.add_child(row2)
-	var fish := Button.new()
-	fish.text = "+100 fish"
-	fish.pressed.connect(func() -> void: Inventory.add("fish", 100))
-	row2.add_child(fish)
 	var reset := Button.new()
 	reset.text = "Reset building"
 	reset.pressed.connect(Home.debug_reset)
 	row2.add_child(reset)
+	var el := Label.new()
+	el.text = "Debug: economy (stock and money)"
+	_debug_box.add_child(el)
+	_economy_label = Label.new()
+	_economy_label.modulate = Color(1, 1, 1, 0.8)
+	_debug_box.add_child(_economy_label)
+	var erow := HBoxContainer.new()
+	_debug_box.add_child(erow)
+	var eco_buttons := [
+		["+10 stock", func() -> void: Economy.debug_add_stock(10)],
+		["-10 stock", func() -> void: Economy.debug_add_stock(-10)],
+		["Fill store", func() -> void: Economy.debug_add_stock(Economy.capacity())],
+		["Empty store", func() -> void: Economy.debug_add_stock(-Economy.stock)],
+	]
+	for entry in eco_buttons:
+		var eb := Button.new()
+		eb.text = entry[0]
+		eb.pressed.connect(entry[1])
+		erow.add_child(eb)
+	var erow2 := HBoxContainer.new()
+	_debug_box.add_child(erow2)
+	var eco_buttons2 := [
+		["+50 coins", func() -> void: Economy.add_money(50)],
+		["-50 coins", func() -> void: Economy.add_money(-50)],
+		["Cap +20", func() -> void: Economy.debug_set_cap_bonus(Economy.debug_cap_bonus + 20)],
+		["Cap reset", func() -> void: Economy.debug_set_cap_bonus(0)],
+	]
+	for entry in eco_buttons2:
+		var eb2 := Button.new()
+		eb2.text = entry[0]
+		eb2.pressed.connect(entry[1])
+		erow2.add_child(eb2)
+	Economy.stock_fill_changed.connect(func(_f: float, _l: int) -> void: _update_economy())
 	var vl := Label.new()
 	vl.text = "Debug: bus and visitors"
 	_debug_box.add_child(vl)
@@ -184,6 +214,22 @@ func _build_debug(col: VBoxContainer) -> void:
 	_debug_box.add_child(note)
 
 
+## Stock, cap, fill level and money (the player only ever sees the money).
+func _update_economy() -> void:
+	if _economy_label != null:
+		_economy_label.text = "Stock %d / %d %s (fill %d%%, level %d of %d)%s, money %s" % [Economy.stock, Economy.capacity(),
+			Tuning.UNIT_NAME, roundi(Economy.fill() * 100.0), _fill_level(), Tuning.STOCK_LEVELS.size(),
+			", jobs paused" if Economy.jobs_paused() else "", Economy.money_text(Economy.money)]
+
+
+func _fill_level() -> int:
+	var n := 0
+	for t in Tuning.STOCK_LEVELS:
+		if Economy.fill() >= t - 0.0001:
+			n += 1
+	return n
+
+
 ## The hidden island appeal and what it does to a visitor's chance to buy (Phase 4).
 func _update_appeal() -> void:
 	if _appeal_label != null:
@@ -222,6 +268,7 @@ func _refresh() -> void:
 	if not visible:
 		return
 	_update_appeal()
+	_update_economy()
 	var cur := Home.current()
 	_title.text = str(cur.get("name", "Home"))
 	_desc.text = str(cur.get("description", ""))
@@ -243,7 +290,7 @@ func _option_row(id: String) -> Control:
 	var d := Home.stage_data(id)
 	var box := VBoxContainer.new()
 	var name_l := Label.new()
-	name_l.text = "%s - %s, %s" % [d["name"], Home.cost_text(d["cost"]), _hours_text(float(d["build_hours"]) * 3600.0)]
+	name_l.text = "%s - %s, %s" % [d["name"], Home.cost_text(int(d["cost"])), _hours_text(float(d["build_hours"]) * 3600.0)]
 	box.add_child(name_l)
 	var info := Label.new()
 	info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -254,8 +301,8 @@ func _option_row(id: String) -> Control:
 	var reqs := PackedStringArray()
 	for r in Home.requirement_status(id):
 		reqs.append(("[x] " if r["ok"] else "[ ] ") + Home.requirement_text(r))
-	if not Inventory.can_afford(d["cost"]):
-		reqs.append("[ ] need %s" % Home.cost_text(d["cost"]))
+	if not Economy.can_afford(int(d["cost"])):
+		reqs.append("[ ] need %s" % Home.cost_text(int(d["cost"])))
 	if not reqs.is_empty():
 		var rl := Label.new()
 		rl.text = "   ".join(reqs)

@@ -82,14 +82,26 @@ caps frames at `HIDDEN_FPS`.
 ## Fishing
 
 At a side corner the cat sits with a rod; the line and bobber hang below the island in open air. While in the FISH state
-a bite timer fires after a random wait (`FISH_WAIT_MIN/MAX`, game seconds), a short tug animation plays, and a fish is
-drawn from `Content.pick_fish` (weighted by rarity; some fish are more common at night). A catch calls
-`Inventory.record_catch` (adds the fish's `value` to the "fish" resource and bumps the catch log), pops a fish effect and
-plays the `fish_catch` sound hook. Rare catches also show a toast. Offline, fishing is simulated at
-`FISH_OFFLINE_FRACTION` of the counted time, capped by `FISH_OFFLINE_MAX_CATCHES`. Fish types are `.tres` files in
-`content/fish/`. The cat's state, position and timers are saved and restored on launch.
+a bite timer fires after a random wait (`FISH_WAIT_MIN/MAX`, game seconds) and a short tug animation plays. A catch is ONE unit of the
+single resource (times the `fishing` job's `yield` in `content/residents/jobs.json`): `Economy.add_stock` puts it in the store, a fish
+effect pops ("full" if the store had no room) and the `fish_catch` sound hook plays. There are no fish species any more. Offline, fishing
+is simulated at `FISH_OFFLINE_FRACTION` of the counted time, capped by `FISH_OFFLINE_MAX_CATCHES` and by the store's room (Phase 7 reworks
+offline production). The cat's state, position and timers are saved and restored on launch.
 
-`Inventory` (autoload) holds resources and the catch log; `can_afford` / `spend` are for upgrade costs in Phase 4.
+## Economy
+
+One resource and one currency (`scripts/autoload/economy.gd`, `Economy`):
+- **Stock**: every unit any resident produces is the same unit (named by `Tuning.UNIT_NAME`). One number with a **cap** that comes from the
+  building stage (`storage_cap` in `home.json`: tent 20, cabin 40, fishing hut 60, cottage 80, workshop 80, lighthouse 120; hard maximum
+  `Tuning.STOCK_HARD_MAX` = 200). `add_stock` returns how many fitted. When the store fills, `store_full` fires and `jobs_paused()` turns on
+  (resource jobs wait; service jobs never do); it turns off, with `space_available`, once the stock falls below `Tuning.STORE_RESUME_FRACTION`
+  (90%) of the cap.
+- **Money** (`Tuning.CURRENCY_NAME`): the only number the player sees (small counter in the dock bar). Visitors buying is the only income
+  (Phase 4); building stages are paid in money (`cost` in `home.json`).
+- **Stock display hook** (deferred art): `Economy.stock_fill_changed(fraction, level)` fires when the fill crosses one of
+  `Tuning.STOCK_LEVELS` (25/50/75/100%), so a pallet can swap sprites without touching the economy.
+- Stock is not a permanent counter: F10 > Debug shows it (with the cap, level and money, and buttons to add or remove stock and money and to
+  change the cap).
 
 **Window mask note:** on Windows the click-through mask is a window region, which clips drawing as well as input.
 Everything visible (cat, rod, line, the home building, the bus) must fit inside `Terrarium.mask_polygon()`; tune `MASK_*` in `Tuning`.
@@ -194,8 +206,7 @@ clicked (cat included), what to save. The **Residents panel** (R, or the HUD but
 - **Looks** (each pool entry names one): each person has a `look`, one of the `people.<look>.*` sprite sheets (see ART_GUIDE.md). A
   candidate wears their pool entry's look, a plain visitor gets one nobody has yet when one is free. Saved as `look`; old saves get one from the name.
 - **A new resident** is a welcomed candidate (a pool person who does not live here yet; their job and description are in the prompt) or a debug add.
-- **Saving**: the save has a `residents` object (`people`: id, name, hue, archetype, position; `next_id`). The cat is still saved inside
-  `terrarium.cat`; Phase 6's save migration will fold her in. Saves from Phase 3 that listed residents under `visits` are imported.
+- **Saving**: the save has a `residents` object (`people`: id, name, hue, archetype (the pool entry id), look, position; `next_id`). The cat is saved under `residents.cat`.
 - Cost: nothing runs per frame for a resident who is standing; a walking one repaints while it moves.
 
 ## Island shape
@@ -271,30 +282,17 @@ when it can (F6 reloads manifest and images while the game runs) and through the
 - `residents`: the people who live here (id, name, hue, archetype, position), `next_id`, and the **cat's state** (`residents.cat`);
 - `home`: the home building (`stage`, `building`, construction `progress` in play seconds);
 - `visits`: the next-bus timer and the waiting candidate (name, hue, archetype);
-- `time` (day fraction, day count, speed, lamp), `journal`, `inventory`, `window_pos` and a `saved_at` timestamp.
+- `economy` (`stock`, `money`), `time` (day fraction, day count, speed, lamp), `journal`, `window_pos` and a `saved_at` timestamp.
 The day-length and window-size settings are preferences in `user://settings.cfg`, not in the save. The version history is at the top of
 `scripts/autoload/save_system.gd`.
 
-**Migration** (`SaveSystem.load_game`, `_migrate`, `Terrarium.migrate_state`): the old file is archived next to the save as
-`terrarium_save.vN.bak.json` before anything changes.
-- **Version 4 -> 5** (and version 3 files that already hold a land mask): the island, plants, critters, cat, journal, resources and clock
-  carry over. The island gets its home plot and dock: if the old coast has no room for them it is reshaped minimally
-  (`IslandPlots.ensure`), plants or critters standing on the reserved cells are dropped, and a message says what changed. The home
-  building starts as the tent, the bus timer starts fresh, there are no residents. The windmill (and its upgrade tier) is gone with
-  **no refund** (fish are not touched) and **flour** is removed from the inventory. The cat moves from `terrarium.cat` to
-  `residents.cat` the next time the game saves (loading still accepts both).
-- Versions 2 and 3 (square islands): the island is regenerated from the saved seed in the new shape. Plants and critters keep their
-  species and growth and move to the nearest free land to where they were (around the middle of the new island);
-  journal, resources, clock and spawn timers carry over; rocks, flowers and grass are scattered afresh; the cat is placed anew.
-  A message says how many plants moved.
-- Version 1 has no seed: journal, resources and clock carry over and a new island is made.
-- Unreadable saves and saves from a newer game are archived, ignored, and a new island starts, with a message.
+**Old saves** are not converted. A save from an older version shows a message ("...cannot be loaded, so a new game was started") and a fresh
+game starts; the next save replaces the file. Unreadable saves and saves from a newer game are archived next to the save
+(`terrarium_save.<tag>.bak.json`), ignored, and a new island starts, with a message.
 
-**Checking it**: `tools/check_save_migration.tscn` (F6) builds a made-up version 4 save at a TEST path, loads it, checks every point above,
-saves and reloads it as version 5, and checks the newer-version and corrupt-file cases. It deletes its files and never touches your save.
-`tools/check_generation.tscn` checks island generation (500 seeds).
+`tools/check_generation.tscn` checks island generation (500 seeds). Test scripts must always point `SaveSystem.path` at a test file.
 
-To change the format later: bump `SAVE_VERSION`, add a note to the history, and add a branch in `load_game` / `_migrate`.
+To change the format: bump `SAVE_VERSION` and add a note to the history in `scripts/autoload/save_system.gd`.
 
 ## Performance
 
