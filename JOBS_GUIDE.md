@@ -49,8 +49,7 @@ Resource jobs fill the ONE stock (see Economy in DESIGN.md), via the carrying ru
 ## HOW TO ADD A RESIDENT TO THE POOL
 
 Copy a pool entry in `residents.json` and set: `name`, `look` (one of the people looks in `art/sprites_custom.json`), `job`,
-`chronotype`, `speed`, `activities` (id -> weight), `tags`, `description`. `arrival` is reserved for the arrival requirements of the
-candidate rework. A pool entry is never offered twice at once: a person who already lives here is not offered again.
+`chronotype`, `speed`, `activities` (id -> weight), `tags`, `description`. `arrival` (optional) holds the requirements the island must meet before they can be offered (the same keys as a stage's `requires` in `home.json`, e.g. `{"residents": 3}`), `weight` (optional, default 1) makes them more or less likely. A pool entry is never offered twice at once: a person who already lives here is not offered again.
 
 ## Island appeal
 

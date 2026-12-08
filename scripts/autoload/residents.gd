@@ -144,17 +144,96 @@ func random_archetype(rng: RandomNumberGenerator) -> String:
 	return "" if ids.is_empty() else str(ids[rng.randi() % ids.size()])
 
 
-## A pool entry nobody on the island is (and who is not already waiting at the door), or "" if everyone
-## in the pool already lives here.
-func pick_candidate(rng: RandomNumberGenerator) -> String:
-	var taken := {}
+## Pool entry id -> the bus count when that person was declined or left. They are not offered again until
+## `Tuning.CANDIDATE_RETURN_BUSES` more buses have come.
+var declined := {}
+
+
+func is_full() -> bool:
+	return members.size() >= Home.resident_cap()
+
+
+## Whether a pool entry may be offered now: not living here, not waiting at the door, not on cooldown, and
+## the island meets its `arrival` requirements.
+func can_be_offered(id: String) -> bool:
 	for p in people():
-		taken[p.archetype] = true
-	if Visits.candidate_node != null:
-		taken[Visits.candidate_node.archetype] = true
-	var ids: Array = pool.keys().filter(func(id: String) -> bool: return not taken.has(id))
+		if p.archetype == id:
+			return false
+	if Visits.candidate_node != null and Visits.candidate_node.archetype == id:
+		return false
+	if declined.has(id) and Visits.bus_count - int(declined[id]) < Tuning.CANDIDATE_RETURN_BUSES:
+		return false
+	return Home.meets(archetype(id).get("arrival", {}))
+
+
+## Weighted pick among the people who may be offered: `weight` on the pool entry (default 1), doubled when
+## nobody on the island does their job yet. "" if nobody can be offered.
+func pick_candidate(rng: RandomNumberGenerator) -> String:
+	var ids: Array = pool.keys().filter(can_be_offered)
 	ids.sort()
-	return "" if ids.is_empty() else str(ids[rng.randi() % ids.size()])
+	var jobs_here := {}
+	for m in members:
+		jobs_here[str(archetype(m.archetype).get("job", ""))] = true
+	var total := 0.0
+	var weights := []
+	for id in ids:
+		var e := archetype(id)
+		var w := maxf(0.0, float(e.get("weight", 1.0)))
+		if not jobs_here.has(str(e.get("job", ""))):
+			w *= 2.0
+		weights.append(w)
+		total += w
+	if total <= 0.0:
+		return ""
+	var roll := rng.randf() * total
+	for i in ids.size():
+		roll -= weights[i]
+		if roll <= 0.0:
+			return str(ids[i])
+	return str(ids[ids.size() - 1])
+
+
+## Marks a resident to move out on the next bus (or now, if `now`). The cat cannot be asked to leave.
+func ask_to_leave(p: Person, now := false) -> void:
+	if p == null or p.role != Person.Role.RESIDENT:
+		return
+	p.asked_to_leave = true
+	changed.emit()
+	if now:
+		release(p)
+
+
+func cancel_leave(p: Person) -> void:
+	p.asked_to_leave = false
+	changed.emit()
+
+
+## The resident stops living here and walks to the dock; what they carry goes into the store first.
+func release(p: Person) -> void:
+	if p.role != Person.Role.RESIDENT:
+		return
+	if p.carry > 0:
+		Economy.add_stock(p.carry)
+		p.carry = 0
+	set_on_duty(p, 0.0)
+	declined[p.archetype] = Visits.bus_count
+	unregister(p)
+	p.asked_to_leave = false
+	p.role = Person.Role.VISITOR
+	p.stay_left = 0.0
+	Visits.visitors.append(p)
+	p.left.connect(Visits._on_left)
+	p.leave()
+	if terrarium != null:
+		terrarium.toast.emit("%s is moving out." % p.display_name)
+	changed.emit()
+
+
+## Called when the bus pulls in: everyone who was asked to leave goes now.
+func release_asked() -> void:
+	for p in people():
+		if p.asked_to_leave:
+			release(p)
 
 
 ## The look a pool entry wears, or "" if it has none (or that art is missing).
@@ -214,6 +293,85 @@ func debug_give_carry(units: int) -> void:
 
 
 
+# ------------------------------------------------------------------ offline production
+
+## Units per game second this resident brings in while the game is closed: their job's yield per cycle, divided by
+## the mean cycle length, times the share of time they spend on it (Tuning.OFFLINE_WORK_FRACTION) times the
+## share of the day their chronotype is up. Zero for service jobs and for people without a job. Closed form, so
+## it costs nothing per frame and does not depend on frame timing.
+func offline_rate(r: Resident) -> float:
+	var job := job_for(r.archetype)
+	if job.is_empty() or str(job.get("kind", "")) != "resource":
+		return 0.0
+	var cycle: float
+	if str(job.get("driver", "")) == "cat":
+		cycle = (Tuning.FISH_WAIT_MIN + Tuning.FISH_WAIT_MAX) * 0.5 + Tuning.FISH_BITE_SECONDS
+	else:
+		var c: Array = job.get("cycle", [20, 40])
+		cycle = (float(c[0]) + float(c[1])) * 0.5 + Tuning.OFFLINE_CYCLE_OVERHEAD
+	var active: float = Tuning.OFFLINE_ACTIVE_SHARE.get(str(archetype(r.archetype).get("chronotype", "any")), 1.0)
+	return float(job.get("yield", 1)) / maxf(cycle, 1.0) * Tuning.OFFLINE_WORK_FRACTION * active
+
+
+## Production for `game_seconds` of time away (the caller applies the efficiency and the maximum duration).
+## First everyone hands in what they carry, then each resident makes their share; the store takes what fits.
+## Returns {"carried": units handed in, "made": units made (before the cap), "stored": total that went in,
+## "lost": made - what fit, "by": [{"name", "units"}]}. Sales, buses and construction do not run offline.
+func simulate_offline(game_seconds: float) -> Dictionary:
+	var carried := 0
+	for m in members:
+		if is_instance_valid(m) and m.carry > 0:
+			var put := Economy.add_stock(m.carry)
+			m.carry -= put
+			carried += put
+			m.queue_redraw()
+	var made := {}
+	var total := 0
+	for m in members:
+		if not is_instance_valid(m):
+			continue
+		var n := int(offline_rate(m) * maxf(game_seconds, 0.0))
+		if n > 0:
+			made[m] = n
+			total += n
+	var stored := Economy.add_stock(total) if total > 0 else 0
+	var by: Array = []
+	for m in made:
+		# Everyone's share of what fitted, rounded down (the last bit goes to nobody in particular).
+		by.append({"name": m.display_name, "units": int(float(made[m]) * float(stored) / float(total))})
+	return {"carried": carried, "made": total, "stored": stored + carried, "lost": total - stored, "by": by}
+
+
+## "Miso brought in 12 fish, Bram 5 ..." for the welcome-back message ("" if nothing).
+func offline_text(report: Dictionary) -> String:
+	if int(report["stored"]) <= 0 and int(report["lost"]) <= 0:
+		return ""
+	var parts := PackedStringArray()
+	for e in report["by"]:
+		if int(e["units"]) > 0:
+			parts.append("%s %d" % [e["name"], e["units"]])
+	var s := "%d %s were brought in while you were away" % [report["stored"], Tuning.UNIT_NAME]
+	s += " (%s)" % ", ".join(parts) if not parts.is_empty() else ""
+	if int(report["lost"]) > 0:
+		s += ". The store filled up, so %d more had nowhere to go" % report["lost"]
+	return s + "."
+
+
+## Debug: one line per resident - job, what they carry, and what they would make per hour away.
+func debug_text() -> String:
+	var lines := PackedStringArray()
+	var per_hour := 0.0
+	for m in members:
+		if not is_instance_valid(m):
+			continue
+		var rate := offline_rate(m) * 3600.0
+		per_hour += rate
+		lines.append("%s: %s, carries %d/%d, offline %.1f/h%s" % [m.display_name, job_summary(m.archetype),
+			m.carry, m.carry_capacity(), rate, ", on break" if m is Person and (m as Person)._resting else ""])
+	lines.append("Offline total %.1f %s/h at full efficiency; away time counts x%.2f, at most %d h." % [per_hour, Tuning.UNIT_NAME,
+		Tuning.OFFLINE_EFFICIENCY, int(Tuning.OFFLINE_CAP_SECONDS / 3600.0)])
+	return "\n".join(lines)
+
 # ------------------------------------------------------------------ registry
 
 func register(r: Resident) -> void:
@@ -270,7 +428,7 @@ func adopt(p: Person) -> void:
 
 
 ## A new resident standing at `pos` (island-local).
-func spawn_person(vname: String, hue: float, arch: String, pos: Vector2, id := "", look := "", carried := 0) -> Person:
+func spawn_person(vname: String, hue: float, arch: String, pos: Vector2, id := "", look := "", carried := 0, leaving := false) -> Person:
 	var p := Person.new()
 	p.terrarium = terrarium
 	p.display_name = vname
@@ -281,6 +439,7 @@ func spawn_person(vname: String, hue: float, arch: String, pos: Vector2, id := "
 	p.resident_id = id if id != "" else _new_id()
 	p.position = pos
 	p.carry = carried
+	p.asked_to_leave = leaving
 	terrarium._entities.add_child(p)
 	register(p)
 	p.start_wandering()
@@ -318,6 +477,7 @@ func reset_scene() -> void:
 func reset_all() -> void:
 	reset_scene()
 	_next_id = 1
+	declined.clear()
 
 
 func get_state() -> Dictionary:
@@ -327,12 +487,13 @@ func get_state() -> Dictionary:
 	var cat_state := {}
 	if terrarium != null and terrarium.cat != null:
 		cat_state = terrarium.cat.get_state()
-	return {"people": list, "next_id": _next_id, "cat": cat_state}
+	return {"people": list, "next_id": _next_id, "cat": cat_state, "declined": declined}
 
 
 func set_state(d: Dictionary) -> void:
 	reset_scene()
 	_next_id = int(d.get("next_id", 1))
+	declined = (d.get("declined", {}) as Dictionary).duplicate()
 	if terrarium == null:
 		return
 	var list: Array = d.get("people", [])
@@ -344,7 +505,7 @@ func set_state(d: Dictionary) -> void:
 				continue
 			at = terrarium.map.anchor(c)
 		spawn_person(str(r.get("name", "Resident")), float(r.get("hue", 0.5)), str(r.get("archetype", "")), at,
-			str(r.get("id", "")), str(r.get("look", "")), int(r.get("carry", 0)))
+			str(r.get("id", "")), str(r.get("look", "")), int(r.get("carry", 0)), bool(r.get("leaving", false)))
 	changed.emit()
 
 
@@ -379,11 +540,38 @@ func pick_look(rng: RandomNumberGenerator) -> String:
 	if Visits.candidate_node != null:
 		used[Visits.candidate_node.look] = true
 	var free: Array = all.filter(func(l: String) -> bool: return not used.has(l))
-	var pool: Array = free if not free.is_empty() else all
-	return str(pool[rng.randi() % pool.size()])
+	var choices: Array = free if not free.is_empty() else all
+	return str(choices[rng.randi() % choices.size()])
 
 
 ## The same look every time for a given name (saves from before looks existed).
 func look_for_name(vname: String) -> String:
 	var all := looks()
 	return "" if all.is_empty() else str(all[absi(vname.hash()) % all.size()])
+
+
+## Debug: why each pool entry can or cannot be offered right now.
+func offer_report() -> String:
+	var parts := PackedStringArray()
+	for id in pool:
+		var why := "ok"
+		if members.any(func(m: Resident) -> bool: return m.archetype == id):
+			why = "lives here"
+		elif Visits.candidate_node != null and Visits.candidate_node.archetype == id:
+			why = "waiting"
+		elif declined.has(id) and Visits.bus_count - int(declined[id]) < Tuning.CANDIDATE_RETURN_BUSES:
+			why = "cooldown"
+		elif not Home.meets(archetype(id).get("arrival", {})):
+			why = "arrival"
+		parts.append("%s=%s" % [id, why])
+	return ", ".join(parts)
+
+
+## Debug: pretend the game was closed for `hours` of real time (the efficiency and the maximum duration apply);
+## production only - plants and the clock are not moved. Returns the welcome-back text.
+func debug_offline(hours: float) -> String:
+	var counted := minf(hours * 3600.0, Tuning.OFFLINE_CAP_SECONDS) * Tuning.OFFLINE_EFFICIENCY
+	var text := offline_text(simulate_offline(counted))
+	if terrarium != null:
+		terrarium.toast.emit(text if text != "" else "Nothing was produced.")
+	return text

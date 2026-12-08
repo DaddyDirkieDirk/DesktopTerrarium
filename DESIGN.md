@@ -34,6 +34,7 @@ species unlocked by pairings), charm (everything reacts to touch, light and time
   `Tuning.ALLOW_MANUAL_PLACEMENT` / `Terrarium.allow_manual_placement` (M toggles it for testing).
 - **Offline progress.** On launch the island simulates `min(time away, 8h) * OFFLINE_EFFICIENCY`
   in `OFFLINE_STEP` chunks (plant growth, spawning, day/night). Critters just stay put.
+  Production is added on top (see "Offline production" below). Sales, buses and construction do not run while the game is closed.
 
 ## The cat
 
@@ -74,7 +75,7 @@ caps frames at `HIDDEN_FPS`.
 - Which kinds sway, how much, and how much they react to walkers: `Tuning.SWAY` (key = decor kind or
   plant shape). `Wind.material_for(key)` shares one material per distinct setting, so batching holds.
 - Walk-through reaction: 2D has no per-instance shader parameters (tested on 4.7.2), so movers call
-  `Wind.touch()` when they enter a tile or walk `PUSH_STEP_DISTANCE`. That writes a 32x16 float data
+  `Wind.touch()` when they enter a tile or walk `PUSH_STEP_DISTANCE`. That writes a 64x32 float data
   texture (`push_map`) for the 3x3 tiles around them; the shader reads its tile's touch time, direction
   and mover position and computes the damped wobble from `wind_time`.
 - Motion level scales `wind_sway_pixels` and `push_pixels`; at Off, `Wind.touch` does nothing.
@@ -84,9 +85,26 @@ caps frames at `HIDDEN_FPS`.
 At a side corner the cat sits with a rod; the line and bobber hang below the island in open air. While in the FISH state
 a bite timer fires after a random wait (`FISH_WAIT_MIN/MAX`, game seconds) and a short tug animation plays. A catch is ONE unit of the
 single resource (times the `fishing` job's `yield` in `content/residents/jobs.json`): `Economy.add_stock` puts it in the store, a fish
-effect pops ("full" if the store had no room) and the `fish_catch` sound hook plays. There are no fish species any more. Offline, fishing
-is simulated at `FISH_OFFLINE_FRACTION` of the counted time, capped by `FISH_OFFLINE_MAX_CATCHES` and by the store's room (Phase 7 reworks
-offline production). The cat's state, position and timers are saved and restored on launch.
+effect pops ("full" if the store had no room) and the `fish_catch` sound hook plays. There are no fish species any more. Offline, production for every resident (the cat included)
+is worked out by `Residents.simulate_offline` (see "Offline production").
+The cat's state, position and timers are saved and restored on launch.
+
+## Offline production
+
+On launch `Main._catch_up_offline` works out `counted = min(time away, Tuning.OFFLINE_CAP_SECONDS (8 h)) x Tuning.OFFLINE_EFFICIENCY (0.5)` and
+calls `Residents.simulate_offline(counted)`:
+
+1. Everyone first hands in what they were carrying, as far as the store has room.
+2. Each resident with a **resource** job makes `offline_rate x counted` units. The rate is closed form: `yield / (mean cycle + overhead)` x
+   `Tuning.OFFLINE_WORK_FRACTION` (0.3, the share of time spent on job cycles) x the share of the day their chronotype is up
+   (`Tuning.OFFLINE_ACTIVE_SHARE`). The cat uses her fishing wait plus bite time. Service jobs make nothing.
+3. The total goes into the store; whatever does not fit is lost (it says so in the welcome-back message, which lists who brought in what).
+
+It is one pass over the residents, not a simulation, so the cost does not grow with the time away. **Not simulated offline:** sales, buses and
+candidates, construction progress (`Home.advance` is real play time only), the resident's day (everyone starts at the door as in the save).
+Debug (F10 > Debug in the home panel): "Away 1 / 4 / 12 h" runs the same code now (production only), and the residents readout shows each
+person's job, carry, offline rate per hour and the total. Other debug tools: +/- stock, fill/empty store, cap +20, +/- 50 coins, everyone
+carries +3, deliver all now, morning/evening bus (morning with a candidate), jump the clock to the next bus, visitors always buy, skip construction/complete/set stage.
 
 ## Economy
 
@@ -118,7 +136,7 @@ falls back to a plain block after 60 failed attempts, so an island can never be 
 - **Home plot** (north / back rim): a `HOME_PLOT_W` x `HOME_PLOT_D` (4x4) block of flat land plus an L-shaped border of walkable land: `HOME_ENTRANCE_ROWS` row(s) along the south-west (+y) face, where the shop window and its queue are, and `HOME_ENTRANCE_COLS` column(s) along the south-east (+x) face, for the door (a 5x5 block of cells in all). Reserved at the largest stage, so foliage, decorations and fishing spots stay away from it.
   The cells behind it are open sky, so the building stands flush on the rim. No cell may be a diagonal edge
   piece, and the island must stay one walkable piece with the building in place. Every stage of the home building uses this one
-  footprint and one shared canvas (`Home.canvas`, 128x128 by default, set in `content/building/home.json`).
+  footprint and one shared canvas (`Home.canvas`, 64x64 by default, set in `content/building/home.json`).
 - **Dock** (south-west): a straight stretch of cliff (`PIER_W` land cells, open sky on the +y side) with a `PIER_W` x `PIER_D`
   platform over the sky. The platform cells are walkable (`IslandMap.pier_platform`) but not land. At least `PLOT_GAP` cells
   separate it from the home plot.
@@ -161,20 +179,36 @@ Later obstacles (plant pots, decorations) go through `IslandMap.can_block` and `
 
 ## Bus, visitors and residents
 
-`Visits` (autoload, `scripts/autoload/visits.gd`) runs it from Terrarium's tick on real play seconds (never while closed). Timing is all in
-`Tuning` (`VISIT_*`, `BUS_*`, `CANDIDATE_CHANCE`, `MAX_RESIDENTS`): the first bus 45-90 s after start, then one every 4-8 minutes.
+`Visits` (autoload, `scripts/autoload/visits.gd`) runs it from Terrarium's tick. The bus keeps a **timetable on the game clock**
+(`Tuning.BUS_MORNING_FRACTION` 0.32, about 07:40, and `BUS_EVENING_FRACTION` 0.78, about 18:40; the other numbers are in `Tuning` too:
+`VISIT_*`, `BUS_*`, `CANDIDATE_CHANCE`, `MAX_RESIDENTS`). It follows the clock speed and the debug clock, a jump serves only the latest due bus,
+and nothing runs while the game is closed (the first tick after launch only notes which bus is due, so none appears at once).
 
-- A visit: `Bus` (`scripts/bus.gd`) slides in to hover past the dock platform's end, passengers (`Person`, `scripts/visitor.gd`) step off
-  one by one, visitors wander 60-120 s (or shop first, see "The shop") and walk back, the bus leaves once they are aboard (after 150 s it calls them back, 30 s later it
-  leaves regardless). It is drawn in front of everything (`z_index` 100) and only exists during a visit.
-- **One candidate at a time**: if nobody waits and there is room, the first passenger may be a candidate (40%). They walk to the home's
-  door and wait, as long as it takes, with a "!" bubble. While one waits, every passenger is just a visitor. Click them: **Welcome**
-  (becomes a resident, saved), **Not now** (they head back to the dock), **Keep waiting**.
+- A visit: `Bus` (`scripts/bus.gd`) slides in to hover past the dock platform's end. The **morning bus** unloads 1-3 passengers (`Person`,
+  `scripts/visitor.gd`) one by one and leaves as soon as the last is off. They stay on the island all day (wandering, or shopping first,
+  see "The shop"). The **evening bus** brings nobody: every visitor walks to the dock and boards, residents who were asked to leave go with
+  it, and it leaves when they are aboard (after 150 s it calls them back, 30 s later it leaves regardless). It is drawn in front of everything
+  (`z_index` 100) and only exists during a visit. A visitor who finishes shopping keeps wandering until the evening bus.
+- **One candidate at a time**: if nobody waits, the first passenger may be a candidate (`Tuning.CANDIDATE_CHANCE`), also when the island
+  is full. They walk to the home's door and wait, as long as it takes, with a "!" bubble. While one waits, every passenger is just a
+  visitor. Click them for the **candidate card** (portrait, job, three favourite activities, description, headcount):
+  **Invite**, **Decline**, **Keep waiting**.
+- **Who is offered**: the pool entries who do not live here, are not waiting, are not on cooldown and whose `arrival` requirements the island
+  meets (same keys as a stage's `requires`: plants, creatures, residents, flags, hours_since_upgrade). The pick is weighted by the entry's
+  `weight` (default 1), doubled when nobody on the island has their job yet, and uses a generator seeded by island seed + bus count
+  (`Visits.bus_count`, saved; only morning buses count), so the same island gives the same offers.
+- **Resident cap**: each home stage has `resident_cap` (tent 2, cabin 4, fishing hut 4, cottage 6, workshop 6, lighthouse 6; never more than
+  `Tuning.MAX_RESIDENTS` = 8). The cat counts as one and cannot be asked to leave. When full, Invite asks who moves out (then a second
+  confirmation); that person leaves at once.
+- **Declined or moved out**: that person is not offered again until `Tuning.CANDIDATE_RETURN_BUSES` (3) more mornings have come
+  (`Residents.declined`, saved).
+- **Ask to leave** (residents list, R): click, then confirm. The resident is marked and walks to the dock when the evening bus arrives
+  (`Residents.release_asked`); what they carry goes into the store. "Stay" cancels while they are marked.
 - **Window outline**: only while the bus is out, `IslandMap.set_visit_points` widens the visible/clickable outline over the bus lane (inside the
   window); `bounds` is untouched so the island never shifts. `Terrarium.hull_changed()` makes the click-through shape rebuild.
-- **Saving**: `visits` holds the next-bus timer and the waiting candidate (name, hue, archetype). A visit in progress is not saved.
+- **Saving**: `visits` holds the bus count and the waiting candidate (name, hue, archetype). A visit in progress is not saved.
 - A welcomed candidate is handed to `Residents.adopt` and lives on as a resident (see "Residents").
-- **Debug** (F10 panel): call a bus, call a bus with a candidate, next bus now, clear people, add a resident (random or one of each).
+- **Debug** (F10 panel): morning bus, bus with candidate, evening bus, jump to next bus (moves the clock), clear people, add a resident (random or one of each).
 
 ## The shop
 
@@ -240,13 +274,23 @@ clicked (cat included), what to save. The **Residents panel** (R, or the HUD but
 
 ## Island shape
 
-The island is a blob of land cells on a `Tuning.GRID` x `Tuning.GRID` (16) mask, `1` = land, `0` = open sky.
+The island is a blob of land cells on a `Tuning.GRID` x `Tuning.GRID` (32) mask, `1` = land, `0` = open sky.
 `IslandShape.generate(seed)` builds it: an ellipse of the wanted area, a noisy coastline, a few cellular-automata smoothing passes,
 only the largest connected region kept, holes filled. It retries until the land count is within `Tuning.LAND_MIN..LAND_MAX` and a
 both plots (home and dock, see below) fit. A shape that nearly fits is repaired (`IslandPlots.ensure`). The mask is stored in the save (`terrarium.land`), so later tuning changes cannot reshape
 an existing island; a save without one regenerates the mask from its seed.
 
 Everything asks `Terrarium.is_land(c)` (or `map.is_walkable(c)`: land and not blocked). Nothing spawns on sky, reserved or blocked cells.
+
+**Tile size (16 px).** A tile is a 16x8 px diamond (`Tuning.TILE_SIZE`; it was 32 before). The grid is 32x32 and the land count 320-520
+cells, so the island keeps the same size on screen as with 32 px tiles and has four times the cells; the window grid doubled
+(25 x 21 tiles, still 400x336 px). People, the cat, effects, wind speed and the window allowances keep their pixel size and use
+`Tuning.FIXED_SCALE`; plants, sway, the building and the cliff band follow the tile (`Tuning.TILE_SCALE`). Distances counted in cells doubled
+(plot gap 6, dock 3x5 (3 wide, 5 long), fishing spot gap 8, cat wander radius 6, plant spread radius 4, combination radius 2, `Wind.TOUCH_REACH` 3). The home building is
+still a 4x4-tile footprint, so it is half its old size on screen (canvas 64x64). Plants: the initial and maximum counts are the same numbers as before (the per-tile fractions are a quarter, since there are four times the tiles),
+each plant half the size, so the island is sparser; raise `MAX_PLANTS_FRAC` and the `INITIAL_*_FRAC` values to taste (it costs drawing time).
+The code-drawn home building is written for 32 px tiles and drawn scaled by `TILE_SIZE / 32`. The save version went to 7 (a 16 px island's
+mask does not fit an old save).
 `IslandMap.blocked` is the shared obstacle layer (rocks use it; the home building, pots and decorations can too) via `set_blocked`.
 
 **Cliff edges:** each tile is classified by which neighbours are sky (`IslandMap.piece_for`: interior, edge_*, corner_*, strip_*,
@@ -310,7 +354,7 @@ when it can (F6 reloads manifest and images while the game runs) and through the
 - `terrarium`: the island seed **and land mask**, spawn counters, plants/critters, decorations, combination progress;
 - `residents`: the people who live here (id, name, hue, archetype, position), `next_id`, and the **cat's state** (`residents.cat`);
 - `home`: the home building (`stage`, `building`, construction `progress` in play seconds);
-- `visits`: the next-bus timer and the waiting candidate (name, hue, archetype);
+- `visits`: the bus count and the waiting candidate (name, hue, archetype);
 - `economy` (`stock`, `money`), `time` (day fraction, day count, speed, lamp), `journal`, `window_pos` and a `saved_at` timestamp.
 The day-length and window-size settings are preferences in `user://settings.cfg`, not in the save. The version history is at the top of
 `scripts/autoload/save_system.gd`.
@@ -334,6 +378,35 @@ To compare with before this work, run it in `..\desktop-terrarium-baseline` (a c
 What the new features add at rest: the home building wakes a timer every 2 s (4 times a second only while an animated layer such as
 chimney smoke is showing and Motion is not Off) and repaints only when something changed; residents standing still cost nothing and walking ones
 repaint while they move; `Visits` and `Home` run a few lines of arithmetic on the existing 0.5 s tick; the bus exists only during a visit.
+
+
+### Performance pass after the 16 px tiles (analysis; not measured)
+
+Four times the cells made these things cost more, and each has been bounded (nothing measured, I could not run Godot):
+- **Path smoothing** (`IslandMap.find_path`) tried every later waypoint, so a long walk was quadratic and its straight-line test samples twice as often.
+  It now looks at most `SMOOTH_LOOKAHEAD` (14) waypoints ahead and samples every 6 px. This was the likeliest cause of hitches when someone sets off.
+- **Plant and decoration counts** were returned to the old absolute numbers (every plant is an extra canvas item, drawn on every frame the window updates).
+- **The island's back-to-front order** is sorted once per layout, not on every repaint; hovering over bare ground no longer repaints the island.
+- A bug fixed on the way: plants that count as a pair for a discovery now use the same radius (`Tuning.COMBO_RADIUS`) as the placement check.
+What still costs more than at 32 px: about 400 terrain tile draws and about twice as many cliff facets are re-submitted on every frame the window draws
+(they are a single canvas item, so only the command count grows). If idle CPU is still too high, the next step is to bake the terrain into one texture.
+### Cost of the island/economy phases (analysis; not measured)
+
+I could not run Godot while writing these phases, so this is what the code does, not benchmark numbers. Run `tools/benchmark.tscn` before
+and after (see above) to get real ones. Everything added is event driven; nothing polls per frame while the island is at rest:
+
+- **Economy**: signals only when stock, money or the fill level changes (`stock_fill_changed` carries a level, so UI that cares about
+  thresholds is told once per level, not per unit). `jobs_paused` is a boolean, not a scan.
+- **Carrying and delivery**: a resident's cycle ends in one function call; the sack is part of their own redraw. Delivery is a short walk and a
+  timer, no entering the building.
+- **Shop and visitors**: one visitor is served at a time; waiting uses the existing walk and wait timers; the roll for each visitor is a few
+  random numbers when they step off the bus. Nothing runs between buses.
+- **Island appeal**: recomputed only when a service worker goes on or off duty (`appeal_changed`).
+- **Home panel / residents list**: refresh on a 3-5 s timer and only while visible; hidden panels cost nothing. Candidate offers use a
+  generator seeded once per bus.
+- **Panels fitting the window**: two layout calls when a panel opens or its content changes size.
+- **Offline**: one pass over the residents at launch (closed form).
+- **Upgrades**: `Home.advance` adds to one float per 0.5 s tick; flags are set from the `Shop.sale` path.
 
 ## Roadmap (this is the current plan)
 

@@ -71,9 +71,9 @@ static func is_good_shape(mask: PackedByteArray) -> bool:
 	return not IslandPlots.find_both(mask).is_empty()
 
 
-static func _attempt(seed: int, attempt: int) -> PackedByteArray:
+static func _attempt(seed_value: int, attempt: int) -> PackedByteArray:
 	var rng := RandomNumberGenerator.new()
-	rng.seed = seed
+	rng.seed = seed_value
 	var target := rng.randi_range(Tuning.LAND_MIN, Tuning.LAND_MAX)
 	# Later attempts aim for the middle of the range, where success is likelier.
 	if attempt > 20:

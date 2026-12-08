@@ -129,7 +129,7 @@ func _pick_target() -> void:
 			tcell = terrarium.map.nearest_walkable(p.cell + Vector2i(randi_range(-1, 1), randi_range(-1, 1)))
 	if tcell == IslandMap.NO_CELL:
 		return
-	var dest := terrarium.map.anchor(tcell) + Vector2(randf_range(-10, 10), randf_range(-5, 5))
+	var dest := terrarium.map.anchor(tcell) + Vector2(randf_range(-10, 10), randf_range(-5, 5)) * Tuning.TILE_SIZE / 32.0
 	if not terrarium.map.walkable_at(dest):
 		dest = terrarium.map.anchor(tcell)
 	_path = terrarium.find_path(position, dest)

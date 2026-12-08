@@ -98,10 +98,11 @@ func _catch_up_offline() -> String:
 	_terrarium.simulate_offline(counted)
 	var minutes := int(away / 60.0)
 	var message := "Welcome back! You were away for %dh %02dm - the island kept growing." % [
-		minutes / 60, minutes % 60]
-	var fished: Dictionary = _terrarium.cat.simulate_offline(counted)
-	if fished["count"] > 0:
-		message += "\n%s caught %d %s while you were gone." % [_terrarium.cat.display_name, fished["units"], Tuning.UNIT_NAME]
+		floori(minutes / 60.0), minutes % 60]
+	var report: Dictionary = Residents.simulate_offline(counted)
+	var made := Residents.offline_text(report)
+	if made != "":
+		message += "\n" + made
 	return message
 
 

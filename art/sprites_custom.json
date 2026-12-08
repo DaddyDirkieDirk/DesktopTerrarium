@@ -34,6 +34,7 @@
 	"people.princess.other": {"file": "characters/princess/spr_princess.png", "frame": [16, 16], "columns": 8, "start": 16, "frames": 1, "fps": 0, "loop": true, "pivot": [8, 15], "scale": 1, "footprint": [1, 1]},
 	"people.spaceman.idle": {"file": "characters/spaceman/spr_spaceman.png", "frame": [16, 16], "columns": 8, "start": 0, "frames": 4, "fps": 4, "loop": true, "pivot": [8, 15], "scale": 1, "footprint": [1, 1]},
 	"people.spaceman.walk": {"file": "characters/spaceman/spr_spaceman.png", "frame": [16, 16], "columns": 8, "start": 4, "frames": 12, "fps": 12, "loop": true, "pivot": [8, 15], "scale": 1, "footprint": [1, 1]},
-	"people.spaceman.other": {"file": "characters/spaceman/spr_spaceman.png", "frame": [16, 16], "columns": 8, "start": 16, "frames": 1, "fps": 0, "loop": true, "pivot": [8, 15], "scale": 1, "footprint": [1, 1]}
+	"people.spaceman.other": {"file": "characters/spaceman/spr_spaceman.png", "frame": [16, 16], "columns": 8, "start": 16, "frames": 1, "fps": 0, "loop": true, "pivot": [8, 15], "scale": 1, "footprint": [1, 1]},
+	"home.tent": {"file": "buildings/spr_shop_01.png", "frame": [64, 64], "columns": 1, "start": 0, "frames": 1, "fps": 0, "loop": true, "pivot": [32, 48], "scale": 1, "footprint": [4, 4], "anchor": [32, 48]}
 	}
 }

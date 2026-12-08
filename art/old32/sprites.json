@@ -1,0 +1,30 @@
+{
+	"version": 1,
+	"sheets": {
+		"cat.fish": {"anchor": [16,64], "columns": 1, "file": "cat/fish.png", "footprint": [1,1], "fps": 0.0, "frame": [32,64], "frames": 1, "loop": true, "pivot": [16,56]},
+		"cat.idle": {"anchor": [16,64], "columns": 1, "file": "cat/idle.png", "footprint": [1,1], "fps": 0.0, "frame": [32,64], "frames": 1, "loop": true, "pivot": [16,56]},
+		"cat.nap": {"anchor": [16,64], "columns": 1, "file": "cat/nap.png", "footprint": [1,1], "fps": 0.0, "frame": [32,64], "frames": 1, "loop": true, "pivot": [16,56]},
+		"cat.react": {"anchor": [16,64], "columns": 4, "file": "cat/react.png", "footprint": [1,1], "fps": 3.33333333333333, "frame": [32,64], "frames": 4, "loop": false, "pivot": [16,56]},
+		"cat.sit": {"anchor": [16,64], "columns": 1, "file": "cat/sit.png", "footprint": [1,1], "fps": 0.0, "frame": [32,64], "frames": 1, "loop": true, "pivot": [16,56]},
+		"cat.walk": {"anchor": [16,64], "columns": 4, "file": "cat/walk.png", "footprint": [1,1], "fps": 6.0, "frame": [32,64], "frames": 4, "loop": true, "pivot": [16,56]},
+		"creatures.beetle": {"anchor": [8,16], "columns": 4, "file": "creatures/beetle.png", "footprint": [1,1], "fps": 0, "frame": [16,16], "frames": 4, "loop": true, "names": ["rest","move_a","move_b","sleep"], "pivot": [8,8]},
+		"creatures.firefly": {"anchor": [8,32], "columns": 4, "file": "creatures/firefly.png", "footprint": [1,1], "fps": 0, "frame": [16,32], "frames": 4, "loop": true, "names": ["rest","move_a","move_b","sleep"], "pivot": [8,24]},
+		"creatures.frog": {"anchor": [8,16], "columns": 4, "file": "creatures/frog.png", "footprint": [1,1], "fps": 0, "frame": [16,16], "frames": 4, "loop": true, "names": ["rest","move_a","move_b","sleep"], "pivot": [8,8]},
+		"creatures.goldfrog": {"anchor": [8,16], "columns": 4, "file": "creatures/goldfrog.png", "footprint": [1,1], "fps": 0, "frame": [16,16], "frames": 4, "loop": true, "names": ["rest","move_a","move_b","sleep"], "pivot": [8,8]},
+		"effects.cloud": {"columns": 1, "file": "effects/cloud.png", "fps": 0, "frame": [32,16], "frames": 1, "pivot": [16,8]},
+		"effects.drop": {"columns": 1, "file": "effects/drop.png", "fps": 0, "frame": [16,16], "frames": 1, "pivot": [8,14]},
+		"effects.heart": {"columns": 1, "file": "effects/heart.png", "fps": 0, "frame": [16,16], "frames": 1, "pivot": [8,12]},
+		"effects.sparkle": {"columns": 1, "file": "effects/sparkle.png", "fps": 0, "frame": [16,16], "frames": 1, "pivot": [8,13]},
+		"fish.pop": {"columns": 1, "file": "fish/pop.png", "fps": 0, "frame": [16,16], "frames": 1, "pivot": [8,13]},
+		"grass.flower": {"anchor": [8,32], "columns": 4, "file": "grass/flower.png", "footprint": [1,1], "fps": 0, "frame": [16,32], "frames": 4, "loop": true, "pivot": [8,24]},
+		"grass.rock": {"anchor": [8,16], "columns": 4, "file": "grass/rock.png", "footprint": [1,1], "fps": 0, "frame": [16,16], "frames": 5, "loop": true, "pivot": [8,8]},
+		"grass.tuft": {"anchor": [8,32], "columns": 4, "file": "grass/tuft.png", "footprint": [1,1], "fps": 0, "frame": [16,32], "frames": 4, "loop": true, "pivot": [8,24]},
+		"icons.fish": {"file": "icons/fish.png", "frame": [16,16], "frames": 1, "pivot": [0,0]},
+		"plants.fern": {"anchor": [16,64], "columns": 4, "file": "plants/fern.png", "footprint": [1,1], "fps": 0, "frame": [32,64], "frames": 4, "loop": true, "names": ["seed","sprout","mature","flowering"], "pivot": [16,56]},
+		"plants.glowcap": {"anchor": [16,32], "columns": 4, "file": "plants/glowcap.png", "footprint": [1,1], "fps": 0, "frame": [32,32], "frames": 4, "loop": true, "names": ["seed","sprout","mature","flowering"], "pivot": [16,24]},
+		"plants.moss": {"anchor": [16,32], "columns": 4, "file": "plants/moss.png", "footprint": [1,1], "fps": 0, "frame": [32,32], "frames": 4, "loop": true, "names": ["seed","sprout","mature","flowering"], "pivot": [16,24]},
+		"plants.vine": {"anchor": [16,64], "columns": 4, "file": "plants/vine.png", "footprint": [1,1], "fps": 0, "frame": [32,64], "frames": 4, "loop": true, "names": ["seed","sprout","mature","flowering"], "pivot": [16,56]},
+		"tiles.atlas": {"anchor": [16,16], "columns": 8, "file": "tiles/tiles_atlas.png", "footprint": [1,1], "frame": [32,32], "frames": 30, "names": ["interior_0","interior_1","interior_2","edge_se","edge_sw","edge_nw","edge_ne","corner_s","corner_e","corner_w","corner_n","strip_a","strip_b","peninsula_se","peninsula_sw","peninsula_nw","peninsula_ne","islet","inner_s","inner_e","inner_w","inner_n","diag_s","diag_n","diag_e","diag_w","spare_0","spare_1","spare_2","spare_3"], "pivot": [16,8]},
+		"ui.panel": {"file": "ui/panel.png", "frame": [32,32], "frames": 1, "margin": 12, "pivot": [0,0]}
+	}
+}

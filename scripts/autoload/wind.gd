@@ -7,6 +7,9 @@ extends Node
 ## ambient frame rate (Godot would otherwise skip frames where nothing changed).
 
 ## False when motion is set to Off: no ambient sway and no push, so no steady redraws.
+## How many tiles around a touch get marked (the push radius is ~27 px, a tile is only 16 px wide).
+const TOUCH_REACH := 3
+
 var enabled := true
 ## True while the window is minimised: the wind clock and redraws stop.
 var paused := false:
@@ -98,15 +101,15 @@ func set_island(origin: Vector2, island_scale: float) -> void:
 
 
 ## Something walked into the foliage at `island_pos` (island-local pixels), heading `dir`.
-## Event-driven: writes the nine tiles around it and returns; the shader does the rest.
+## Event-driven: writes the tiles around it (TOUCH_REACH each way, enough to cover Tuning.PUSH_RADIUS) and returns; the shader does the rest.
 func touch(island_pos: Vector2, dir: Vector2, strength: float) -> void:
 	if not enabled or paused or strength <= 0.0 or dir == Vector2.ZERO:
 		return
 	var c := IslandMap.pos_to_cell(island_pos)
 	var hit := Color(_time, dir.x, dir.y, strength)
 	var where := Color(island_pos.x, island_pos.y, 0.0, 1.0)
-	for dy in range(-1, 2):
-		for dx in range(-1, 2):
+	for dy in range(-TOUCH_REACH, TOUCH_REACH + 1):
+		for dx in range(-TOUCH_REACH, TOUCH_REACH + 1):
 			var n := Vector2i(c.x + dx, c.y + dy)
 			if n.x >= 0 and n.y >= 0 and n.x < Tuning.GRID and n.y < Tuning.GRID:
 				_push_img.set_pixel(n.x * 2, n.y, hit)

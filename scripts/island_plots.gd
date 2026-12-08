@@ -25,7 +25,7 @@ const HOME_ROWS := Tuning.HOME_PLOT_D + Tuning.HOME_ENTRANCE_ROWS
 const HOME_COLS := Tuning.HOME_PLOT_W + Tuning.HOME_ENTRANCE_COLS
 const PIER_W := Tuning.PIER_W
 const PIER_D := Tuning.PIER_D
-const PIER_HALF := Tuning.PIER_W / 2  # the platform is centred on the approach cell
+const PIER_HALF := Tuning.PIER_W >> 1  # the platform is centred on the approach cell
 
 
 # ------------------------------------------------------------------ cell lists
@@ -140,7 +140,7 @@ static func _connected(mask: PackedByteArray, solid: Dictionary) -> bool:
 	var start := NONE
 	for i in G * G:
 		if mask[i] == 1:
-			var c := Vector2i(i % G, i / G)
+			var c := Vector2i(i % G, floori(float(i) / float(G)))
 			if not solid.has(c):
 				total += 1
 				if start == NONE:
@@ -313,7 +313,7 @@ static func _changed(a: PackedByteArray, b: PackedByteArray) -> int:
 static func fallback_mask() -> PackedByteArray:
 	var m := PackedByteArray()
 	m.resize(G * G)
-	for y in range(3, 12):
-		for x in range(3, 13):
+	for y in range(6, 24):  # 20 x 18 cells of 16 px: the same size on screen as the old 10 x 9 block of 32 px tiles
+		for x in range(6, 26):
 			m[y * G + x] = 1
 	return m

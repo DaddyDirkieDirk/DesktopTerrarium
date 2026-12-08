@@ -1,19 +1,27 @@
+
 extends Node
 ## The floating bus, its visitors, the one waiting would-be resident and the residents so far.
 ##
-## A visit: the bus slides in to the dock, passengers step off one by one (1 to BUS_PASSENGERS_MAX).
-## Visitors wander for a while and walk back to the bus; the bus leaves when they are aboard. If no
-## candidate is waiting (and there is room), the first passenger may be a CANDIDATE: they walk to the
-## home's door and wait there, for as long as it takes, until the player welcomes them or says "not now".
-## While a candidate waits, every other passenger is only a visitor, so the island fills slowly.
+## The bus runs on the GAME CLOCK, twice a day:
+## - the MORNING bus (Tuning.BUS_MORNING_FRACTION of the day) drops off 1 to BUS_PASSENGERS_MAX passengers, one by
+##   one, and leaves as soon as the last one is off. If no candidate is waiting, the first passenger may be a
+##   CANDIDATE: they walk to the home's door and wait there, for as long as it takes, until the player answers.
+##   While a candidate waits, every other passenger is only a visitor.
+## - the EVENING bus (Tuning.BUS_EVENING_FRACTION) brings nobody. Every visitor on the island walks to it, residents who
+##   were asked to leave go with it, and it leaves when they are aboard (or the dwell cap runs out).
+## Visitors stay until the evening bus. A visit is started when the clock passes its time of day (a jump of the
+## clock serves only the latest due bus), so changing the hour in debug or a save made earlier in the day both work.
 ##
 ## Everything runs on REAL play seconds from Terrarium's tick (clamped to 5 s there), never while the
 ## game is closed. A visit that is under way when the game closes is simply over on the next start.
 
+@warning_ignore("unused_signal")
 signal candidate_clicked(v: Person)
 signal changed
 
 enum Phase { IDLE, ARRIVING, DWELL, DEPARTING }
+enum Kind { MORNING, EVENING }
+const NO_SLOT := -1000000
 
 const NAMES := ["Pip", "Juniper", "Moss", "Tansy", "Bramble", "Wren", "Clover", "Otto", "Fennel", "Saffron",
 	"Thistle", "Nettle", "Basil", "Marlow", "Poppy", "Rowan", "Sorrel", "Quill", "Hazel", "Dill"]
@@ -27,18 +35,23 @@ var phase := Phase.IDLE
 var visitors: Array[Person] = []
 var candidate_node: Person
 var candidate_record := {}  # {name, hue} while someone waits (saved)
+## Buses that have pulled in so far (saved). With the island seed it seeds who is offered on each bus.
+var bus_count := 0
+## Debug: what the last morning bus decided about offering a candidate (shown in the home panel debug).
+var last_offer := "no morning bus yet"
 
-var _next_in := 0.0
+var _kind := Kind.MORNING
+var _served_slot := NO_SLOT  # the scheduled bus most recently started (see _current_slot)
 var _dwell := 0.0
 var _unloading := 0
 var _force_candidate := false
 var _rng := RandomNumberGenerator.new()
+var _offer_rng := RandomNumberGenerator.new()  # seeded per bus: island seed + bus count
 var _name_counter := 0
 
 
 func _ready() -> void:
 	_rng.randomize()
-	_next_in = _rng.randf_range(Tuning.VISIT_FIRST_MIN, Tuning.VISIT_FIRST_MAX)
 
 
 func attach(t: Terrarium) -> void:
@@ -61,34 +74,64 @@ func door_cell() -> Vector2i:
 func advance(real: float) -> void:
 	if not enabled or not has_dock():
 		return
-	for v in visitors.duplicate():
-		if v.role == Person.Role.VISITOR:
-			v.stay_left -= real
-			if v.stay_left <= 0.0:
-				v.leave()
 	match phase:
 		Phase.IDLE:
-			_next_in -= real
-			if _next_in <= 0.0:
-				start_visit()
+			_check_schedule()
 		Phase.DWELL:
 			_dwell += real
-			if _dwell >= Tuning.VISIT_DWELL_CAP:
-				for v in visitors.duplicate():
-					if v.role == Person.Role.VISITOR:
-						v.leave()
-			if _dwell >= Tuning.VISIT_DWELL_CAP + Tuning.VISIT_DWELL_FORCE:
-				for v in visitors.duplicate():
-					if v.role == Person.Role.VISITOR:
-						v.remove()
+			if _kind == Kind.EVENING:
+				if _dwell >= Tuning.VISIT_DWELL_CAP:
+					for v in visitors.duplicate():
+						if v.role == Person.Role.VISITOR:
+							v.leave()
+				if _dwell >= Tuning.VISIT_DWELL_CAP + Tuning.VISIT_DWELL_FORCE:
+					for v in visitors.duplicate():
+						if v.role == Person.Role.VISITOR:
+							v.remove()
 			_check_departure()
+
+
+# ------------------------------------------------------------------ the timetable
+
+## Which scheduled bus is the latest one the clock has passed: day x 2 for a morning bus, day x 2 + 1 for an evening one
+## (the evening of the day before is day x 2 - 1).
+func _current_slot() -> int:
+	var f := TimeSystem.day_fraction
+	var day := TimeSystem.day_count * 2
+	if f >= Tuning.BUS_EVENING_FRACTION:
+		return day + 1
+	return day if f >= Tuning.BUS_MORNING_FRACTION else day - 1
+
+
+## Starts the bus whose time has come. The first call after a launch or a new game only notes the slot, so a
+## bus that "was due" before the game opened does not appear at once.
+func _check_schedule() -> void:
+	var slot := _current_slot()
+	if _served_slot == NO_SLOT:
+		_served_slot = slot
+		return
+	if slot == _served_slot:
+		return
+	_served_slot = slot
+	start_visit(Kind.MORNING if slot % 2 == 0 else Kind.EVENING)
+
+
+## The clock hour of the next scheduled bus (for the debug "next bus now").
+func next_bus_hour() -> float:
+	var f := TimeSystem.day_fraction
+	if f < Tuning.BUS_MORNING_FRACTION:
+		return Tuning.BUS_MORNING_FRACTION * 24.0
+	if f < Tuning.BUS_EVENING_FRACTION:
+		return Tuning.BUS_EVENING_FRACTION * 24.0
+	return 0.0  # midnight; the morning bus follows
 
 
 # ------------------------------------------------------------------ a visit
 
-func start_visit() -> void:
+func start_visit(kind := Kind.MORNING) -> void:
 	if phase != Phase.IDLE or not has_dock():
 		return
+	_kind = kind
 	phase = Phase.ARRIVING
 	if bus == null or not is_instance_valid(bus):
 		bus = Bus.new()
@@ -105,10 +148,22 @@ func start_visit() -> void:
 func _on_arrived() -> void:
 	phase = Phase.DWELL
 	_dwell = 0.0
+	if _kind == Kind.EVENING:
+		_unloading = 0
+		Residents.release_asked()
+		for v in visitors.duplicate():
+			if v.role == Person.Role.VISITOR:
+				v.leave()
+		changed.emit()
+		return
+	bus_count += 1  # morning buses are the ones that count towards offers and cooldowns
+	_offer_rng.seed = hash([terrarium.island_seed, bus_count])
 	var n := _rng.randi_range(1, Tuning.BUS_PASSENGERS_MAX)
-	var want_candidate := candidate_node == null and candidate_record.is_empty() \
-		and Residents.people_count() < Tuning.MAX_RESIDENTS \
-		and (_force_candidate or _rng.randf() < Tuning.CANDIDATE_CHANCE)
+	# A leftover record without a person at the door is stale (the island was rebuilt); it must not block offers.
+	var want_candidate := candidate_node == null \
+		and (_force_candidate or _offer_rng.randf() < Tuning.CANDIDATE_CHANCE)
+	last_offer = "bus %d: forced=%s, candidate at door=%s, will offer=%s" % [bus_count, _force_candidate,
+		candidate_node != null, want_candidate]
 	_force_candidate = false
 	_unloading = n
 	for i in n:
@@ -120,9 +175,15 @@ func _on_arrived() -> void:
 func _unload_one(as_candidate: bool) -> void:
 	_unloading = maxi(0, _unloading - 1)
 	if phase != Phase.DWELL or terrarium == null:
+		last_offer += "; passenger skipped (bus no longer waiting)"
 		return
 	# A would-be resident is one person from the pool who does not live here yet (nobody left: a plain visitor).
-	var arch := Residents.pick_candidate(_rng) if as_candidate else ""
+	var arch := Residents.pick_candidate(_offer_rng) if as_candidate else ""
+	if as_candidate:
+		last_offer += "; first passenger picked '%s'" % arch
+		if arch == "":
+			last_offer += " (nobody can be offered: %s)" % Residents.offer_report()
+			push_warning("Visits: a candidate was due but nobody can be offered. %s" % Residents.offer_report())
 	as_candidate = arch != ""
 	var v := _spawn(Residents.entry_name(arch) if as_candidate else _new_name(), _rng.randf(),
 		terrarium.map.anchor(door_cell()), Person.Role.CANDIDATE if as_candidate else Person.Role.VISITOR)
@@ -136,7 +197,6 @@ func _unload_one(as_candidate: bool) -> void:
 		candidate_record = {"name": v.display_name, "hue": v.hue, "archetype": arch, "look": v.look}
 		v.wait_at_door()
 	else:
-		v.stay_left = _rng.randf_range(Tuning.VISIT_STAY_MIN, Tuning.VISIT_STAY_MAX)
 		Shop.roll_visitor(v, _rng)
 		if v.shopper:
 			Shop.join(v)
@@ -148,9 +208,10 @@ func _unload_one(as_candidate: bool) -> void:
 func _check_departure() -> void:
 	if phase != Phase.DWELL or _unloading > 0:
 		return
-	for v in visitors:
-		if v.role == Person.Role.VISITOR:
-			return
+	if _kind == Kind.EVENING:  # the evening bus waits until everyone is aboard; the morning bus only for the unloading
+		for v in visitors:
+			if v.role == Person.Role.VISITOR:
+				return
 	phase = Phase.DEPARTING
 	bus.depart(_bus_start(bus.position))
 	changed.emit()
@@ -158,7 +219,6 @@ func _check_departure() -> void:
 
 func _on_departed() -> void:
 	phase = Phase.IDLE
-	_next_in = _rng.randf_range(Tuning.VISIT_GAP_MIN, Tuning.VISIT_GAP_MAX)
 	_clear_lane()
 	changed.emit()
 
@@ -192,16 +252,23 @@ func _new_name() -> String:
 
 # ------------------------------------------------------------------ the candidate
 
-func accept_candidate() -> void:
+## Welcomes the waiting candidate. When the island is full, `replace` (a resident, not the cat) must move out
+## to make room; without one nothing happens. Returns whether the candidate moved in.
+func accept_candidate(replace: Person = null) -> bool:
 	var v := candidate_node
 	if v == null:
-		return
+		return false
+	if Residents.is_full():
+		if replace == null or replace.role != Person.Role.RESIDENT:
+			return false
+		Residents.release(replace)
 	candidate_node = null
 	candidate_record = {}
 	visitors.erase(v)  # from now on the Residents registry looks after them
 	Residents.adopt(v)
 	terrarium.toast.emit("%s the %s moved in!" % [v.display_name, v.kind_label().to_lower()])
 	changed.emit()
+	return true
 
 
 ## "Not now": the candidate leaves; a later bus may bring someone else.
@@ -209,6 +276,7 @@ func dismiss_candidate() -> void:
 	var v := candidate_node
 	if v == null:
 		return
+	Residents.declined[v.archetype] = bus_count
 	candidate_node = null
 	candidate_record = {}
 	v.role = Person.Role.VISITOR
@@ -289,19 +357,21 @@ func reset_scene() -> void:
 func reset_all() -> void:
 	reset_scene()
 	candidate_record = {}
-	_next_in = _rng.randf_range(Tuning.VISIT_FIRST_MIN, Tuning.VISIT_FIRST_MAX)
+	bus_count = 0
+	_served_slot = NO_SLOT
 	changed.emit()
 
 
 ## The bus timer and the waiting candidate. (Residents are saved by the Residents autoload.)
 func get_state() -> Dictionary:
-	return {"next_in": _next_in, "candidate": candidate_record}
+	return {"candidate": candidate_record, "bus_count": bus_count}
 
 
 func set_state(d: Dictionary) -> void:
 	reset_scene()
 	candidate_record = {}
-	_next_in = float(d.get("next_in", _rng.randf_range(Tuning.VISIT_FIRST_MIN, Tuning.VISIT_FIRST_MAX)))
+	_served_slot = NO_SLOT  # the first tick after loading just notes which bus is due, so none appears at once
+	bus_count = maxi(0, int(d.get("bus_count", 0)))
 	if terrarium == null:
 		return
 	var cand: Dictionary = d.get("candidate", {})
@@ -318,20 +388,19 @@ func set_state(d: Dictionary) -> void:
 
 # ------------------------------------------------------------------ debug
 
-func debug_call_bus(with_candidate := false) -> void:
+func debug_call_bus(with_candidate := false, evening := false) -> void:
 	if phase != Phase.IDLE:
 		return
 	_force_candidate = with_candidate
-	start_visit()
+	start_visit(Kind.EVENING if evening else Kind.MORNING)
 
 
 func debug_clear_people() -> void:
 	reset_scene()
 	Residents.debug_clear()
 	candidate_record = {}
-	_next_in = _rng.randf_range(Tuning.VISIT_GAP_MIN, Tuning.VISIT_GAP_MAX)
 	changed.emit()
 
 
 func debug_skip_to_next_bus() -> void:
-	_next_in = 0.0
+	TimeSystem.debug_set_hour(next_bus_hour())

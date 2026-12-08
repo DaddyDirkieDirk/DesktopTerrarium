@@ -16,6 +16,7 @@ var _debug_btn: Button
 var _appeal_label: Label
 var _economy_label: Label
 var _shop_label: Label
+var _residents_label: Label
 
 
 func setup(panel_style: StyleBox) -> void:
@@ -162,6 +163,20 @@ func _build_debug(col: VBoxContainer) -> void:
 		eb3.text = entry[0]
 		eb3.pressed.connect(entry[1])
 		erow3.add_child(eb3)
+	var orow := HBoxContainer.new()
+	_debug_box.add_child(orow)
+	for h in [1.0, 4.0, 12.0]:
+		var ob := Button.new()
+		ob.text = "Away %d h" % int(h)
+		ob.tooltip_text = "Simulate offline production for this long (efficiency and the 8 h maximum apply). Only production: no sales, buses or construction."
+		ob.pressed.connect(func() -> void:
+			Residents.debug_offline(h)
+			_refresh())
+		orow.add_child(ob)
+	_residents_label = Label.new()
+	_residents_label.modulate = Color(1, 1, 1, 0.8)
+	_residents_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_debug_box.add_child(_residents_label)
 	Economy.stock_fill_changed.connect(func(_f: float, _l: int) -> void: _update_economy())
 	var vl := Label.new()
 	vl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -170,9 +185,10 @@ func _build_debug(col: VBoxContainer) -> void:
 	var vrow := HBoxContainer.new()
 	_debug_box.add_child(vrow)
 	var bus_buttons := [
-		["Call bus", func() -> void: Visits.debug_call_bus(false)],
+		["Morning bus", func() -> void: Visits.debug_call_bus(false)],
 		["Bus with candidate", func() -> void: Visits.debug_call_bus(true)],
-		["Next bus now", func() -> void: Visits.debug_skip_to_next_bus()],
+		["Evening bus", func() -> void: Visits.debug_call_bus(false, true)],
+		["Jump to next bus", func() -> void: Visits.debug_skip_to_next_bus()],
 		["Clear people", func() -> void: Visits.debug_clear_people()],
 	]
 	for entry in bus_buttons:
@@ -304,10 +320,12 @@ func _refresh() -> void:
 		return
 	_update_appeal()
 	_update_economy()
+	if _residents_label != null:
+		_residents_label.text = Residents.debug_text() + "\nLast offer - " + Visits.last_offer
 	_update_shop()
 	var cur := Home.current()
 	_title.text = str(cur.get("name", "Home"))
-	var perks := "Store holds %d, carry +%d each." % [int(cur.get("storage_cap", 0)), Home.carry_bonus()]
+	var perks := "Houses %d (you have %d). Store holds %d, carry +%d each." % [Home.resident_cap(), Residents.members.size(), int(cur.get("storage_cap", 0)), Home.carry_bonus()]
 	_desc.text = (str(cur.get("description", "")) + "\n" + perks).strip_edges()
 	if Home.building != "":
 		var b := Home.stage_data(Home.building)

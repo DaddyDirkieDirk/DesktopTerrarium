@@ -138,7 +138,7 @@ func spend(cost: int) -> bool:
 
 
 ## "12 coins" (the currency name lives in Tuning).
-static func money_text(amount: int) -> String:
+func money_text(amount: int) -> String:
 	return "%d %s" % [amount, Tuning.CURRENCY_NAME]
 
 

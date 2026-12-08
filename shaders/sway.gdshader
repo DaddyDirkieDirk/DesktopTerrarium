@@ -50,7 +50,7 @@ void vertex() {
 
 	// Breeze that slowly swells and fades, plus a flutter that differs per node.
 	float swell = 0.8 + 0.2 * sin(wind_time * 0.21);
-	float tile_u = push_tile.x / 88.0;  // 1.0 at the original 88 px tile
+	float tile_u = 32.0 / 88.0;  // the flutter was tuned at 32 px tiles; keep it the same in pixels whatever the tile size
 	float phase = (origin.x * 0.071 + origin.y * 0.113) / tile_u;
 	float flutter = sin(wind_time * wind_flutter_speed + phase);
 

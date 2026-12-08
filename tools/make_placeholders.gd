@@ -18,6 +18,10 @@ const PAD := 1
 ## out at the current tile size. Tiles and icons are drawn natively, unscaled.
 const SWAY_HEADROOM := 6  # extra empty rows above anything that sways (about 14 px at 88 px tiles)
 
+## How much the code-drawn "design pixel" placeholders are scaled: Tuning.TILE_SCALE for things that follow the tiles
+## (plants, grass, critters), Tuning.FIXED_SCALE for things that kept their size when tiles went to 16 px (the cat,
+## effects).
+var _scale := Tuning.TILE_SCALE
 var _vp: SubViewport
 var _manifest := {"version": 1, "sheets": {}}
 var _tile_names := [
@@ -49,15 +53,28 @@ func _ready() -> void:
 	for d in ["tiles", "plants", "grass", "cat", "creatures", "fish", "ui", "effects", "icons", "templates"]:
 		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(ROOT + d))
 
+	print("placeholders: _tiles ...")
 	await _tiles()
+	print("placeholders: _grass ...")
 	await _grass()
+	print("placeholders: _plants ...")
 	await _plants()
+	_scale = Tuning.FIXED_SCALE
+	print("placeholders: _cat ...")
 	await _cat()
+	_scale = Tuning.TILE_SCALE
+	print("placeholders: _creatures ...")
 	await _creatures()
+	_scale = Tuning.FIXED_SCALE
+	print("placeholders: _effects ...")
 	await _effects()
+	_scale = Tuning.TILE_SCALE
+	print("placeholders: _ui_and_icons ...")
 	await _ui_and_icons()
+	print("placeholders: writing the manifest and tables ...")
 	_write_manifest()
 	_write_size_table()
+	print("placeholders: _templates ...")
 	await _templates()
 	Art.force_placeholders = false
 	print("Placeholders written: %d sheets." % _manifest["sheets"].size())
@@ -92,7 +109,7 @@ func _save(img: Image, file: String) -> void:
 func _holder(node: Node2D, at: Vector2, scaled: bool) -> Node2D:
 	var h := Node2D.new()
 	h.position = at
-	h.scale = Vector2.ONE * (Tuning.TILE_SCALE if scaled else 1.0)
+	h.scale = Vector2.ONE * (_scale if scaled else 1.0)
 	node.position = Vector2.ZERO
 	h.add_child(node)
 	_vp.add_child(h)
@@ -378,7 +395,7 @@ func _write_manifest() -> void:
 	ids.sort()
 	var lines := PackedStringArray()
 	for id in ids:
-		var e: Dictionary = sheets[id]
+		var e: Dictionary = _manifest["sheets"][id]
 		var keys: Array = e.keys()
 		keys.sort()
 		var parts := PackedStringArray()
@@ -408,6 +425,18 @@ func _templates() -> void:
 		"pivot": [int(hc.x) / 2, int(hc.y) - int(Home.foot_below())],
 		"footprint": [Tuning.HOME_PLOT_W, Tuning.HOME_PLOT_D],
 		"anchor": [int(hc.x) / 2, int(hc.y) - int(Home.foot_below())]}, false)
+	# The dock: PIER_W x PIER_D platform, one 64x64 canvas, pivot at the platform centre.
+	var dw := Tuning.PIER_W
+	var dd := Tuning.PIER_D
+	var tx := Tuning.TILE.x * 0.5
+	var ty := Tuning.TILE.y * 0.5
+	var dpv := Vector2(32, 32)
+	var corners := PackedVector2Array()
+	for uv in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1), Vector2(-1, -1)]:
+		var u: float = uv.x * dw * 0.5
+		var v: float = uv.y * dd * 0.5
+		corners.append(dpv + Vector2((u - v) * tx, (u + v) * ty))
+	await _object_template("dock", {"frame": [64, 64], "pivot": [32, 32], "poly": corners}, false)
 	# The bus (hovers by the dock; pivot = middle of its underside) and a visitor/resident (2 frames: stand, walk).
 	await _object_template("bus", {"frame": [64, 32], "pivot": [32, 26]}, false)
 	await _object_template("visitor", {"frame": [16, 32], "pivot": [8, 28]}, false)
@@ -462,6 +491,7 @@ func _object_template(name: String, entry: Dictionary, sways: bool) -> void:
 	var pv := Vector2(float(entry["pivot"][0]), float(entry["pivot"][1]))
 	var fp: Array = entry.get("footprint", [])
 	var an: Array = entry.get("anchor", [])
+	var poly: PackedVector2Array = entry.get("poly", PackedVector2Array())
 	var img := await _canvas(func(ci: Canvas) -> void:
 		ci.draw_rect(Rect2(0, 0, fw, fh), Color(0.2, 0.2, 0.24))
 		for gx in range(8, fw, 8):
@@ -470,7 +500,9 @@ func _object_template(name: String, entry: Dictionary, sways: bool) -> void:
 			ci.draw_rect(Rect2(0, gy, fw, 1), Color(1, 1, 1, 0.06))
 		if sways:
 			ci.draw_rect(Rect2(0, 0, fw, SWAY_HEADROOM), Color(0.3, 0.6, 1.0, 0.22))
-		if fp.size() == 2:
+		if poly.size() > 0:
+			ci.draw_polyline(poly, Color(1.0, 0.6, 0.1, 0.95), 1.0)
+		elif fp.size() == 2:
 			ci.draw_polyline(_diamond(pv, fp[0] * Tuning.TILE.x * 0.5, fp[1] * Tuning.TILE.y * 0.5),
 				Color(1.0, 0.6, 0.1, 0.95), 1.0)
 		if an.size() == 2:
@@ -511,7 +543,7 @@ func _write_size_table() -> void:
 	var ids: Array = sheets.keys()
 	ids.sort()
 	for id in ids:
-		var e: Dictionary = sheets[id]
+		var e: Dictionary = _manifest["sheets"][id]
 		var fr: Array = e["frame"]
 		var n := int(e.get("frames", 1))
 		var cols := maxi(1, int(e.get("columns", n)))

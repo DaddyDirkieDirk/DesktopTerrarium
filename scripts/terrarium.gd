@@ -194,8 +194,8 @@ func would_trigger_combo(sp: SpeciesData, c: Vector2i) -> bool:
 			partner = comb.species_a
 		if partner == "":
 			continue
-		for dx in range(-1, 2):
-			for dy in range(-1, 2):
+		for dx in range(-Tuning.COMBO_RADIUS, Tuning.COMBO_RADIUS + 1):
+			for dy in range(-Tuning.COMBO_RADIUS, Tuning.COMBO_RADIUS + 1):
 				var other: Plant = plants.get(c + Vector2i(dx, dy))
 				if other != null and other.species.id == partner:
 					return true
@@ -218,7 +218,7 @@ func add_entity(sp: SpeciesData, c: Vector2i, state: Dictionary = {}) -> Node2D:
 	cr.species = sp
 	cr.terrarium = self
 	cr.cell = c
-	cr.position = map.anchor(c) + Vector2(randf_range(-8, 8), randf_range(-4, 4))
+	cr.position = map.anchor(c) + Vector2(randf_range(-8, 8), randf_range(-4, 4)) * Tuning.TILE_SIZE / 32.0
 	_entities.add_child(cr)
 	creatures.append(cr)
 	return cr
@@ -457,8 +457,11 @@ func _update_hover() -> void:
 	if not _over_ui(get_viewport().get_mouse_position()):
 		new_hover = _cell_at_mouse()
 	if new_hover != hover:
+		# The island is only redrawn if the highlight is (or was) showing: hovering over bare ground draws nothing.
+		var was_shown := hover != NO_CELL and (held != null or plants.has(hover))
 		hover = new_hover
-		queue_redraw()
+		if was_shown or (hover != NO_CELL and (held != null or plants.has(hover))):
+			queue_redraw()
 		_emit_info()
 
 
@@ -704,7 +707,7 @@ func _find_pair(comb: CombinationData) -> Array:
 			if a == b:
 				continue
 			var d: Vector2i = (a.cell - b.cell).abs()
-			if maxi(d.x, d.y) <= 1 and _combo_ready(a) and _combo_ready(b):
+			if maxi(d.x, d.y) <= Tuning.COMBO_RADIUS and _combo_ready(a) and _combo_ready(b):
 				return [a, b]
 	return []
 
@@ -827,10 +830,13 @@ func _draw() -> void:
 
 	# Land, back to front. Each tile: its cliff faces (on the sides that are open sky), then its
 	# grass top, then the lip along the cliff edge. Real art for a piece replaces all of that.
-	var order: Array[Vector2i] = map.land_cells.duplicate()
-	order.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
-		return a.x + a.y < b.x + b.y or (a.x + a.y == b.x + b.y and a.x < b.x))
-	for c in order:
+	# The back-to-front order only changes with the island's shape, so it is worked out once.
+	if _order_version != layout_version or _draw_order.size() != map.land_cells.size():
+		_draw_order = map.land_cells.duplicate()
+		_draw_order.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
+			return a.x + a.y < b.x + b.y or (a.x + a.y == b.x + b.y and a.x < b.x))
+		_order_version = layout_version
+	for c in _draw_order:
 		var piece: String = map.pieces[c]
 		var p := cell_to_pos(c)
 		if atlas != null and _draw_atlas_tile(atlas, piece, c, p):
@@ -870,7 +876,7 @@ func _draw_atlas_tile(atlas: Art.Sheet, piece: String, c: Vector2i, p: Vector2) 
 
 ## The hanging rock: a cone from every cliff edge down to one point under the island,
 ## faceted, with roots trailing down the face. Placeholder for art/island/underside.png.
-func _draw_underside(hx: float, hy: float, band: Vector2) -> void:
+func _draw_underside(_hx: float, _hy: float, band: Vector2) -> void:
 	var apex := map.underside_apex
 	if Art.draw(self, "tiles.underside", 0, apex):
 		return
@@ -892,20 +898,20 @@ func _draw_underside(hx: float, hy: float, band: Vector2) -> void:
 		var a: Vector2 = s["a"]
 		var b: Vector2 = s["b"]
 		var mid := a.lerp(b, 0.5)
-		var tip := mid.lerp(apex, 0.55 + 0.2 * _hash(c, 3)) + Vector2((_hash(c, 4) - 0.5) * 14.0, 0)
+		var spike := mid.lerp(apex, 0.55 + 0.2 * _hash(c, 3)) + Vector2((_hash(c, 4) - 0.5) * 14.0 * Tuning.TILE_SIZE / 32.0, 0)
 		var base: Color = IslandPlaceholder.ROCK_RIGHT if s["right"] else IslandPlaceholder.ROCK_LEFT
 		var shade := base.lightened(0.10) if _hash(c, 6) > 0.5 else base.darkened(0.12)
-		draw_colored_polygon(PackedVector2Array([a, b, tip]), shade)
+		draw_colored_polygon(PackedVector2Array([a, b, spike]), shade)
 		# Roots trailing down the rock.
 		if _hash(c, 7) > 0.55:
 			var start := a.lerp(b, 0.3 + 0.4 * _hash(c, 8))
-			var length := 16.0 + 26.0 * _hash(c, 9)
+			var length := (16.0 + 26.0 * _hash(c, 9)) * Tuning.TILE_SIZE / 32.0
 			var root := PackedVector2Array()
 			var dir := (apex - start).normalized()
 			var side := dir.orthogonal()
 			for i in 5:
 				var k := i / 4.0
-				root.append(start + dir * k * length + side * sin(k * 3.0 + _hash(c, 10) * 6.0) * 4.0)
+				root.append(start + dir * k * length + side * sin(k * 3.0 + _hash(c, 10) * 6.0) * 2.0)
 			draw_polyline(root, Color(0.30, 0.21, 0.14), 1.6)
 			draw_circle(root[root.size() - 1], 1.6, Color(0.36, 0.5, 0.24))
 	# Crack lines for texture.
@@ -914,7 +920,7 @@ func _draw_underside(hx: float, hy: float, band: Vector2) -> void:
 		if i % 5 == 0:
 			var s: Dictionary = segs[i]
 			var m: Vector2 = (s["a"] as Vector2).lerp(s["b"], 0.5)
-			draw_line(m + Vector2(0, 3), m.lerp(apex, 0.25) + Vector2((_hash(s["c"], 11) - 0.5) * 8.0, 0), crack, 1.5)
+			draw_line(m + Vector2(0, 3), m.lerp(apex, 0.25) + Vector2((_hash(s["c"], 11) - 0.5) * 4.0, 0), crack, 1.5)
 
 
 func _draw_cloud(c: Vector2, side: float) -> void:
@@ -925,6 +931,11 @@ func _draw_cloud(c: Vector2, side: float) -> void:
 
 ## Stand-in until the real art exists (Phase 3): the dock platform over the sky.
 func _draw_plot_placeholders(hx: float, hy: float) -> void:
+	# Drawn art for the whole dock (sheet "dock.platform", pivot at the platform's centre) wins over the placeholder.
+	if map.pier_cell != IslandMap.NO_CELL and not map.pier_platform.is_empty():
+		var mid := map.pier_cell + Vector2i(0, (Tuning.PIER_D + 1) >> 1)
+		if Art.draw(self, "dock.platform", 0, cell_to_pos(mid)):
+			return
 	var th := Tuning.PIER_THICKNESS
 	for c in map.pier_platform:
 		var p := cell_to_pos(c)
@@ -938,6 +949,8 @@ func _draw_plot_placeholders(hx: float, hy: float) -> void:
 
 # ---------------------------------------------------------------- home building
 
+var _draw_order: Array[Vector2i] = []  # land cells back to front (see _draw)
+var _order_version := -1
 var home_building: HomeBuilding
 ## What the last set_state had to change for the two plots: {dropped: entities that lost their cell, coast_changed}.
 var last_load := {"dropped": 0, "coast_changed": false}

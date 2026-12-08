@@ -4,6 +4,7 @@ extends PanelContainer
 ## Click a row's "Find" to make them wave (a heart over their head).
 
 var _list: VBoxContainer
+var _confirming := ""  # resident id whose "Ask to leave" awaits a second click
 var _title: Label
 
 
@@ -53,7 +54,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 func _refresh() -> void:
 	if not visible:
 		return
-	_title.text = "Residents (%d)" % Residents.members.size()
+	_title.text = "Residents (%d of %d)" % [Residents.members.size(), Home.resident_cap()]
 	for c in _list.get_children():
 		c.queue_free()
 	for m in Residents.members:
@@ -79,4 +80,23 @@ func _refresh() -> void:
 			if is_instance_valid(m):
 				m.react())
 		row.add_child(find)
+		if m is Person:
+			var p := m as Person
+			var leave_btn := Button.new()
+			if p.asked_to_leave:
+				leave_btn.text = "Stay"
+				leave_btn.tooltip_text = "Leaving on the evening bus. Click to let them stay."
+				leave_btn.pressed.connect(func() -> void: Residents.cancel_leave(p))
+			elif _confirming == p.resident_id:
+				leave_btn.text = "Sure?"
+				leave_btn.tooltip_text = "They will move out when the evening bus arrives."
+				leave_btn.pressed.connect(func() -> void:
+					_confirming = ""
+					Residents.ask_to_leave(p))
+			else:
+				leave_btn.text = "Ask to leave"
+				leave_btn.pressed.connect(func() -> void:
+					_confirming = p.resident_id
+					_refresh())
+			row.add_child(leave_btn)
 		_list.add_child(row)

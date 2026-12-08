@@ -14,7 +14,7 @@ placeholder for that one asset. It never crashes, and you can replace assets one
 |---|---|
 | The PNGs | `art/<folder>/*.png` (map below) |
 | What each PNG is: canvas, frame count, speed, loop, pivot, footprint, anchor | `art/sprites.json` (one line per sheet, edit by hand) |
-| The one tile-size setting | `Tuning.TILE_SIZE` in `scripts/tuning.gd` (32) |
+| The one tile-size setting | `Tuning.TILE_SIZE` in `scripts/tuning.gd` (16; it was 32 before the tiles were halved, a copy of that art is in `art/old32/`) |
 | Loader | `scripts/autoload/art.gd` (`Art`) |
 | Blank templates to paint on | `art/templates/` |
 | Debug overlay | **F3** in game |
@@ -25,15 +25,15 @@ placeholder for that one asset. It never crashes, and you can replace assets one
 
 Three separate things, never mixed up:
 
-- **Grid.** The island is an isometric grid. One tile is a diamond **32 px wide and 16 px tall**
-  (`Tuning.TILE_SIZE` = 32; height is half the width). Movement, blocking, pathfinding and spawning
+- **Grid.** The island is an isometric grid. One tile is a diamond **16 px wide and 8 px tall**
+  (`Tuning.TILE_SIZE` = 16; height is half the width). Movement, blocking, pathfinding and spawning
   all work in whole tiles.
 - **Footprint.** How many tiles an object occupies, given in `sprites.json` as `"footprint": [w, h]`
-  (tiles). The home building is `[4, 4]` (a 128x64 px diamond); the cat, plants, grass and critters are
-  `[1, 1]` (a 32x16 px diamond). The footprint drives blocking and placement. **It is never read from the
+  (tiles). The home building is `[4, 4]` (a 64x32 px diamond); the cat, plants, grass and critters are
+  `[1, 1]` (a 16x8 px diamond). The footprint drives blocking and placement. **It is never read from the
   PNG size.**
 - **Canvas.** The size of the image frame. **Width and height must each be a power of two** (16, 32,
-  64, 128, 256...); width and height need not match (for example 32x64). Art may be smaller than its
+  64, 128, 256...); width and height need not match (for example 16x32). Art may be smaller than its
   canvas, with transparent padding. You can redraw an asset on a different canvas by changing
   `"frame"`, `"pivot"` and `"anchor"` in `sprites.json` together with the PNG, with no code change.
 
@@ -45,16 +45,25 @@ How the canvas sits on the footprint (the "alignment convention"):
 - The **anchor** `"anchor": [x, y]` is the bottom point of the footprint inside the canvas. Its y is the
   **sort line**: characters are drawn in front of an object when they stand below that line, and behind
   it when they stand above. For a 1x1 object the sort line is 8 px below the pivot; for the 4x4
-  home building it is 32 px below.
+  home building it is 16 px below.
 - The footprint is the bottom of the canvas: **the canvas is bottom-aligned to the footprint**, and
   anything taller or wider (a tall tower, a roof overhang, leaves, blades) extends up and sideways into
   the transparent padding.
 
+## Dock
+
+The dock platform is **3 tiles wide (along x) and 5 long (along y)**: on screen a flat parallelogram 64 px wide and 32 px tall. It is one
+sheet, `dock.platform`, on a `[64, 64]` canvas with the pivot at the platform's centre, `(32, 32)`; the template
+`art/templates/dock_template.png` outlines the footprint in orange. Planks, rails and the posts hanging below can use the transparent
+space above and below the outline (16 px each way). Register it in `art/sprites_custom.json` like any sheet
+(`"dock.platform": {"file": "art/dock/platform.png", "frame": [64, 64], "pivot": [32, 32]}`, check the key names against another entry);
+until it exists the game draws a brown placeholder.
+
 ## Home building
 
-All stages of the home building share **one canvas** and the **4x4 footprint** (a 128x64 px diamond). The canvas is `[128, 128]` by default;
-its height is set in `content/building/home.json` (`"canvas"`) and can be raised later for taller art (use a power of two: 128, 256).
-Pivot (footprint centre) = (64, height-32). The sort line is the pivot line, NOT the bottom of the canvas (see "Drawing order" in DESIGN.md): anyone standing lower on screen than the pivot is drawn in front of the building. `art/templates/home_template.png` shows the current canvas.
+All stages of the home building share **one canvas** and the **4x4 footprint** (a 64x32 px diamond). The canvas is `[64, 64]` by default;
+its height is set in `content/building/home.json` (`"canvas"`) and can be raised later for taller art (use a power of two: 64, 128).
+Pivot (footprint centre) = (32, height-16). The sort line is the pivot line, NOT the bottom of the canvas (see "Drawing order" in DESIGN.md): anyone standing lower on screen than the pivot is drawn in front of the building. `art/templates/home_template.png` shows the current canvas.
 Sheet ids: `home.<stage>` is the body (one frame), `home.<stage>.<layer>` an extra layer (`windows`, `smoke`, `beam`; several frames if
 animated, left to right), and `home.construction` the scaffold shown while building. Add each to `art/sprites.json` with the same
 `frame`, `pivot`, `footprint: [4, 4]` and `anchor` (see any other sheet). Stages and their layers are listed in the data file.
@@ -120,7 +129,7 @@ art/
 ## Every asset: sizes in pixels and in tiles
 
 `Sheet px` is the whole PNG. `Canvas px` is one frame. `Canvas in tiles` is the canvas divided by the
-32 px tile width. Frames run left to right and wrap after 4 per row; the sheet is padded with blank cells
+16 px tile width. Frames run left to right and wrap after 4 per row; the sheet is padded with blank cells
 so the whole image is a power of two. A sheet may be larger than its frames need.
 
 This table is **rewritten by the placeholder generator** from `sprites.json` each time it runs.
@@ -176,7 +185,7 @@ This table is **rewritten by the placeholder generator** from `sprites.json` eac
 `icons.*` and `ui.panel` are the HUD's own artwork and stay at their native size: the HUD is drawn in real
 screen pixels, not scaled with the game canvas.
 
-### Fit notes: what is tight at a 32 px tile
+### Fit notes: written for 32 px tiles (the landscape art is now half those sizes; the people and the cat are unchanged)
 
 - **Cat (32x64).** About 27 px wide and 41 px tall as drawn. Fine for a chunky cat; the rod sticks out to the right
   (`Tuning.CAT_ROD_TIP` = (15, -18) px from the feet at this size), so keep the rod inside the canvas.
@@ -230,8 +239,8 @@ stretches by whole numbers only. If you open a PNG in the Godot editor's Import 
 
 ## Island tiles (`tiles_atlas.png`)
 
-An atlas of cells, **32 wide x 32 tall** (the 32x16 grass diamond on top, and a 10 px band below it for the
-cliff face, which leaves 6 spare rows). **8 cells per row, 4 rows: a 256x128 sheet.** Cells in this order
+An atlas of cells, **16 wide x 16 tall** (the 16x8 grass diamond on top, and a 5 px band below it for the
+cliff face, which leaves 3 spare rows). **8 cells per row, 4 rows: a 128x64 sheet.** Cells in this order
 (row by row):
 
 ```
@@ -262,8 +271,8 @@ over it (and turn the template layer off) to make `tiles_atlas.png`.
   be **transparent**: nothing can stand there.
 - A cell left fully transparent falls back to the placeholder for that piece only.
 
-Leave the diamond shape alone (32x16, do not change it): walking, spawning and the click-through
-shape use it. The cliff band can be any height up to 16 px in the cell.
+Leave the diamond shape alone (16x8, do not change it): walking, spawning and the click-through
+shape use it. The cliff band can be any height up to 8 px in the cell.
 
 **Not in the atlas: the hanging rock under the island.** Its shape depends on the island's outline,
 so it is still drawn by code. If you want one fixed image for it, add to `sprites.json`:
@@ -325,7 +334,7 @@ so you can use it as a locked bottom layer in your pixel editor. No text is draw
 | faint lines | an 8 px pixel grid |
 
 Files: `tile_atlas_template.png`, `plant_template.png` (also usable for any 32x64 plant), `grass_template.png`,
-`cat_template.png`, `creature_template.png`, `home_template.png`, `bus_template.png`, `visitor_template.png`, 
+`cat_template.png`, `creature_template.png`, `home_template.png`, `dock_template.png`, `bus_template.png`, `visitor_template.png`, 
 
 ## Preview in Godot
 

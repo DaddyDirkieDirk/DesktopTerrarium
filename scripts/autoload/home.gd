@@ -95,6 +95,7 @@ func _fill(id: String, e: Dictionary) -> Dictionary:
 		"cost": maxi(0, int(e.get("cost", 0))),
 		"storage_cap": clampi(int(e.get("storage_cap", Tuning.STORAGE_CAP_DEFAULT)), 1, Tuning.STOCK_HARD_MAX),
 		"carry_bonus": clampi(int(e.get("carry_bonus", 0)), 0, Tuning.CARRY_HARD_MAX),
+		"resident_cap": clampi(int(e.get("resident_cap", 2)), 1, Tuning.MAX_RESIDENTS),
 		"build_hours": maxf(0.0, float(e.get("build_hours", 0.0))),
 		"next": next,
 		"layers": layers,
@@ -183,8 +184,12 @@ func _count(key: String) -> int:
 ## One entry per requirement of a stage: {key, label, have, need, ok}. `have`/`need` are numbers for counts and for
 ## hours since the last upgrade; each flag is its own entry (need 1, have 0 or 1).
 func requirement_status(id: String) -> Array[Dictionary]:
+	return status_of(stage_data(id).get("requires", {}))
+
+
+## The same for any requirement dictionary (a stage's `requires`, a pool entry's `arrival`).
+func status_of(req: Dictionary) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
-	var req: Dictionary = stage_data(id).get("requires", {})
 	for key in req:
 		var k := str(key)
 		match k:
@@ -240,10 +245,26 @@ func perk_text(id: String) -> String:
 	var cur_cap := int(cur.get("storage_cap", 0))
 	if cap != cur_cap:
 		parts.append("store holds %d (%+d)" % [cap, cap - cur_cap])
+	var rc := int(d.get("resident_cap", 0)) - int(cur.get("resident_cap", 0))
+	if rc != 0:
+		parts.append("room for %d more" % rc if rc > 0 else "room for %d fewer" % -rc)
 	var cb := int(d.get("carry_bonus", 0)) - int(cur.get("carry_bonus", 0))
 	if cb != 0:
 		parts.append("carry %+d" % cb)
 	return ", ".join(parts).capitalize() if not parts.is_empty() else ""
+
+
+## True when every requirement in `req` holds (an empty one always does).
+func meets(req: Dictionary) -> bool:
+	for r in status_of(req):
+		if not r["ok"]:
+			return false
+	return true
+
+
+## How many residents (the cat included) the current stage houses.
+func resident_cap() -> int:
+	return int(current().get("resident_cap", 2))
 
 
 ## Extra units every resident can carry from the current stage.
@@ -259,7 +280,7 @@ func set_flag(id: String) -> void:
 	changed.emit()
 
 
-static func requirement_text(r: Dictionary) -> String:
+func requirement_text(r: Dictionary) -> String:
 	match r["key"]:
 		"flag":
 			return str(r["label"])
@@ -269,7 +290,7 @@ static func requirement_text(r: Dictionary) -> String:
 	return "%d / %d %s" % [mini(r["have"], r["need"]), r["need"], label]
 
 
-static func cost_text(cost: int) -> String:
+func cost_text(cost: int) -> String:
 	return Economy.money_text(cost) if cost > 0 else "free"
 
 

@@ -36,7 +36,7 @@ func _resource_paths(dir: String) -> PackedStringArray:
 	var out := PackedStringArray()
 	for f in DirAccess.get_files_at(dir):
 		# Exported builds list resources as "name.tres.remap".
-		var name := f.trim_suffix(".remap")
-		if name.ends_with(".tres"):
-			out.append(dir.path_join(name))
+		var file_name := f.trim_suffix(".remap")
+		if file_name.ends_with(".tres"):
+			out.append(dir.path_join(file_name))
 	return out

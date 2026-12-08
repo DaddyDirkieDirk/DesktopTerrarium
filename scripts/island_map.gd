@@ -33,7 +33,7 @@ const DIAG_CUT := {
 ## How far in from the cut line a fishing cat sits (px).
 const DIAG_INSET := 12.0 * Tuning.TILE_SCALE
 
-const WALK_MARGIN: Array[Vector2] = [Vector2.ZERO, Vector2(10, 0) * Tuning.TILE_SCALE, Vector2(-10, 0) * Tuning.TILE_SCALE, Vector2(0, 5) * Tuning.TILE_SCALE, Vector2(0, -5) * Tuning.TILE_SCALE]
+const WALK_MARGIN: Array[Vector2] = [Vector2.ZERO, Vector2(10, 0) * Tuning.FIXED_SCALE, Vector2(-10, 0) * Tuning.FIXED_SCALE, Vector2(0, 5) * Tuning.FIXED_SCALE, Vector2(0, -5) * Tuning.FIXED_SCALE]
 
 var mask := PackedByteArray()
 var land_cells: Array[Vector2i] = []
@@ -415,7 +415,7 @@ func _build_nav() -> void:
 ## True if a straight walk from a to b stays on walkable cells, with a small margin on each side
 ## (so cutting a corner between two land cells never squeezes a walker out over the sky).
 func segment_clear(a: Vector2, b: Vector2) -> bool:
-	var n := maxi(1, ceili(a.distance_to(b) / 8.0))
+	var n := maxi(1, ceili(a.distance_to(b) / 6.0))
 	for i in range(n + 1):
 		var p := a.lerp(b, float(i) / n)
 		for off in WALK_MARGIN:
@@ -423,6 +423,9 @@ func segment_clear(a: Vector2, b: Vector2) -> bool:
 				return false
 	return true
 
+
+## How many waypoints ahead the path smoothing tries to jump to (more cells now, so it must not try all of them).
+const SMOOTH_LOOKAHEAD := 14
 
 ## Waypoints (excluding the start) for walking from `from` to `to`, around cliffs and
 ## obstacles. Empty if `to` cannot be reached. The last point is `to` itself when its
@@ -448,7 +451,7 @@ func find_path(from: Vector2, to: Vector2) -> PackedVector2Array:
 	var out := PackedVector2Array()
 	var i := 0
 	while i < pts.size() - 1:
-		var j := pts.size() - 1
+		var j := mini(pts.size() - 1, i + SMOOTH_LOOKAHEAD)
 		while j > i + 1 and not segment_clear(pts[i], pts[j]):
 			j -= 1
 		out.append(pts[j])
@@ -582,7 +585,7 @@ func nearest_land(c: Vector2i) -> Vector2i:
 # ---------------------------------------------------------------- fishing spots
 
 ## Cat sits this far to the side of the cell centre, facing the cliff.
-const SPOT_SIDE := 30.0
+const SPOT_SIDE := 30.0 * Tuning.TILE_SIZE / 32.0  # tuned at 32 px tiles; stays a fixed fraction of a tile
 
 
 ## Cliff-edge land cells with open sky on the side she faces, where the whole fishing line
@@ -592,7 +595,7 @@ func _find_fish_spots(seed_value: int) -> void:
 	var cands: Array[Dictionary] = []
 	var from := nearest_walkable(Vector2i(roundi(centroid_cell.x), roundi(centroid_cell.y)))
 	for c in land_cells:
-		if reserved.has(c) or blocked.has(c) or _near_pier(c, 2):
+		if reserved.has(c) or blocked.has(c) or _near_pier(c, Tuning.GRID >> 3):
 			continue
 		var cut := diag_cut(c)
 		for f in [1.0, -1.0]:

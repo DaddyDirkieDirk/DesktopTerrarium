@@ -14,8 +14,10 @@ var role := Role.VISITOR
 var hue := 0.5
 ## Which character sheet this person uses ("" = the code-drawn placeholder). See Residents.looks().
 var look := ""
-## Real seconds this visitor still wants to stay (counted by Visits.advance).
+## No longer counted down: visitors stay until the evening bus (kept for the code that sends someone away at once).
 var stay_left := 60.0
+## A resident the player asked to move out; they go when the next bus arrives (Residents.release_asked).
+var asked_to_leave := false
 ## A visitor's type (content/visitors/visitors.json), the coins they came with, whether they are heading for the
 ## shop window, how many times they found the queue full, and whether they carry a bag from the shop.
 var visitor_type := ""
@@ -507,7 +509,7 @@ func status_text() -> String:
 
 func get_state() -> Dictionary:
 	return {"id": resident_id, "name": display_name, "hue": hue, "archetype": archetype, "look": look,
-		"x": position.x, "y": position.y, "carry": carry}
+		"x": position.x, "y": position.y, "carry": carry, "leaving": asked_to_leave}
 
 
 # ------------------------------------------------------------------ drawing

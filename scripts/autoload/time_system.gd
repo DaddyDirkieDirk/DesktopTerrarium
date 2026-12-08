@@ -38,7 +38,7 @@ var _sync_acc := 0.0
 
 
 func _ready() -> void:
-	_period = period()
+	_period = period() as Period
 	_checked_fraction = day_fraction
 	Settings.changed.connect(_on_settings_changed)
 	_on_settings_changed()
@@ -112,7 +112,7 @@ func _check_events() -> void:
 		for e in EVENTS:
 			if _crossed(from, f, float(EVENTS[e])):
 				event_fired.emit(e)
-	var p := period()
+	var p := period() as Period
 	if p != _period:
 		_period = p
 		period_changed.emit(p)
@@ -187,7 +187,7 @@ func set_state(d: Dictionary) -> void:
 	speed_index = clampi(int(d.get("speed_index", 0)), 0, Tuning.SPEEDS.size() - 1)
 	lamp = clampf(float(d.get("lamp", lamp)), 0.0, 1.0)
 	_checked_fraction = day_fraction
-	_period = period()
+	_period = period() as Period
 	if Settings.real_clock():
 		_sync_real()
 	speed_changed.emit()

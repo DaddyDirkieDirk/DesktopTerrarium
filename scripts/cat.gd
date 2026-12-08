@@ -91,7 +91,7 @@ func react() -> void:
 		_resume_left = _timer.time_left * TimeSystem.speed() if not _timer.is_stopped() else 0.0
 	_timer.stop()
 	mood = minf(1.0, mood + Tuning.CAT_MOOD_PER_CLICK)
-	terrarium.spawn_fx("heart", position + Vector2(0, -14) * Tuning.TILE_SCALE)
+	terrarium.spawn_fx("heart", position + Vector2(0, -14) * Tuning.FIXED_SCALE)
 	Sfx.play("cat_react")
 	_enter(State.REACT)
 	reacted.emit()
@@ -104,7 +104,7 @@ func hit_test(local_pos: Vector2) -> bool:
 		# Real art: the sprite's own rectangle, scaled the way it is drawn.
 		var k := float(sh.scale)
 		return Rect2(position - sh.pivot * k, Vector2(sh.frame) * k).has_point(local_pos)
-	return Rect2(position + Vector2(-22, -66) * Tuning.TILE_SCALE, Vector2(44, 76) * Tuning.TILE_SCALE).has_point(local_pos)
+	return Rect2(position + Vector2(-22, -66) * Tuning.FIXED_SCALE, Vector2(44, 76) * Tuning.FIXED_SCALE).has_point(local_pos)
 
 
 func status_text() -> String:
@@ -416,16 +416,6 @@ func _catch() -> bool:
 	return true
 
 
-## Fishing while the game was closed: she spends a share of the time fishing and lands catches at the
-## normal rate, as far as the store has room. Returns {"count": catches, "units": units stored}.
-## (Phase 7 reworks offline production for every resident.)
-func simulate_offline(game_seconds: float) -> Dictionary:
-	var cycle := (Tuning.FISH_WAIT_MIN + Tuning.FISH_WAIT_MAX) * 0.5 + Tuning.FISH_BITE_SECONDS
-	var n := mini(int(game_seconds * Tuning.FISH_OFFLINE_FRACTION / cycle), Tuning.FISH_OFFLINE_MAX_CATCHES)
-	var per := int(Residents.job_for("cat").get("yield", 1))
-	return {"count": n, "units": Economy.add_stock(n * per) if n > 0 else 0}
-
-
 func _drift_mood(game_seconds: float) -> void:
 	mood = move_toward(mood, 0.5, Tuning.CAT_MOOD_DRIFT * game_seconds)
 
@@ -589,7 +579,7 @@ func _draw_line() -> void:
 	var tug := sin(_t * 22.0) * 2.5 * _bite_t if _bite_t > 0.0 else 0.0
 	hook.x += tug
 	draw_line(tip, hook, Color(1, 1, 1, 0.8), 1.2)
-	var bob := hook - Vector2(0, 14) * Tuning.TILE_SCALE
+	var bob := hook - Vector2(0, 14) * Tuning.FIXED_SCALE
 	bob.x = lerpf(tip.x, hook.x, 0.82)
 	draw_circle(bob, 4.5, Color(0.96, 0.96, 0.96))
 	draw_circle(bob + Vector2(0, -1.5), 3.3, Color(0.92, 0.25, 0.25))
