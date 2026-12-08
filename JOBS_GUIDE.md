@@ -66,7 +66,7 @@ right cell and then calls the callback it was given.
 ## Carrying and delivering
 
 Resource jobs do not put units straight into the store. Each cycle's `yield` goes into the resident's hands (`carry`, up to their
-capacity: `carry_capacity` on the pool entry, else `Tuning.CARRY_CAPACITY_DEFAULT`). A small sack shows while they carry something.
+capacity: `carry_capacity` on the pool entry, else `Tuning.CARRY_CAPACITY_DEFAULT`, plus the home stage's `carry_bonus`, at most `Tuning.CARRY_HARD_MAX`). A small sack shows while they carry something.
 
 - **Full hands**: a job cycle that would not fit makes them walk to the delivery point (the cell in front of the door) first. They stand
   there for `Tuning.DELIVERY_SECONDS`, the units go into the store (a "+N" puff), and they go back to work. Nobody goes inside.

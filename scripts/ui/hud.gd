@@ -310,6 +310,9 @@ func _build_journal() -> void:
 	_journal_panel.visible = false
 	_journal_panel.add_theme_stylebox_override("panel", _panel_box())
 	_panels.append(_journal_panel)
+	_journal_panel.visibility_changed.connect(func() -> void:
+		var room := _root.size - Vector2(48, 48)
+		_journal_panel.custom_minimum_size = Vector2(minf(560.0, room.x), minf(420.0, room.y)))
 
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", 8)
@@ -469,14 +472,17 @@ func _build_home_panel() -> void:
 	_home_panel = HomePanel.new()
 	_root.add_child(_home_panel)
 	_home_panel.setup(_panel_box())
+	PanelFit.wrap(_home_panel, 430)
 	_panels.append(_home_panel)
 	_candidate_panel = CandidatePanel.new()
 	_root.add_child(_candidate_panel)
 	_candidate_panel.setup(_panel_box())
+	PanelFit.wrap(_candidate_panel, 360)
 	_panels.append(_candidate_panel)
 	_residents_panel = ResidentsPanel.new()
 	_root.add_child(_residents_panel)
 	_residents_panel.setup(_panel_box())
+	PanelFit.wrap(_residents_panel, 460)
 	_panels.append(_residents_panel)
 	Home.completed.connect(func(id: String) -> void:
 		show_toast("%s is finished!" % Home.stage_data(id).get("name", id), 5.0))

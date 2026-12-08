@@ -26,6 +26,8 @@ signal space_available
 
 var stock := 0
 var money := 0
+## Units sold over the whole game (persisted); drives the "busy_shop" flag.
+var units_sold := 0
 ## Debug: added to the stage's cap (still limited by Tuning.STOCK_HARD_MAX).
 var debug_cap_bonus := 0
 
@@ -145,6 +147,7 @@ static func money_text(amount: int) -> String:
 func reset() -> void:
 	stock = 0
 	money = 0
+	units_sold = 0
 	debug_cap_bonus = 0
 	_full = false
 	_level = 0
@@ -154,13 +157,14 @@ func reset() -> void:
 
 
 func get_state() -> Dictionary:
-	return {"stock": stock, "money": money}
+	return {"stock": stock, "money": money, "units_sold": units_sold}
 
 
 func set_state(d: Dictionary) -> void:
 	debug_cap_bonus = 0
 	stock = clampi(int(d.get("stock", 0)), 0, capacity())
 	money = maxi(0, int(d.get("money", 0)))
+	units_sold = maxi(0, int(d.get("units_sold", 0)))
 	_full = stock >= capacity()  # a store that was full when saved is still waiting to drop below the threshold
 	_level = 0
 	_stock_updated()

@@ -21,7 +21,7 @@ func setup(panel_style: StyleBox) -> void:
 	col.add_child(_title)
 	_text = Label.new()
 	_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_text.custom_minimum_size = Vector2(330, 0)
+	_text.custom_minimum_size = Vector2.ZERO
 	col.add_child(_text)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)

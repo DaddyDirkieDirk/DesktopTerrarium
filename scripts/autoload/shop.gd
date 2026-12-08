@@ -146,6 +146,10 @@ func _complete(p: Person) -> void:
 	sold_units += took
 	earned += paid
 	terrarium.spawn_fx("coin", p.position + Vector2(0, -14), {"text": "+%d" % paid})
+	Economy.units_sold += took
+	Home.set_flag("first_sale")
+	if Economy.units_sold >= Tuning.BUSY_SHOP_UNITS:
+		Home.set_flag("busy_shop")
 	sale.emit(took, paid)
 	p.finish_shopping()
 

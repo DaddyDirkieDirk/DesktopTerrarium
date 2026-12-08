@@ -21,7 +21,8 @@ var carry := 0
 
 ## How many units this resident can carry (a pool entry's `carry_capacity`, else the default).
 func carry_capacity() -> int:
-	return maxi(1, int(Residents.archetype(archetype).get("carry_capacity", Tuning.CARRY_CAPACITY_DEFAULT)))
+	var base := int(Residents.archetype(archetype).get("carry_capacity", Tuning.CARRY_CAPACITY_DEFAULT))
+	return clampi(base + Home.carry_bonus(), 1, Tuning.CARRY_HARD_MAX)
 
 
 ## What one cycle of this resident's job yields.

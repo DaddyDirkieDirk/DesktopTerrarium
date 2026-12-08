@@ -47,12 +47,12 @@ func setup(panel_style: StyleBox) -> void:
 
 	_desc = Label.new()
 	_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_desc.custom_minimum_size = Vector2(400, 0)
+	_desc.custom_minimum_size = Vector2.ZERO
 	_desc.modulate = Color(1, 1, 1, 0.8)
 	col.add_child(_desc)
 	_status = Label.new()
 	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_status.custom_minimum_size = Vector2(400, 0)
+	_status.custom_minimum_size = Vector2.ZERO
 	col.add_child(_status)
 	_bar = ProgressBar.new()
 	_bar.max_value = 1.0
@@ -118,9 +118,11 @@ func _build_debug(col: VBoxContainer) -> void:
 	reset.pressed.connect(Home.debug_reset)
 	row2.add_child(reset)
 	var el := Label.new()
+	el.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	el.text = "Debug: economy (stock and money)"
 	_debug_box.add_child(el)
 	_economy_label = Label.new()
+	_economy_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_economy_label.modulate = Color(1, 1, 1, 0.8)
 	_debug_box.add_child(_economy_label)
 	var erow := HBoxContainer.new()
@@ -162,6 +164,7 @@ func _build_debug(col: VBoxContainer) -> void:
 		erow3.add_child(eb3)
 	Economy.stock_fill_changed.connect(func(_f: float, _l: int) -> void: _update_economy())
 	var vl := Label.new()
+	vl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	vl.text = "Debug: bus and visitors"
 	_debug_box.add_child(vl)
 	var vrow := HBoxContainer.new()
@@ -186,7 +189,7 @@ func _build_debug(col: VBoxContainer) -> void:
 	_shop_label = Label.new()
 	_shop_label.modulate = Color(1, 1, 1, 0.8)
 	_shop_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_shop_label.custom_minimum_size = Vector2(400, 0)
+	_shop_label.custom_minimum_size = Vector2.ZERO
 	_debug_box.add_child(_shop_label)
 	Shop.sale.connect(func(_u: int, _m: int) -> void: _update_shop())
 	var rrow := HBoxContainer.new()
@@ -200,10 +203,12 @@ func _build_debug(col: VBoxContainer) -> void:
 	add_all.pressed.connect(_add_each_archetype)
 	rrow.add_child(add_all)
 	_appeal_label = Label.new()
+	_appeal_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_appeal_label.modulate = Color(1, 1, 1, 0.8)
 	_debug_box.add_child(_appeal_label)
 	Residents.appeal_changed.connect(func(_v: float) -> void: _update_appeal())
 	var tl := Label.new()
+	tl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	tl.text = "Debug: time of day"
 	_debug_box.add_child(tl)
 	var trow := HBoxContainer.new()
@@ -234,7 +239,7 @@ func _build_debug(col: VBoxContainer) -> void:
 	note.text = "(With the real clock on, the time snaps back to your computer's within a second.)"
 	note.modulate = Color(1, 1, 1, 0.6)
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	note.custom_minimum_size = Vector2(400, 0)
+	note.custom_minimum_size = Vector2.ZERO
 	_debug_box.add_child(note)
 
 
@@ -302,7 +307,8 @@ func _refresh() -> void:
 	_update_shop()
 	var cur := Home.current()
 	_title.text = str(cur.get("name", "Home"))
-	_desc.text = str(cur.get("description", ""))
+	var perks := "Store holds %d, carry +%d each." % [int(cur.get("storage_cap", 0)), Home.carry_bonus()]
+	_desc.text = (str(cur.get("description", "")) + "\n" + perks).strip_edges()
 	if Home.building != "":
 		var b := Home.stage_data(Home.building)
 		_status.text = "Building: %s - %s left (counts real play time)" % [b["name"], _hours_text(Home.remaining_seconds())]
@@ -321,13 +327,15 @@ func _option_row(id: String) -> Control:
 	var d := Home.stage_data(id)
 	var box := VBoxContainer.new()
 	var name_l := Label.new()
-	name_l.text = "%s - %s, %s" % [d["name"], Home.cost_text(int(d["cost"])), _hours_text(float(d["build_hours"]) * 3600.0)]
+	name_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	name_l.text = "%s - %s (you have %s), %s" % [d["name"], Home.cost_text(int(d["cost"])), Economy.money_text(Economy.money), _hours_text(float(d["build_hours"]) * 3600.0)]
 	box.add_child(name_l)
 	var info := Label.new()
 	info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	info.custom_minimum_size = Vector2(400, 0)
+	info.custom_minimum_size = Vector2.ZERO
 	info.modulate = Color(1, 1, 1, 0.7)
-	info.text = d["description"]
+	var perk := Home.perk_text(id)
+	info.text = d["description"] + ("\nGives: " + perk + "." if perk != "" else "")
 	box.add_child(info)
 	var reqs := PackedStringArray()
 	for r in Home.requirement_status(id):
@@ -336,11 +344,14 @@ func _option_row(id: String) -> Control:
 		reqs.append("[ ] need %s" % Home.cost_text(int(d["cost"])))
 	if not reqs.is_empty():
 		var rl := Label.new()
+		rl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		rl.text = "   ".join(reqs)
 		box.add_child(rl)
 	var btn := Button.new()
 	btn.text = "Build"
 	btn.disabled = not Home.can_start(id)
+	if btn.disabled:
+		btn.tooltip_text = "\n".join(Home.blockers(id))
 	btn.pressed.connect(func() -> void: Home.start(id))
 	box.add_child(btn)
 	return box

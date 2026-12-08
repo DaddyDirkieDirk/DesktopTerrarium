@@ -376,3 +376,8 @@ const SHRUG_SECONDS := 1.0
 ## SHOP_RETRIES times, then gives up and just wanders.
 const SHOP_RETRY_WAIT := 15.0
 const SHOP_RETRIES := 1
+
+## The most a resident can ever carry, whatever a pool entry and the building's perk add up to.
+const CARRY_HARD_MAX := 12
+## Total units sold at the shop window that set the special flag "busy_shop" (see home.json flags).
+const BUSY_SHOP_UNITS := 20

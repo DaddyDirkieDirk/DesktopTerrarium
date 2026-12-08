@@ -139,6 +139,13 @@ Later obstacles (plant pots, decorations) go through `IslandMap.can_block` and `
 - **Stages** form a graph: each stage lists `next` (what it can grow into, so the tree branches; the player picks one), `requires`
   (counts the island must have: `plants`, `creatures`, `residents`), `cost` (money, spent when construction starts),
   `build_hours` and `layers`. `Home.start` pays and starts; `Home.can_start` checks everything.
+- **Upgrades cost money and have requirements** (all must hold, all shown in the home panel as [x]/[ ] lines; a disabled Build button's
+  tooltip lists what is missing, `Home.blockers`): counts (`plants`, `creatures`, `residents`), `hours_since_upgrade` (play time since the
+  last construction finished, `Home.since_upgrade`) and `flags` (special flags set by events: `first_sale` on the first sale,
+  `busy_shop` after `Tuning.BUSY_SHOP_UNITS` units sold; labels in the top-level `flags` of `home.json`; `Home.set_flag`). Flags,
+  `since_upgrade` and `Economy.units_sold` are saved.
+- **Stage perks**: `storage_cap` (the store's cap) and `carry_bonus` (added to every resident's carry capacity, clamped to
+  `Tuning.CARRY_HARD_MAX`). The panel shows the current perks and what each next stage adds.
 - **Construction time is real play time**: `Terrarium._on_tick` calls `Home.advance(real)` with the tick length clamped to 5 s. It is not
   multiplied by the game-speed button, it keeps counting while the window is minimised, and it never counts while the game is closed
   (offline catch-up does not call it). Progress is saved.
