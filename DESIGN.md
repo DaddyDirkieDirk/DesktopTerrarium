@@ -186,13 +186,14 @@ every `Person` (`scripts/person.gd`) who moved in. The base class is the shared 
 `status_text`, `get_state`/`set_state`. The `Residents` autoload (`scripts/autoload/residents.gd`) is the registry: who lives here, who was
 clicked (cat included), what to save. The **Residents panel** (R, or the HUD button) lists everyone with what they are doing.
 
-- **Archetypes are data**: `content/residents/residents.json` (see its `_readme`). Each has a name, `active` hours (`day`, `night`, `any`;
-  outside them the person rests by the door), a walking `speed`, a `hue` range and weighted `activities`: `wander`, `idle`, `tend` (stand by a
-  plant), `dock` (sit at the dock), `door`. Three placeholders ship: gardener, angler, night owl. Add an archetype and it appears in the game.
-  Each gets a small accessory in the placeholder art (straw brim, rod, moon).
-- **Looks are separate from archetypes**: each person has a `look` (one of the `people.<look>.*` sprite sheets, see ART_GUIDE.md), picked when
-  they step off the bus (a look not yet used on the island is preferred) and saved as `look`. Old saves get one chosen from the name.
-- **A new resident** is a welcomed candidate (their archetype is rolled when they step off the bus and is shown in the prompt) or a debug add.
+- **Activities, jobs and the pool are data** (see JOBS_GUIDE.md): `activities.json` (anything anyone does in free time; produces nothing),
+  `jobs.json` (resource jobs yield units, service jobs add to the hidden island appeal) and `residents.json` (the cat, and the pool of
+  people who can move in: look, one job, chronotype, activity preferences, tags). A resident's day is event driven: rest outside their
+  chronotype hours, otherwise job cycle or activity by `Tuning.WORK_SHARE_*`, mood and time of day. Indoor activities fade the resident out
+  at the door and back in afterwards. Fishing is the cat's job (her own code runs it).
+- **Looks** (each pool entry names one): each person has a `look`, one of the `people.<look>.*` sprite sheets (see ART_GUIDE.md). A
+  candidate wears their pool entry's look, a plain visitor gets one nobody has yet when one is free. Saved as `look`; old saves get one from the name.
+- **A new resident** is a welcomed candidate (a pool person who does not live here yet; their job and description are in the prompt) or a debug add.
 - **Saving**: the save has a `residents` object (`people`: id, name, hue, archetype, position; `next_id`). The cat is still saved inside
   `terrarium.cat`; Phase 6's save migration will fold her in. Saves from Phase 3 that listed residents under `visits` are imported.
 - Cost: nothing runs per frame for a resident who is standing; a walking one repaints while it moves.

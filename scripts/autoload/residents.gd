@@ -1,23 +1,39 @@
 extends Node
 ## Everyone who lives on the island: the cat and the people who moved in.
 ##
-## The archetypes (what kinds of people there are, when they are active, what they do) come from
-## res://content/residents/residents.json (see its _readme). The registry here is what the rest of the
-## game asks: who lives here, who was clicked, what to save. The cat registers herself when she is
-## created; people are created by `adopt` (a welcomed candidate), `spawn_person` (loading a save, debug).
+## The data comes from res://content/residents/: residents.json (the cat and the POOL of people who can
+## move in), jobs.json (what each resident does for a living) and activities.json (what anyone does in
+## their free time). See JOBS_GUIDE.md. The registry here is what the rest of the game asks: who lives
+## here, who was clicked, what to save, how attractive the island is. The cat registers herself when she
+## is created; people are created by `adopt` (a welcomed candidate), `spawn_person` (loading a save,
+## debug).
+##
+## `Resident.archetype` is the id of the resident's pool entry ("cat" for the cat).
 
 signal changed
+## The hidden island appeal changed (a service worker went on or off duty).
+signal appeal_changed(value: float)
 
 const PATH := "res://content/residents/residents.json"
+const JOBS_PATH := "res://content/residents/jobs.json"
+const ACTIVITIES_PATH := "res://content/residents/activities.json"
+const PERIODS := ["night", "dawn", "day", "dusk"]
 
-## archetype id -> Dictionary (the JSON entry)
-var archetypes := {}
+## pool entry id -> Dictionary (the JSON entry): everyone who can arrive on the bus.
+var pool := {}
+## The cat's entry (name, job, ...).
+var cat_entry := {}
+## job id -> Dictionary, activity id -> Dictionary (the JSON entries).
+var jobs := {}
+var activities := {}
 ## Every resident node (the cat first), in the order they arrived.
 var members: Array[Resident] = []
 
 var terrarium: Terrarium
 var _next_id := 1
 var _rng := RandomNumberGenerator.new()
+## Person -> appeal value of the service job they are doing right now.
+var _on_duty := {}
 
 
 func _ready() -> void:
@@ -29,45 +45,156 @@ func attach(t: Terrarium) -> void:
 	terrarium = t
 
 
+func _read_json(path: String) -> Dictionary:
+	if not FileAccess.file_exists(path):
+		push_warning("Residents: %s not found." % path)
+		return {}
+	var json := JSON.new()
+	if json.parse(FileAccess.get_file_as_string(path)) != OK or not json.data is Dictionary:
+		push_warning("Residents: %s is not valid JSON (line %d: %s)." % [path, json.get_error_line(), json.get_error_message()])
+		return {}
+	return json.data
+
+
 func _load() -> void:
-	archetypes.clear()
-	if FileAccess.file_exists(PATH):
-		var json := JSON.new()
-		if json.parse(FileAccess.get_file_as_string(PATH)) == OK and json.data is Dictionary:
-			var a: Dictionary = json.data.get("archetypes", {})
-			for id in a:
-				archetypes[str(id)] = a[id]
-		else:
-			push_warning("Residents: %s is not valid JSON (line %d: %s)." % [PATH, json.get_error_line(), json.get_error_message()])
-	if archetypes.is_empty():
-		archetypes["gardener"] = {"name": "Gardener", "activities": [{"type": "wander", "weight": 1}]}
+	pool.clear()
+	jobs.clear()
+	activities.clear()
+	var d := _read_json(PATH)
+	cat_entry = d.get("cat", {"name": Tuning.CAT_NAME, "title": "Cat", "job": "fishing"})
+	var p: Dictionary = d.get("pool", {})
+	for id in p:
+		pool[str(id)] = p[id]
+	var j: Dictionary = _read_json(JOBS_PATH).get("jobs", {})
+	for id in j:
+		jobs[str(id)] = j[id]
+	var a: Dictionary = _read_json(ACTIVITIES_PATH).get("activities", {})
+	for id in a:
+		activities[str(id)] = a[id]
+	if activities.is_empty():
+		activities["idle"] = {"name": "Idle", "status": "Relaxing", "place": "outdoor", "spot": "here", "duration": [6, 14]}
+	for id in pool:
+		var e: Dictionary = pool[id]
+		if not jobs.has(str(e.get("job", ""))):
+			push_warning("Residents: '%s' has job '%s', which is not in jobs.json." % [id, e.get("job", "")])
+		for act in e.get("activities", {}):
+			if not activities.has(str(act)):
+				push_warning("Residents: '%s' prefers activity '%s', which is not in activities.json." % [id, act])
 
 
+## The pool entry (or the cat's) for an archetype id; empty for visitors and unknown ids.
 func archetype(id: String) -> Dictionary:
-	return archetypes.get(id, {})
+	return cat_entry if id == "cat" else pool.get(id, {})
 
 
+## "Farmer", "Cat", ...: what the resident is, for lists and tooltips.
 func archetype_name(id: String) -> String:
-	if id == "cat":
-		return "Cat"
 	if id == "":
 		return "Visitor"
+	var e := archetype(id)
+	if e.has("title"):
+		return str(e["title"])
+	return str(job_for(id).get("title", id.capitalize()))
+
+
+## The resident's personal name from the pool.
+func entry_name(id: String) -> String:
 	return str(archetype(id).get("name", id.capitalize()))
 
 
-## A random archetype id, from the given generator (so a visit's rolls stay in one stream).
+## The resident's job as a Dictionary: the job's data with the resident's own overrides applied. Includes
+## "id". Empty if the resident has none.
+func job_for(id: String) -> Dictionary:
+	var e := archetype(id)
+	var jid := str(e.get("job", ""))
+	if not jobs.has(jid):
+		return {}
+	var j: Dictionary = (jobs[jid] as Dictionary).duplicate()
+	var over: Dictionary = e.get("job_overrides", {})
+	for k in over:
+		j[k] = over[k]
+	j["id"] = jid
+	return j
+
+
+func activity(id: String) -> Dictionary:
+	return activities.get(id, {})
+
+
+## Weight multiplier of an activity at a time of day (TimeSystem.Period).
+func suitability(a: Dictionary, period: int) -> float:
+	var s: Dictionary = a.get("suitability", {})
+	return float(s.get(PERIODS[clampi(period, 0, 3)], 1.0))
+
+
+## One line about a resident's job for tooltips and the debug panel.
+func job_summary(id: String) -> String:
+	var j := job_for(id)
+	if j.is_empty():
+		return "No job"
+	if str(j.get("kind", "")) == "service":
+		return "%s (service, appeal %.1f)" % [j.get("name", ""), float(j.get("appeal", 0.0))]
+	return "%s (resource, %d per cycle)" % [j.get("name", ""), int(j.get("yield", 1))]
+
+
+## A random pool entry id (repeats allowed; debug use), from the given generator.
 func random_archetype(rng: RandomNumberGenerator) -> String:
-	var ids: Array = archetypes.keys()
+	var ids: Array = pool.keys()
 	ids.sort()
-	return str(ids[rng.randi() % ids.size()])
+	return "" if ids.is_empty() else str(ids[rng.randi() % ids.size()])
 
 
-func hue_for(id: String, rng: RandomNumberGenerator) -> float:
-	var h: Array = archetype(id).get("hue", [])
-	if h.size() == 2:
-		return rng.randf_range(float(h[0]), float(h[1]))
-	return rng.randf()
+## A pool entry nobody on the island is (and who is not already waiting at the door), or "" if everyone
+## in the pool already lives here.
+func pick_candidate(rng: RandomNumberGenerator) -> String:
+	var taken := {}
+	for p in people():
+		taken[p.archetype] = true
+	if Visits.candidate_node != null:
+		taken[Visits.candidate_node.archetype] = true
+	var ids: Array = pool.keys().filter(func(id: String) -> bool: return not taken.has(id))
+	ids.sort()
+	return "" if ids.is_empty() else str(ids[rng.randi() % ids.size()])
 
+
+## The look a pool entry wears, or "" if it has none (or that art is missing).
+func look_of(id: String) -> String:
+	var l := str(archetype(id).get("look", ""))
+	return l if looks().has(l) else ""
+
+
+# ------------------------------------------------------------------ appeal
+
+## A service worker went on duty (`value` > 0) or off (0). Event driven: nothing polls.
+func set_on_duty(p: Person, value: float) -> void:
+	var before := appeal()
+	if value > 0.0:
+		_on_duty[p] = value
+	else:
+		_on_duty.erase(p)
+	if not is_equal_approx(before, appeal()):
+		appeal_changed.emit(appeal())
+
+
+## The hidden island appeal, 0..1: service workers on duty / Tuning.APPEAL_FULL. See Tuning.purchase_chance.
+func appeal() -> float:
+	var sum := 0.0
+	for p in _on_duty:
+		sum += float(_on_duty[p])
+	return clampf(sum / Tuning.APPEAL_FULL, 0.0, 1.0)
+
+
+# ------------------------------------------------------------------ production hooks
+
+## True while resource jobs should not start (the store is full; Phase 3 sets this). Service jobs ignore it.
+func resource_jobs_paused() -> bool:
+	return false
+
+
+## A resident finished a resource cycle worth `units`. For now they go straight to the fish count; Phase 2
+## replaces this with the single pooled stock.
+func produce(_p: Person, units: int) -> void:
+	Inventory.add("fish", units)
 
 # ------------------------------------------------------------------ registry
 
@@ -113,10 +240,10 @@ func _new_id() -> String:
 
 # ------------------------------------------------------------------ people
 
-## A welcomed candidate becomes a resident of their archetype.
+## A welcomed candidate becomes a resident (their pool entry decides their job and day).
 func adopt(p: Person) -> void:
 	p.role = Person.Role.RESIDENT
-	if p.archetype == "" or not archetypes.has(p.archetype):
+	if p.archetype == "" or not pool.has(p.archetype):
 		p.archetype = random_archetype(_rng)
 	p.resident_id = _new_id()
 	register(p)
@@ -131,7 +258,7 @@ func spawn_person(vname: String, hue: float, arch: String, pos: Vector2, id := "
 	p.display_name = vname
 	p.hue = hue
 	p.look = look if look != "" else look_for_name(vname)
-	p.archetype = arch if archetypes.has(arch) else random_archetype(_rng)
+	p.archetype = arch if pool.has(arch) else random_archetype(_rng)
 	p.role = Person.Role.RESIDENT
 	p.resident_id = id if id != "" else _new_id()
 	p.position = pos
@@ -146,9 +273,9 @@ func debug_add(arch := "") -> void:
 	if terrarium == null or terrarium.map.entrance == IslandMap.NO_CELL:
 		return
 	var a := arch if arch != "" else random_archetype(_rng)
-	var names: Array = Visits.NAMES
-	spawn_person(str(names[_rng.randi() % names.size()]), hue_for(a, _rng), a,
-		terrarium.map.anchor(terrarium.map.entrance), "", pick_look(_rng))
+	var look := look_of(a)
+	spawn_person(entry_name(a), _rng.randf(), a, terrarium.map.anchor(terrarium.map.entrance), "",
+		look if look != "" else pick_look(_rng))
 
 
 func debug_clear() -> void:

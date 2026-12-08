@@ -13,6 +13,7 @@ var _options: VBoxContainer
 var _debug_box: VBoxContainer
 var _stage_pick: OptionButton
 var _debug_btn: Button
+var _appeal_label: Label
 
 
 func setup(panel_style: StyleBox) -> void:
@@ -141,9 +142,13 @@ func _build_debug(col: VBoxContainer) -> void:
 	add_one.pressed.connect(func() -> void: Residents.debug_add(""))
 	rrow.add_child(add_one)
 	var add_all := Button.new()
-	add_all.text = "Add one of each"
+	add_all.text = "Add everyone in the pool"
 	add_all.pressed.connect(_add_each_archetype)
 	rrow.add_child(add_all)
+	_appeal_label = Label.new()
+	_appeal_label.modulate = Color(1, 1, 1, 0.8)
+	_debug_box.add_child(_appeal_label)
+	Residents.appeal_changed.connect(func(_v: float) -> void: _update_appeal())
 	var tl := Label.new()
 	tl.text = "Debug: time of day"
 	_debug_box.add_child(tl)
@@ -179,8 +184,15 @@ func _build_debug(col: VBoxContainer) -> void:
 	_debug_box.add_child(note)
 
 
+## The hidden island appeal and what it does to a visitor's chance to buy (Phase 4).
+func _update_appeal() -> void:
+	if _appeal_label != null:
+		_appeal_label.text = "Island appeal %.2f (service workers on duty), buy chance %d%%" \
+			% [Residents.appeal(), roundi(Tuning.purchase_chance(Residents.appeal()) * 100.0)]
+
+
 func _add_each_archetype() -> void:
-	for id in Residents.archetypes:
+	for id in Residents.pool:
 		Residents.debug_add(str(id))
 
 
@@ -209,6 +221,7 @@ static func _hours_text(seconds: float) -> String:
 func _refresh() -> void:
 	if not visible:
 		return
+	_update_appeal()
 	var cur := Home.current()
 	_title.text = str(cur.get("name", "Home"))
 	_desc.text = str(cur.get("description", ""))

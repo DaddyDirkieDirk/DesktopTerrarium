@@ -301,3 +301,28 @@ const BUS_TRAVEL := 2.5
 const BUS_UNLOAD_GAP := 1.2
 ## Person walking speed (island px per game second) and body size for the placeholder.
 const VISITOR_SPEED := 22.0
+
+
+# ------------------------------------------------------------------ resident jobs, activities and appeal
+## Between cycles a working resident chooses job or activity: chance of a job cycle = WORK_SHARE_BASE
+## x WORK_SHARE_PERIOD[time of day: night, dawn, day, dusk] x a mood factor (0.7 sad .. 1.3 happy), 0.1..0.9.
+const WORK_SHARE_BASE := 0.6
+const WORK_SHARE_PERIOD: Array[float] = [1.0, 0.7, 1.0, 0.7]
+## A resident's mood runs 0..1, drifts back to 0.5 (per real second) and a click cheers them up.
+const PERSON_MOOD_PER_CLICK := 0.2
+const PERSON_MOOD_DRIFT := 0.003
+## How strongly mood tilts activity choice: happy residents prefer lively activities, low ones calm ones.
+const MOOD_ACTIVITY_EFFECT := 0.8
+## Seconds the hand-off at the door takes when a resident goes indoors or comes out (fade in / out).
+const INDOOR_FADE := 0.35
+## ISLAND APPEAL (hidden): the sum of the 'appeal' of every service worker currently on duty, divided by
+## APPEAL_FULL and capped at 1. It makes visitors buy more (Phase 4): the chance that a visitor who has
+## budget buys is purchase_chance(appeal) = BASE x (1 + BONUS x appeal), at most MAX.
+const APPEAL_FULL := 3.0
+const APPEAL_PURCHASE_BONUS := 0.5
+const PURCHASE_CHANCE_BASE := 0.6
+const PURCHASE_CHANCE_MAX := 0.95
+
+
+static func purchase_chance(appeal: float) -> float:
+	return minf(PURCHASE_CHANCE_MAX, PURCHASE_CHANCE_BASE * (1.0 + APPEAL_PURCHASE_BONUS * clampf(appeal, 0.0, 1.0)))

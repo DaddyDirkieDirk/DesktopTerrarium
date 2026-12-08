@@ -1,0 +1,21 @@
+{
+	"_readme": "ACTIVITIES: things ANY resident can do in their free time. They produce nothing. A resident only does the activities listed in their own 'activities' preferences (residents.json), weighted by that preference, the time-of-day suitability below and their mood (a happy resident leans towards lively activities, a low one towards calm ones). See JOBS_GUIDE.md. Fields: name, status (shown in the Residents list), place ('outdoor' or 'indoor': indoors, the resident walks to the door, goes in, and comes out afterwards), spot (where outdoors: anywhere, here, edge (a cliff-edge fishing spot), door, dock, plant), anim ('idle' = the standing animation, 'other' = the sit/rest frame), duration [min, max] game seconds, suitability (weight multiplier per time of day: night, dawn, day, dusk; 0 = never then), energy (0 calm .. 1 lively), prop (a prop name for later art, or null) and window_pose (what you would see through the window while they do this indoors, or null; data only for now).",
+	"activities": {
+		"wander": {"name": "Stroll", "status": "Out for a stroll", "place": "outdoor", "spot": "anywhere", "anim": "idle",
+			"duration": [3, 8], "suitability": {"night": 0.6, "dawn": 1.0, "day": 1.0, "dusk": 1.2}, "energy": 0.7, "prop": null, "window_pose": null},
+		"idle": {"name": "Breather", "status": "Taking a breather", "place": "outdoor", "spot": "here", "anim": "idle",
+			"duration": [6, 16], "suitability": {"night": 1.0, "dawn": 1.0, "day": 1.0, "dusk": 1.0}, "energy": 0.3, "prop": null, "window_pose": null},
+		"bench_sitting": {"name": "Sitting a while", "status": "Sitting a while", "place": "outdoor", "spot": "anywhere", "anim": "other",
+			"duration": [15, 40], "suitability": {"night": 0.5, "dawn": 1.0, "day": 1.0, "dusk": 1.5}, "energy": 0.2, "prop": null, "window_pose": null},
+		"cloud_watching": {"name": "Cloud watching", "status": "Watching the clouds go by", "place": "outdoor", "spot": "edge", "anim": "other",
+			"duration": [20, 45], "suitability": {"night": 0.0, "dawn": 1.0, "day": 2.0, "dusk": 1.0}, "energy": 0.2, "prop": null, "window_pose": null},
+		"kite_flying": {"name": "Kite flying", "status": "Flying a kite", "place": "outdoor", "spot": "anywhere", "anim": "idle",
+			"duration": [15, 35], "suitability": {"night": 0.0, "dawn": 0.5, "day": 2.0, "dusk": 0.5}, "energy": 1.0, "prop": "kite", "window_pose": null},
+		"stargazing": {"name": "Stargazing", "status": "Stargazing", "place": "outdoor", "spot": "edge", "anim": "other",
+			"duration": [20, 50], "suitability": {"night": 3.0, "dawn": 0.2, "day": 0.0, "dusk": 1.0}, "energy": 0.3, "prop": null, "window_pose": null},
+		"napping": {"name": "Nap", "status": "Having a nap", "place": "outdoor", "spot": "door", "anim": "other",
+			"duration": [30, 60], "suitability": {"night": 2.0, "dawn": 0.5, "day": 0.6, "dusk": 0.8}, "energy": 0.0, "prop": null, "window_pose": null},
+		"reading": {"name": "Reading", "status": "Reading indoors", "place": "indoor", "spot": "door", "anim": "idle",
+			"duration": [30, 70], "suitability": {"night": 0.8, "dawn": 0.5, "day": 1.0, "dusk": 1.2}, "energy": 0.1, "prop": "book", "window_pose": "reading"}
+	}
+}

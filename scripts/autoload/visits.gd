@@ -121,12 +121,14 @@ func _unload_one(as_candidate: bool) -> void:
 	_unloading = maxi(0, _unloading - 1)
 	if phase != Phase.DWELL or terrarium == null:
 		return
-	var arch := Residents.random_archetype(_rng) if as_candidate else ""
-	var hue := Residents.hue_for(arch, _rng) if as_candidate else _rng.randf()
-	var v := _spawn(_new_name(), hue, terrarium.map.anchor(door_cell()),
-		Person.Role.CANDIDATE if as_candidate else Person.Role.VISITOR)
+	# A would-be resident is one person from the pool who does not live here yet (nobody left: a plain visitor).
+	var arch := Residents.pick_candidate(_rng) if as_candidate else ""
+	as_candidate = arch != ""
+	var v := _spawn(Residents.entry_name(arch) if as_candidate else _new_name(), _rng.randf(),
+		terrarium.map.anchor(door_cell()), Person.Role.CANDIDATE if as_candidate else Person.Role.VISITOR)
 	v.archetype = arch
-	v.look = Residents.pick_look(_rng)
+	var own_look := Residents.look_of(arch)
+	v.look = own_look if own_look != "" else Residents.pick_look(_rng)
 	v.modulate.a = 0.0
 	create_tween().tween_property(v, "modulate:a", 1.0, 0.4)
 	if as_candidate:

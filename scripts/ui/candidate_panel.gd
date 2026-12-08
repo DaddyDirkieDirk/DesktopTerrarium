@@ -50,6 +50,8 @@ func setup(panel_style: StyleBox) -> void:
 
 func _open(v: Person) -> void:
 	_title.text = v.display_name
-	_text.text = "%s came on the bus and would like to move in (looks like a %s). Residents so far: %d of %d." \
-		% [v.display_name, v.kind_label().to_lower(), Residents.people_count(), Tuning.MAX_RESIDENTS]
+	_text.text = "%s came on the bus and would like to move in as a %s. Job: %s.\n%s\nResidents so far: %d of %d." \
+		% [v.display_name, v.kind_label().to_lower(), Residents.job_summary(v.archetype),
+		str(Residents.archetype(v.archetype).get("description", "")),
+		Residents.people_count(), Tuning.MAX_RESIDENTS]
 	visible = true

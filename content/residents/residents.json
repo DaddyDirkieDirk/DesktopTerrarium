@@ -1,41 +1,45 @@
 {
-	"_readme": "Resident archetypes. A new resident gets one at random. 'active' is when they go about their day: day, night or any; outside it they rest by the home's door. 'activities' are picked by weight whenever they are free. Types: wander (stroll to a random spot), idle (stand about), tend (visit a plant), dock (go and sit at the dock), door (wait by the home's door). 'speed' is walking speed in px per game second. 'hue' is [min, max] for their colour. Add an archetype here and it appears in the game; no code changes. The cat is a resident too (see scripts/cat.gd), with her own behaviour.",
-	"archetypes": {
-		"gardener": {
-			"name": "Gardener",
-			"description": "Potters between the plants and talks to them.",
-			"active": "day",
-			"speed": 20,
-			"hue": [0.22, 0.42],
-			"activities": [
-				{"type": "tend", "weight": 5, "status": "Tending the garden"},
-				{"type": "wander", "weight": 3, "status": "Out for a stroll"},
-				{"type": "idle", "weight": 2, "status": "Taking a breather"}
-			]
-		},
-		"angler": {
-			"name": "Angler",
-			"description": "Happiest with a line in the clouds.",
-			"active": "day",
-			"speed": 22,
-			"hue": [0.5, 0.62],
-			"activities": [
-				{"type": "dock", "weight": 5, "status": "Fishing off the dock"},
-				{"type": "wander", "weight": 2, "status": "Out for a stroll"},
-				{"type": "idle", "weight": 1, "status": "Mending a net"}
-			]
-		},
-		"night_owl": {
-			"name": "Night owl",
-			"description": "Comes alive after dark and sleeps the day away.",
-			"active": "night",
-			"speed": 18,
-			"hue": [0.72, 0.86],
-			"activities": [
-				{"type": "door", "weight": 3, "status": "Watching the stars by the door"},
-				{"type": "wander", "weight": 3, "status": "Moon-walking"},
-				{"type": "idle", "weight": 2, "status": "Staring at nothing"}
-			]
-		}
+	"_readme": "The cat and the POOL of people who can move in. Each pool entry is one person: name, title (optional; the job's title otherwise), look (a sprite look, see Residents.looks()), job (jobs.json), job_overrides (optional per-resident changes to that job: speed, yield, cycle, spot), chronotype (day, night or any: when they work and play; outside it they rest by the door), speed (walking px per game second), activities (activity id -> preference weight; only these are ever chosen; see activities.json), tags (personality, free text for now), description, arrival (reserved for the requirements of Phase 6). Add an entry and that person can arrive on the bus; no code changes. See JOBS_GUIDE.md.",
+	"cat": {
+		"name": "Miso", "title": "Cat", "job": "fishing", "chronotype": "any",
+		"tags": ["curious", "sleepy"], "description": "The island's first resident. Fishes, naps and judges you."
+	},
+	"pool": {
+		"mira": {"name": "Mira", "look": "ginger", "job": "farming", "chronotype": "day", "speed": 20,
+			"activities": {"wander": 2, "bench_sitting": 1, "kite_flying": 2, "reading": 1},
+			"tags": ["cheerful", "tidy"], "description": "Talks to her tomatoes and swears they listen.", "arrival": {}},
+		"bram": {"name": "Bram", "look": "jack", "job": "farming", "job_overrides": {"cycle": [16, 30], "yield": 2}, "chronotype": "day", "speed": 17,
+			"activities": {"idle": 2, "napping": 2, "cloud_watching": 2},
+			"tags": ["slow", "steady"], "description": "Digs slowly and grows twice as much.", "arrival": {}},
+		"fennel": {"name": "Fennel", "look": "munch", "job": "farming", "chronotype": "night", "speed": 19,
+			"activities": {"stargazing": 3, "wander": 1, "reading": 2},
+			"tags": ["dreamy"], "description": "Only grows things that bloom by moonlight.", "arrival": {}},
+		"pip": {"name": "Pip", "look": "finn", "job": "dock_fishing", "chronotype": "day", "speed": 22,
+			"activities": {"wander": 2, "cloud_watching": 2, "kite_flying": 1, "idle": 1},
+			"tags": ["restless", "cheerful"], "description": "Happiest with a line in the clouds.", "arrival": {}},
+		"odo": {"name": "Odo", "look": "detecto", "job": "dock_fishing", "job_overrides": {"cycle": [30, 60], "yield": 3}, "chronotype": "any", "speed": 18,
+			"activities": {"bench_sitting": 3, "napping": 2, "reading": 1},
+			"tags": ["patient", "grumpy"], "description": "Waits all day for one big bite.", "arrival": {}},
+		"juniper": {"name": "Juniper", "look": "princess", "job": "dock_fishing", "chronotype": "any", "speed": 21,
+			"activities": {"stargazing": 2, "cloud_watching": 2, "reading": 2, "wander": 1},
+			"tags": ["dreamy", "tidy"], "description": "Fishes for the view more than the fish.", "arrival": {}},
+		"rue": {"name": "Rue", "look": "pinky", "job": "sweeping", "chronotype": "day", "speed": 22,
+			"activities": {"wander": 2, "bench_sitting": 2, "kite_flying": 1},
+			"tags": ["tidy", "cheerful"], "description": "Cannot walk past a leaf.", "arrival": {}},
+		"tamsin": {"name": "Tamsin", "look": "princess", "job": "sweeping", "chronotype": "day", "speed": 20,
+			"activities": {"reading": 3, "bench_sitting": 1, "idle": 1},
+			"tags": ["fussy", "tidy"], "description": "Sweeps in a very dignified manner.", "arrival": {}},
+		"wren": {"name": "Wren", "look": "finn", "job": "sweeping", "chronotype": "any", "speed": 24,
+			"activities": {"wander": 3, "kite_flying": 2, "idle": 1},
+			"tags": ["restless"], "description": "Sweeps fast and then lies about it.", "arrival": {}},
+		"lumen": {"name": "Lumen", "look": "spaceman", "job": "lamplighting", "chronotype": "night", "speed": 18,
+			"activities": {"stargazing": 4, "wander": 1, "napping": 1},
+			"tags": ["dreamy", "curious"], "description": "Says the lamps are small stars with a job.", "arrival": {}},
+		"nox": {"name": "Nox", "look": "borglar", "job": "lamplighting", "chronotype": "night", "speed": 19,
+			"activities": {"wander": 2, "idle": 2, "reading": 1},
+			"tags": ["shy", "grumpy"], "description": "Prefers the dark, and the lamps to be quiet.", "arrival": {}},
+		"orrin": {"name": "Orrin", "look": "jack", "job": "lamplighting", "chronotype": "night", "speed": 20,
+			"activities": {"bench_sitting": 2, "stargazing": 2, "reading": 2},
+			"tags": ["patient", "curious"], "description": "Lights each lamp like it is a small ceremony.", "arrival": {}}
 	}
 }
