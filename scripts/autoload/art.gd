@@ -12,6 +12,8 @@ extends Node
 signal reloaded
 
 const MANIFEST := "res://art/sprites.json"
+## Art you drew by hand (see ART_GUIDE.md): same format, overrides MANIFEST entries of the same id.
+const CUSTOM_MANIFEST := "res://art/sprites_custom.json"
 
 ## One sprite sheet: frames laid out left to right (wrapping after `columns` if set).
 class Sheet extends RefCounted:
@@ -21,6 +23,8 @@ class Sheet extends RefCounted:
 	var frame := Vector2i.ZERO
 	var count := 1
 	var columns := 0  # 0 = all frames in one row
+	var start := 0  # index of this sheet's first frame inside the PNG (so one PNG can hold several animations)
+	var scale := 1  # drawn this many times bigger than the PNG pixels (whole numbers keep it crisp)
 	var fps := 0.0
 	var loop := true
 	var pivot := Vector2.ZERO  # canvas px that sits on the object's position (footprint centre)
@@ -36,7 +40,8 @@ class Sheet extends RefCounted:
 
 	func region(i: int) -> Rect2:
 		i = clampi(i, 0, count - 1)
-		return Rect2(Vector2((i % cols()) * frame.x, (i / cols()) * frame.y), Vector2(frame))
+		var n := start + i
+		return Rect2(Vector2((n % cols()) * frame.x, (n / cols()) * frame.y), Vector2(frame))
 
 	## Frame to show `t` seconds into the animation.
 	func frame_at(t: float) -> int:
@@ -87,6 +92,16 @@ func reload(announce := true) -> void:
 			_data = json.data["sheets"]
 		else:
 			_warn("manifest", "%s has no \"sheets\" object; every sprite uses its built-in placeholder." % manifest_path)
+	# Hand-drawn art listed in sprites_custom.json wins over the generated list (the generator rewrites
+	# sprites.json, never this file). Only for the real manifest: a test pointing elsewhere gets only its own.
+	if manifest_path == MANIFEST and FileAccess.file_exists(CUSTOM_MANIFEST):
+		var cj := JSON.new()
+		if cj.parse(FileAccess.get_file_as_string(CUSTOM_MANIFEST)) == OK and cj.data is Dictionary \
+				and cj.data.get("sheets") is Dictionary:
+			for id in cj.data["sheets"]:
+				_data[id] = cj.data["sheets"][id]
+		else:
+			_warn("custom", "%s is not valid JSON or has no \"sheets\" object; it is ignored." % CUSTOM_MANIFEST)
 	if announce:
 		reloaded.emit()
 
@@ -120,11 +135,13 @@ func draw(ci: CanvasItem, id: String, frame: int, at := Vector2.ZERO, flip := fa
 	if s == null:
 		return false
 	var r := s.region(frame)
-	var size := Vector2(s.frame)
-	var rect := Rect2((at - s.pivot).round(), size)
+	var k := float(s.scale)
+	var size := Vector2(s.frame) * k
+	var pv := s.pivot * k
+	var rect := Rect2((at - pv).round(), size)
 	if flip:
 		# Mirrored: the pivot stays at `at`; a negative width mirrors the frame inside its rectangle.
-		rect = Rect2(Vector2(at.x - (size.x - s.pivot.x), at.y - s.pivot.y).round(), Vector2(-size.x, size.y))
+		rect = Rect2(Vector2(at.x - (size.x - pv.x), at.y - pv.y).round(), Vector2(-size.x, size.y))
 	ci.draw_texture_rect_region(s.texture, rect, r, mod)
 	return true
 
@@ -151,6 +168,8 @@ func _build(id: String) -> Sheet:
 	s.frame = Vector2i(int(fr[0]), int(fr[1]))
 	s.count = maxi(1, int(e.get("frames", 1)))
 	s.columns = int(e.get("columns", 0))
+	s.start = maxi(0, int(e.get("start", 0)))
+	s.scale = maxi(1, int(e.get("scale", 1)))
 	s.fps = float(e.get("fps", 0.0))
 	s.loop = bool(e.get("loop", true))
 	var pv: Array = e.get("pivot", [s.frame.x / 2, s.frame.y])
@@ -168,7 +187,7 @@ func _build(id: String) -> Sheet:
 	if tex == null:
 		_warn(id, "art/%s is missing (needed by '%s'); using the placeholder." % [file, id])
 		return null
-	var want := Vector2i(s.frame.x * s.cols(), s.frame.y * ceili(float(s.count) / s.cols()))
+	var want := Vector2i(s.frame.x * s.cols(), s.frame.y * ceili(float(s.start + s.count) / s.cols()))
 	var got := Vector2i(tex.get_width(), tex.get_height())
 	# The sheet may be larger than the frames need (blank cells so the whole sheet is a power of two).
 	if got.x < want.x or got.y < want.y or got.x % s.frame.x != 0 or got.y % s.frame.y != 0:
@@ -204,3 +223,13 @@ func _warn(key: String, text: String) -> void:
 	if not _warned.has(key + text):
 		_warned[key + text] = true
 		push_warning("Art: " + text)
+
+
+## Every declared sheet id that starts with `prefix` (sorted), e.g. "people." for the people's looks.
+func ids(prefix: String) -> Array:
+	var out: Array = []
+	for id in _data:
+		if str(id).begins_with(prefix):
+			out.append(str(id))
+	out.sort()
+	return out

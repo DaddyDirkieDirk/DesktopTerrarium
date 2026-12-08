@@ -125,11 +125,12 @@ func adopt(p: Person) -> void:
 
 
 ## A new resident standing at `pos` (island-local).
-func spawn_person(vname: String, hue: float, arch: String, pos: Vector2, id := "") -> Person:
+func spawn_person(vname: String, hue: float, arch: String, pos: Vector2, id := "", look := "") -> Person:
 	var p := Person.new()
 	p.terrarium = terrarium
 	p.display_name = vname
 	p.hue = hue
+	p.look = look if look != "" else look_for_name(vname)
 	p.archetype = arch if archetypes.has(arch) else random_archetype(_rng)
 	p.role = Person.Role.RESIDENT
 	p.resident_id = id if id != "" else _new_id()
@@ -147,7 +148,7 @@ func debug_add(arch := "") -> void:
 	var a := arch if arch != "" else random_archetype(_rng)
 	var names: Array = Visits.NAMES
 	spawn_person(str(names[_rng.randi() % names.size()]), hue_for(a, _rng), a,
-		terrarium.map.anchor(terrarium.map.entrance), "")
+		terrarium.map.anchor(terrarium.map.entrance), "", pick_look(_rng))
 
 
 func debug_clear() -> void:
@@ -198,7 +199,7 @@ func set_state(d: Dictionary, legacy := []) -> void:
 				continue
 			at = terrarium.map.anchor(c)
 		spawn_person(str(r.get("name", "Resident")), float(r.get("hue", 0.5)), str(r.get("archetype", "")), at,
-			str(r.get("id", "")))
+			str(r.get("id", "")), str(r.get("look", "")))
 	if list.is_empty():
 		for r in legacy:
 			var cc: Array = r.get("cell", [])
@@ -216,3 +217,37 @@ func saved_cat(save: Dictionary) -> Dictionary:
 	var res: Dictionary = save.get("residents", {})
 	var c: Variant = res.get("cat", {})
 	return c if c is Dictionary else {}
+
+
+# ------------------------------------------------------------------ looks
+
+## The looks people can have: every `people.<look>.idle` sheet declared in the art lists. Empty means no
+## character art (people are then drawn with the code placeholder).
+func looks() -> Array:
+	var out: Array = []
+	for id in Art.ids("people."):
+		var parts := str(id).split(".")
+		if parts.size() == 3 and parts[2] == "idle":
+			out.append(parts[1])
+	return out
+
+
+## A look for a new person, preferring one nobody on the island (resident, candidate) has yet.
+func pick_look(rng: RandomNumberGenerator) -> String:
+	var all := looks()
+	if all.is_empty():
+		return ""
+	var used := {}
+	for p in people():
+		used[p.look] = true
+	if Visits.candidate_node != null:
+		used[Visits.candidate_node.look] = true
+	var free: Array = all.filter(func(l: String) -> bool: return not used.has(l))
+	var pool: Array = free if not free.is_empty() else all
+	return str(pool[rng.randi() % pool.size()])
+
+
+## The same look every time for a given name (saves from before looks existed).
+func look_for_name(vname: String) -> String:
+	var all := looks()
+	return "" if all.is_empty() else str(all[absi(vname.hash()) % all.size()])

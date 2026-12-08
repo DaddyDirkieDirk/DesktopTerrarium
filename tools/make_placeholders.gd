@@ -378,7 +378,7 @@ func _write_manifest() -> void:
 	ids.sort()
 	var lines := PackedStringArray()
 	for id in ids:
-		var e: Dictionary = _manifest["sheets"][id]
+		var e: Dictionary = sheets[id]
 		var keys: Array = e.keys()
 		keys.sort()
 		var parts := PackedStringArray()
@@ -499,23 +499,33 @@ func _write_size_table() -> void:
 	var rows := PackedStringArray([
 		"| Sheet id | Sheet px | Canvas px (one frame) | Canvas in tiles | Frames | Footprint (tiles / px) | Pivot | Sort line y | Speed |",
 		"|---|---|---|---|---|---|---|---|---|"])
-	var ids: Array = _manifest["sheets"].keys()
+	# Hand-drawn art (art/sprites_custom.json) replaces the generated entry of the same id in the table.
+	var sheets: Dictionary = _manifest["sheets"].duplicate()
+	var cpath := ProjectSettings.globalize_path("res://art/sprites_custom.json")
+	if FileAccess.file_exists(cpath):
+		var cj := JSON.new()
+		if cj.parse(FileAccess.get_file_as_string(cpath)) == OK and cj.data is Dictionary \
+				and cj.data.get("sheets") is Dictionary:
+			for cid in cj.data["sheets"]:
+				sheets[cid] = cj.data["sheets"][cid]
+	var ids: Array = sheets.keys()
 	ids.sort()
 	for id in ids:
-		var e: Dictionary = _manifest["sheets"][id]
+		var e: Dictionary = sheets[id]
 		var fr: Array = e["frame"]
 		var n := int(e.get("frames", 1))
 		var cols := maxi(1, int(e.get("columns", n)))
 		var sheet_w: int = int(fr[0]) * cols
-		var sheet_h: int = int(fr[1]) * ceili(float(n) / cols)
+		var sheet_h: int = int(fr[1]) * ceili(float(int(e.get("start", 0)) + n) / cols)
 		var fp: Array = e.get("footprint", [])
 		var foot := "-"
 		if fp.size() == 2:
 			foot = "%dx%d / %dx%d" % [fp[0], fp[1], int(fp[0]) * t, int(fp[1]) * t / 2]
 		var an: Array = e.get("anchor", [])
 		var fps := float(e.get("fps", 0))
-		rows.append("| `%s` | %dx%d | %dx%d | %.2gx%.2g | %d | %s | (%d, %d) | %s | %s |" % [
-			id, sheet_w, sheet_h, fr[0], fr[1], float(fr[0]) / t, float(fr[1]) / t, n, foot,
+		var drawn := "  (drawn %dx)" % int(e["scale"]) if int(e.get("scale", 1)) > 1 else ""
+		rows.append("| `%s` | %dx%d | %dx%d%s | %.2gx%.2g | %d | %s | (%d, %d) | %s | %s |" % [
+			id, sheet_w, sheet_h, fr[0], fr[1], drawn, float(fr[0]) * int(e.get("scale", 1)) / t, float(fr[1]) * int(e.get("scale", 1)) / t, n, foot,
 			e["pivot"][0], e["pivot"][1], str(an[1]) if an.size() == 2 else "-",
 			("%g fps" % fps) if fps > 0.0 else "-"])
 	# Art that is drawn by hand and has no generated sheet yet (marked with a dagger): the home building

@@ -16,7 +16,7 @@ species unlocked by pairings), charm (everything reacts to touch, light and time
 | Things on the island | `plant.gd`, `creature.gd`, `decor.gd`, `fx.gd`. |
 | Art | `scripts/autoload/art.gd` (`Art`) loads every sprite by name from `art/sprites.json`; `island_placeholder.gd` is the code-drawn tile look; `debug_overlay.gd` is the F3 overlay; `tools/make_placeholders.gd` renders the placeholders to PNG. See `ART_GUIDE.md` and "Art pipeline" below. |
 | UI | `scripts/ui/hud.gd` - one dock under the island, plus the journal overlay. |
-| Window | `scripts/desktop_mode.gd` - transparent/borderless/always-on-top window, click-through mask, move and quit, remembered position. F9 toggles a normal window. |
+| Window | `scripts/desktop_mode.gd` - transparent/borderless/always-on-top window, click-through mask, move and quit, remembered position; drag the island with the right or middle mouse button (or Alt + left) to move it. F9 toggles a normal window. |
 
 ## How the island runs
 
@@ -190,6 +190,8 @@ clicked (cat included), what to save. The **Residents panel** (R, or the HUD but
   outside them the person rests by the door), a walking `speed`, a `hue` range and weighted `activities`: `wander`, `idle`, `tend` (stand by a
   plant), `dock` (sit at the dock), `door`. Three placeholders ship: gardener, angler, night owl. Add an archetype and it appears in the game.
   Each gets a small accessory in the placeholder art (straw brim, rod, moon).
+- **Looks are separate from archetypes**: each person has a `look` (one of the `people.<look>.*` sprite sheets, see ART_GUIDE.md), picked when
+  they step off the bus (a look not yet used on the island is preferred) and saved as `look`. Old saves get one chosen from the name.
 - **A new resident** is a welcomed candidate (their archetype is rolled when they step off the bus and is shown in the prompt) or a debug add.
 - **Saving**: the save has a `residents` object (`people`: id, name, hue, archetype, position; `next_id`). The cat is still saved inside
   `terrarium.cat`; Phase 6's save migration will fold her in. Saves from Phase 3 that listed residents under `visits` are imported.

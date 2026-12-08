@@ -98,6 +98,11 @@ func react() -> void:
 
 ## True if a point (island-local) is on the cat's body.
 func hit_test(local_pos: Vector2) -> bool:
+	var sh := _sheet()
+	if sh != null:
+		# Real art: the sprite's own rectangle, scaled the way it is drawn.
+		var k := float(sh.scale)
+		return Rect2(position - sh.pivot * k, Vector2(sh.frame) * k).has_point(local_pos)
 	return Rect2(position + Vector2(-22, -66) * Tuning.TILE_SCALE, Vector2(44, 76) * Tuning.TILE_SCALE).has_point(local_pos)
 
 

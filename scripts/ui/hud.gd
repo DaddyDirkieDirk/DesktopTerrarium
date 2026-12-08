@@ -228,7 +228,7 @@ func _build_dock() -> void:
 	sys.add_child(save_btn)
 	var move_btn := Button.new()
 	move_btn.text = "Move"
-	move_btn.tooltip_text = "Hold and drag to move the terrarium around your desktop"
+	move_btn.tooltip_text = "Hold and drag to move the terrarium around your desktop (or drag the island itself with the right mouse button)"
 	move_btn.button_down.connect(move_pressed.emit)
 	sys.add_child(move_btn)
 	var quit_btn := Button.new()

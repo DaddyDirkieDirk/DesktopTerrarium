@@ -94,15 +94,16 @@ func _draw_sheet_marks(id: String, at: Vector2) -> void:
 	draw_line(at + Vector2(0, -3), at + Vector2(0, 3), pink, 1.0)
 	if sh == null:
 		return  # no art: only the position is known
-	var top_left := (at - sh.pivot).round()
-	draw_rect(Rect2(top_left, Vector2(sh.frame)), Color(0.3, 0.9, 1.0, 0.7), false, 1.0)
+	var k := float(sh.scale)
+	var top_left := (at - sh.pivot * k).round()
+	draw_rect(Rect2(top_left, Vector2(sh.frame) * k), Color(0.3, 0.9, 1.0, 0.7), false, 1.0)
 	if sh.footprint.x > 0:
 		var hw := sh.footprint.x * Tuning.TILE.x * 0.5
 		var hh := sh.footprint.y * Tuning.TILE.y * 0.5
 		draw_polyline(PackedVector2Array([at + Vector2(0, -hh), at + Vector2(hw, 0), at + Vector2(0, hh),
 			at + Vector2(-hw, 0), at + Vector2(0, -hh)]), Color(1, 0.6, 0.1, 0.9), 1.0)
-		var sort_y := top_left.y + sh.anchor.y
-		draw_line(Vector2(top_left.x, sort_y), Vector2(top_left.x + sh.frame.x, sort_y), Color(0.3, 1.0, 0.4, 0.9), 1.0)
+		var sort_y := top_left.y + sh.anchor.y * k
+		draw_line(Vector2(top_left.x, sort_y), Vector2(top_left.x + sh.frame.x * k, sort_y), Color(0.3, 1.0, 0.4, 0.9), 1.0)
 
 
 ## The two reserved plots: home footprint (orange) and entrance strip (yellow), dock approach

@@ -1,7 +1,8 @@
 extends Node
 ## Desktop-pet mode: a borderless, transparent, always-on-top window that is only
 ## clickable over the island and the control dock. Clicks anywhere else go to
-## the programs behind it. F9 toggles back to a normal window (handy for development).
+## the programs behind it. F9 toggles back to a normal window (handy for development). The island can
+## be dragged with the right or middle mouse button (or Alt + left) to move the window.
 ##
 ## Idle cost: the click-through shape is only rebuilt when the dock or journal
 ## changes (checked a few times a second), and the per-frame callback only runs
@@ -18,13 +19,14 @@ var _last_inputs := []
 var _dragging := false
 var _drag_mouse := Vector2i.ZERO
 var _drag_win := Vector2i.ZERO
+var _drag_button := MOUSE_BUTTON_LEFT
 
 
 func setup(t: Terrarium, h: Node, bg: CanvasItem) -> void:
 	terrarium = t
 	hud = h
 	background = bg
-	h.move_pressed.connect(_start_drag)
+	h.move_pressed.connect(func() -> void: _start_drag(MOUSE_BUTTON_LEFT))
 	h.quit_pressed.connect(quit_game)
 	set_process(false)
 	Settings.changed.connect(apply_window_scale)
@@ -84,7 +86,8 @@ func place_window(saved: Variant) -> void:
 	w.position = pos
 
 
-func _start_drag() -> void:
+func _start_drag(button := MOUSE_BUTTON_LEFT) -> void:
+	_drag_button = button
 	_dragging = true
 	_drag_mouse = DisplayServer.mouse_get_position()
 	_drag_win = get_window().position
@@ -100,7 +103,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 
 ## Only runs while dragging the window.
 func _process(_delta: float) -> void:
-	if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+	if Input.is_mouse_button_pressed(_drag_button):
 		get_window().position = _drag_win + (DisplayServer.mouse_get_position() - _drag_mouse)
 	else:
 		_dragging = false
@@ -162,3 +165,18 @@ func _area(poly: PackedVector2Array) -> float:
 		var q := poly[(i + 1) % poly.size()]
 		a += p.x * q.y - q.x * p.y
 	return a * 0.5
+
+
+## Drag the island itself to move the window: hold the right or middle mouse button on it, or hold Alt
+## and drag with the left one. (A plain left press is for the tools, plants and characters.) Over the
+## dock and the panels the buttons keep working as they are.
+func _input(event: InputEvent) -> void:
+	if not desktop or _dragging:
+		return
+	var mb := event as InputEventMouseButton
+	if mb == null or not mb.pressed:
+		return
+	var grab := mb.button_index == MOUSE_BUTTON_RIGHT or mb.button_index == MOUSE_BUTTON_MIDDLE \
+		or (mb.button_index == MOUSE_BUTTON_LEFT and mb.alt_pressed)
+	if grab and not hud.is_over_ui(mb.position):
+		_start_drag(mb.button_index)

@@ -68,15 +68,38 @@ animated, left to right), and `home.construction` the scaffold shown while build
   a "!" bubble drawn in code. Residents and visitors share the sheet for now. Template: `art/templates/visitor_template.png`.
 - Add both to `art/sprites.json` like any other sheet; with no art the code-drawn placeholders are used.
 
+## Hand-drawn art: `art/sprites_custom.json`
+
+`sprites.json` is rewritten by the placeholder generator, so **hand-drawn art is declared in `art/sprites_custom.json`**, which the
+generator never touches and which wins over `sprites.json` for any sheet id listed in both. Same format, plus two keys:
+
+- `"start": N`: the first frame of this animation inside the PNG, counting left to right and then down (`columns` per row). One PNG can
+  hold several animations, each its own entry pointing at the same file with a different `start` and `frames`.
+- `"scale": N`: draw it N times bigger than the PNG pixels (whole numbers keep it crisp). `frame`, `pivot` and `footprint` stay in PNG pixels.
+
+Press **F6** in the game after editing to reload. Sprites are drawn facing right and mirrored when the character walks left.
+
+**The cat** is `art/characters/cat/spr_cat.png` (128x64: 16x16 frames, 8 per row): frames 0-3 idle (`cat.idle`), 4-15 walking (`cat.walk`),
+and frame 16 for everything else (`cat.sit`, `cat.fish`, `cat.nap`, `cat.react`), drawn at 2x with the pivot at the feet (8, 15). To give
+the cat a real fishing or nap pose later, draw it into a free frame and change that entry's `start` and `frames`.
+
+**The people** use nine looks, one folder each in `art/characters/` (borglar, detecto, finn, ginger, jack, munch, pinky, princess,
+spaceman), same layout as the cat (16x16 frames, 8 per row, 2x, pivot (8, 15)). Each look has three entries in `sprites_custom.json`:
+`people.<look>.idle` (frames 0-3), `people.<look>.walk` (4-15) and `people.<look>.other` (frame 16: resting, tending a plant, sitting at the
+dock). A new person is given a look nobody on the island has yet, when one is free. To add a look, copy one set of three entries, change the
+name and file; it is picked up automatically. The old code-drawn figure is only the fallback when a look's art is missing.
+
 ## Folder map
 
 ```
 art/
   sprites.json          the list of sheets (canvas, frames, fps, pivot, footprint, anchor)
+  sprites_custom.json   your hand-drawn sheets: same format, wins over sprites.json, never rewritten by the generator
   tiles/                island tile atlas (tiles_atlas.png)
   plants/               one sheet per plant species (4 growth stages)
   grass/                tufts, flower patches, rocks (variants)
   cat/                  one sheet per cat animation
+  characters/           hand-drawn character sheets (the cat: characters/cat/spr_cat.png), declared in sprites_custom.json
   creatures/            one sheet per critter species
   fish/                 the fish that hops out of the clouds
   effects/              heart, sparkle, water drop, cloud

@@ -126,11 +126,12 @@ func _unload_one(as_candidate: bool) -> void:
 	var v := _spawn(_new_name(), hue, terrarium.map.anchor(door_cell()),
 		Person.Role.CANDIDATE if as_candidate else Person.Role.VISITOR)
 	v.archetype = arch
+	v.look = Residents.pick_look(_rng)
 	v.modulate.a = 0.0
 	create_tween().tween_property(v, "modulate:a", 1.0, 0.4)
 	if as_candidate:
 		candidate_node = v
-		candidate_record = {"name": v.display_name, "hue": v.hue, "archetype": arch}
+		candidate_record = {"name": v.display_name, "hue": v.hue, "archetype": arch, "look": v.look}
 		v.wait_at_door()
 	else:
 		v.stay_left = _rng.randf_range(Tuning.VISIT_STAY_MIN, Tuning.VISIT_STAY_MAX)
@@ -299,10 +300,11 @@ func set_state(d: Dictionary) -> void:
 	var cand: Dictionary = d.get("candidate", {})
 	if not cand.is_empty() and terrarium.map.entrance != IslandMap.NO_CELL:
 		candidate_record = {"name": str(cand.get("name", "Person")), "hue": float(cand.get("hue", 0.5)),
-			"archetype": str(cand.get("archetype", ""))}
+			"archetype": str(cand.get("archetype", "")), "look": str(cand.get("look", ""))}
 		candidate_node = _spawn(candidate_record["name"], candidate_record["hue"],
 			terrarium.map.anchor(terrarium.map.entrance), Person.Role.CANDIDATE)
 		candidate_node.archetype = candidate_record["archetype"]
+		candidate_node.look = candidate_record["look"] if candidate_record["look"] != "" else Residents.look_for_name(candidate_record["name"])
 		candidate_node.wait_at_door()
 	changed.emit()
 
