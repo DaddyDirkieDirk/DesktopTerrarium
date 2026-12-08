@@ -14,9 +14,9 @@ extends Resident
 
 signal reacted
 const CATCH_COLOR := Color(0.6, 0.85, 1.0)
-signal caught(units: int)  # a catch came up; `units` went into the store (0 if it was full)
+signal caught(units: int)  # a catch came up and went into her hands
 
-enum State { IDLE, WANDER, WALK_TO_SPOT, FISH, NAP, REACT }
+enum State { IDLE, WANDER, WALK_TO_SPOT, FISH, NAP, REACT, DELIVER }
 
 ## The animation slots real art should provide.
 const ANIMATIONS := ["idle", "walk", "sit", "fish", "nap", "react"]
@@ -122,6 +122,9 @@ func status_text() -> String:
 			s = "Napping"
 		State.REACT:
 			s = "Delighted"
+		State.DELIVER:
+			s = "Handing in the catch"
+	s += carry_text()
 	if mood > 0.75:
 		s += " (happy)"
 	elif mood < 0.25:
@@ -133,6 +136,8 @@ func status_text() -> String:
 func get_state() -> Dictionary:
 	# A click mid-reaction saves what she was doing before it.
 	var s := _resume if state == State.REACT else state
+	if s == State.DELIVER:
+		s = State.IDLE  # the hand-off is not resumed: she just carries on and delivers at her next choice
 	var spot_data := {}
 	if not _spot.is_empty():
 		var off: Vector2 = _spot["offset"]
@@ -146,6 +151,7 @@ func get_state() -> Dictionary:
 		# Game seconds left on the current timed state.
 		"left": _resume_left if state == State.REACT else (_timer.time_left * TimeSystem.speed() if not _timer.is_stopped() else 0.0),
 		"last_pick": _last_pick,
+		"carry": carry,
 	}
 
 
@@ -159,6 +165,7 @@ func set_state(d: Dictionary) -> void:
 	stamina = clampf(float(d.get("stamina", stamina)), 0.0, 1.0)
 	mood = clampf(float(d.get("mood", mood)), 0.0, 1.0)
 	_last_pick = int(d.get("last_pick", -1))
+	carry = maxi(0, int(d.get("carry", 0)))
 
 
 ## Puts her back in the saved state. Returns false if the save has none (older saves).
@@ -213,6 +220,8 @@ func _enter(s: State) -> void:
 		State.REACT:
 			_react_t = 1.0
 			set_process(true)
+		State.DELIVER:
+			_start_timer(Tuning.DELIVERY_SECONDS)  # standing at the door, handing the catch over
 	_apply_anim()
 
 
@@ -229,16 +238,44 @@ func _on_timer() -> void:
 			_drift_mood(_state_len)
 			_choose_next()
 		State.FISH:
-			stamina = maxf(0.0, stamina - Tuning.CAT_STAMINA_REST_DRAIN * _state_len)
-			_drift_mood(_state_len)
-			_enter(State.IDLE)
+			_end_fish_session(_state_len)
 		State.NAP:
 			stamina = minf(1.0, stamina + Tuning.CAT_STAMINA_NAP_RESTORE * _state_len)
 			_drift_mood(_state_len)
 			_enter(State.IDLE)
+		State.DELIVER:
+			hand_over()
+			_enter(State.IDLE)
+
+
+## She stops fishing (the session ran out, her hands are full, or the store is full) after `spent` game
+## seconds. REST RULE: she hands in what she carries first, unless the store has no room (then she keeps it).
+func _end_fish_session(spent: float) -> void:
+	stamina = maxf(0.0, stamina - Tuning.CAT_STAMINA_REST_DRAIN * spent)
+	_drift_mood(spent)
+	_timer.stop()
+	if carry > 0 and Economy.space() > 0:
+		_go_deliver()
+	else:
+		_enter(State.IDLE)
+
+
+## Walk to the cell in front of the door and hand over what she carries (the DELIVER state).
+func _go_deliver() -> void:
+	var e := terrarium.map.entrance
+	if e == IslandMap.NO_CELL:
+		hand_over()
+		_enter(State.IDLE)
+		return
+	_walk_to_spot({"cell": e, "facing": facing, "offset": terrarium.map.anchor(e) - terrarium.cell_to_pos(e)},
+		State.DELIVER)
 
 
 func _choose_next() -> void:
+	# REST RULE: before choosing anything else she hands in what she carries, if the store has room.
+	if carry > 0 and Economy.space() > 0:
+		_go_deliver()
+		return
 	if stamina < Tuning.CAT_TIRED_BELOW:
 		_go_nap()
 		return
@@ -249,6 +286,9 @@ func _choose_next() -> void:
 	# Never fish or nap twice in a row: she should move on to something else.
 	if _last_pick == 1 or _last_pick == 2:
 		weights[_last_pick] = 0.0
+	# A resource job waits while the store is full (and resumes below the resume threshold).
+	if Economy.jobs_paused():
+		weights[1] = 0.0
 	var total := 0.0
 	for w in weights:
 		total += w
@@ -360,14 +400,20 @@ func hook_local() -> Vector2:
 	return tip + Vector2(0, Tuning.FISH_LINE_LENGTH + bob)
 
 
-func _catch() -> void:
-	# One catch is one unit of the single resource, times this job's yield (jobs.json "fishing").
-	var added := Economy.add_stock(int(Residents.job_for("cat").get("yield", 1)))
+## A catch comes up: it goes into her hands (jobs.json "fishing" yield, capped by what she can carry). Returns
+## true if she keeps fishing; false if she stopped (her hands are full, or the store is full: a resource
+## job finishes its current action, then stops), in which case the next state has already begun.
+func _catch() -> bool:
+	var taken := receive(job_yield())
 	mood = minf(1.0, mood + 0.04)
 	var at := position + hook_local()
-	terrarium.spawn_fx("fish_pop", at, {"color": CATCH_COLOR, "text": ("+%d" % added) if added > 0 else "full", "dir": -facing})
+	terrarium.spawn_fx("fish_pop", at, {"color": CATCH_COLOR, "text": "+%d" % taken, "dir": -facing})
 	Sfx.play("fish_catch")
-	caught.emit(added)
+	caught.emit(taken)
+	if Economy.jobs_paused() or carry + job_yield() > carry_capacity():
+		_end_fish_session(_state_len - _timer.time_left * TimeSystem.speed())
+		return false
+	return true
 
 
 ## Fishing while the game was closed: she spends a share of the time fishing and lands catches at the
@@ -403,9 +449,9 @@ func _process(delta: float) -> void:
 				_bite_t -= delta / Tuning.FISH_BITE_SECONDS
 				if _bite_t <= 0.0:
 					_bite_t = 0.0
-					_catch()
-					_schedule_bite()
-					_sleep_unless_animated()
+					if _catch():
+						_schedule_bite()
+						_sleep_unless_animated()
 			else:
 				_sleep_unless_animated()
 		_:
@@ -517,6 +563,7 @@ func _draw() -> void:
 	if state == State.FISH and fishing_enabled:
 		_draw_line()
 	if _draw_art():
+		_draw_carry_prop(facing)
 		return
 	_f = facing
 	_ellipse(Vector2.ZERO, 15, 6, Color(0, 0, 0, 0.2))

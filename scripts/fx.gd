@@ -1,6 +1,6 @@
 class_name Fx
 extends Node2D
-## Short-lived visual reaction: "drops" (watering), "heart" (petting), "sparkle" (discovery/placing).
+## Short-lived visual reaction: "drops" (watering), "heart" (petting), "sparkle" (discovery/placing), "handoff" (a delivery at the door), "fish_pop" (a catch).
 
 const LIFETIME := 1.2
 
@@ -37,6 +37,8 @@ func _draw() -> void:
 				var p := Vector2((sd - 0.5) * 44.0, -55.0 + 70.0 * k * (0.6 + sd * 0.4)) * Tuning.TILE_SCALE
 				if not Art.draw(self, "effects.drop", 0, p, false, Color(1, 1, 1, fade)):
 					draw_circle(p, 2.5, Color(0.4, 0.7, 1.0, fade))
+		"handoff":
+			_draw_handoff(k, fade)
 		"fish_pop":
 			_draw_fish_pop(k, fade)
 		"heart":
@@ -84,3 +86,14 @@ func _draw_fish_pop(k: float, fade: float) -> void:
 		var fs := maxi(6, roundi(15.0 * Tuning.TILE_SCALE))
 		draw_string_outline(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 2, Color(0, 0, 0, fade * 0.8))
 		draw_string(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(1, 1, 1, fade))
+
+
+## A hand-off at the door: a small "+N" rises and fades, with a puff of dots.
+func _draw_handoff(k: float, fade: float) -> void:
+	var font := ThemeDB.fallback_font
+	var at := Vector2(-6, -6 - k * 16.0)
+	draw_string_outline(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, 8, 2, Color(0, 0, 0, fade * 0.8))
+	draw_string(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color(1.0, 0.95, 0.6, fade))
+	for i in 4:
+		var a := _seeds[i] * TAU
+		draw_circle(Vector2(cos(a), sin(a) * 0.5) * (2.0 + k * 8.0) + Vector2(0, -4), 1.0, Color(1.0, 0.95, 0.7, fade * 0.7))

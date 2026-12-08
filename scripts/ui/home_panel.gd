@@ -148,6 +148,17 @@ func _build_debug(col: VBoxContainer) -> void:
 		eb2.text = entry[0]
 		eb2.pressed.connect(entry[1])
 		erow2.add_child(eb2)
+	var erow3 := HBoxContainer.new()
+	_debug_box.add_child(erow3)
+	var eco_buttons3 := [
+		["Everyone carries +3", func() -> void: Residents.debug_give_carry(3)],
+		["Deliver all now", func() -> void: Residents.debug_deliver_all()],
+	]
+	for entry in eco_buttons3:
+		var eb3 := Button.new()
+		eb3.text = entry[0]
+		eb3.pressed.connect(entry[1])
+		erow3.add_child(eb3)
 	Economy.stock_fill_changed.connect(func(_f: float, _l: int) -> void: _update_economy())
 	var vl := Label.new()
 	vl.text = "Debug: bus and visitors"

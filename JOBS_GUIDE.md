@@ -17,8 +17,8 @@ Everything here is data in `content/residents/`; adding to it needs no code (exc
 - **Jobs** are either **resource** (hand in `yield` units per cycle) or **service** (produce nothing, but add their `appeal` to the hidden
   island appeal while on duty). Service jobs are never held up by a full store; resource jobs will pause when it is full (Phase 3).
 
-For now resource jobs add to the fish count; Phase 2 replaces that with the single stock. The cat's own code runs her fishing
-(`"driver": "cat"` in `jobs.json`); it behaves exactly as before.
+Resource jobs fill the ONE stock (see Economy in DESIGN.md), via the carrying rules below. The cat's own code runs her fishing
+(`"driver": "cat"` in `jobs.json`).
 
 ## HOW TO ADD AN ACTIVITY
 
@@ -62,3 +62,20 @@ players; F10 > Debug shows it. (The purchases themselves arrive with the shop wi
 
 The spots are in `Person._go_to_spot` (`scripts/person.gd`). A new kind (for example a bench) is one new `match` branch that walks to the
 right cell and then calls the callback it was given.
+
+## Carrying and delivering
+
+Resource jobs do not put units straight into the store. Each cycle's `yield` goes into the resident's hands (`carry`, up to their
+capacity: `carry_capacity` on the pool entry, else `Tuning.CARRY_CAPACITY_DEFAULT`). A small sack shows while they carry something.
+
+- **Full hands**: a job cycle that would not fit makes them walk to the delivery point (the cell in front of the door) first. They stand
+  there for `Tuning.DELIVERY_SECONDS`, the units go into the store (a "+N" puff), and they go back to work. Nobody goes inside.
+- **Rest rule**: before a resident stops working for any reason (resting, an activity, sleeping), they always deliver first.
+- **Store full** (`Economy.jobs_paused()`): resource jobs stop. A resident mid-cycle finishes the current action, then does activities or
+  rests. Delivery is partial if only some space is free. If there is no room they keep what they carry and do activities or rest while
+  carrying (the rest rule is waived); they hand it in at the next break after space opens up. Resource jobs resume only when the stock is
+  below `Tuning.STORE_RESUME_FRACTION` of the cap. Service jobs are never affected.
+- The cat follows the same rules (her fishing session ends after the current catch when her hands or the store are full).
+- All of this is event driven (a finished cycle, a full store, space opening); nothing polls.
+- Art: the carry prop is the sheet id `props.sack` (16x16, pivot at the sack's bottom centre; declare it in `art/sprites_custom.json`).
+  Without it a small placeholder sack is drawn. Its position is `Tuning.CARRY_PROP_OFFSET`.

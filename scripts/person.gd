@@ -191,24 +191,56 @@ func _resident_step() -> void:
 	Residents.set_on_duty(self, 0.0)
 	_resting = false
 	_anim_slot = "idle"
-	if not _is_active():
-		_resting = true
-		_status = "Asleep"
-		_activity = "rest"
-		_anim_slot = "other"
-		var door := terrarium.map.anchor(terrarium.map.entrance) if terrarium.map.entrance != IslandMap.NO_CELL \
-			else position
-		walk_to(door, func() -> void: _begin_wait(randf_range(20.0, 40.0)))
-		return
 	var job := Residents.job_for(archetype)
-	# The cat's job is run by her own code ("driver"). A resource job waits while the store is full (Phase 3);
-	# a service job never does.
-	var can_work := not job.is_empty() and str(job.get("driver", "")) == "" \
-		and (str(job.get("kind", "")) == "service" or not Residents.resource_jobs_paused())
-	if can_work and randf() < _work_share():
-		_start_job_cycle(job)
+	var next: Callable
+	var working := false
+	if not _is_active():
+		next = _start_rest
 	else:
-		_start_activity(_pick_activity())
+		# The cat's job is run by her own code ("driver"). A resource job waits while the store is full; a
+		# service job never does.
+		var can_work := not job.is_empty() and str(job.get("driver", "")) == "" \
+			and (str(job.get("kind", "")) == "service" or not Residents.resource_jobs_paused())
+		working = can_work and randf() < _work_share()
+		if working:
+			next = _start_job_cycle.bind(job)
+		else:
+			next = func() -> void: _start_activity(_pick_activity())
+	# REST RULE: whoever is about to stop working (rest, an activity) hands in what they carry first. Another
+	# cycle of the job only needs a delivery when one more yield would not fit in their hands. If the store
+	# has no room they keep it and carry on regardless (they hand it in once there is space).
+	var must_deliver := carry > 0 and (not working or carry + job_yield() > carry_capacity())
+	if must_deliver and Economy.space() > 0:
+		_deliver(next)
+	else:
+		next.call()
+
+
+func _start_rest() -> void:
+	_resting = true
+	_status = "Asleep"
+	_activity = "rest"
+	_anim_slot = "other"
+	var door := terrarium.map.anchor(terrarium.map.entrance) if terrarium.map.entrance != IslandMap.NO_CELL \
+		else position
+	walk_to(door, func() -> void: _begin_wait(randf_range(20.0, 40.0)))
+
+
+## The hand-off: walk to the delivery point (the cell in front of the door), stand there for a moment, put
+## what fits into the store, then carry on with `then`. Nobody goes inside.
+func _deliver(then: Callable) -> void:
+	_activity = "deliver"
+	_status = "Delivering %d %s" % [carry, Tuning.UNIT_NAME]
+	_anim_slot = "idle"
+	var hand_in := func() -> void:
+		_after_wait = func() -> void:
+			hand_over()
+			then.call()
+		_begin_wait(Tuning.DELIVERY_SECONDS)
+	if terrarium.map.entrance != IslandMap.NO_CELL:
+		walk_to(terrarium.map.anchor(terrarium.map.entrance), hand_in)
+	else:
+		hand_in.call()
 
 
 ## One job cycle: walk to the job's spot, work there for the cycle time, hand in the yield (resource jobs).
@@ -411,13 +443,13 @@ func status_text() -> String:
 			return "%s would like to move in. Click to answer." % display_name
 		Role.RESIDENT:
 			var s := _status if _status != "" else "Relaxing"
-			return "%s the %s: %s" % [display_name, kind_label().to_lower(), s]
+			return "%s the %s: %s%s" % [display_name, kind_label().to_lower(), s, carry_text()]
 	return "%s is visiting." % display_name
 
 
 func get_state() -> Dictionary:
 	return {"id": resident_id, "name": display_name, "hue": hue, "archetype": archetype, "look": look,
-		"x": position.x, "y": position.y}
+		"x": position.x, "y": position.y, "carry": carry}
 
 
 # ------------------------------------------------------------------ drawing
@@ -456,6 +488,7 @@ func _draw() -> void:
 		Art.draw(self, id, frame, Vector2.ZERO, f < 0.0)
 	else:
 		_placeholder(step, f)
+	_draw_carry_prop(f)
 	if role == Role.CANDIDATE:
 		# A speech bubble with "!" so the one waiting person is easy to spot.
 		var top := (-float(sh.frame.y) * float(sh.scale) - 8.0) if sh != null else -36.0

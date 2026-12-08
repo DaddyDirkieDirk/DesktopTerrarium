@@ -338,3 +338,14 @@ const STOCK_HARD_MAX := 200
 const STOCK_LEVELS: Array[float] = [0.25, 0.5, 0.75, 1.0]
 ## Once full, resource jobs resume only when the stock falls below this share of the cap (no flip-flopping).
 const STORE_RESUME_FRACTION := 0.9
+
+
+# ------------------------------------------------------------------ carrying and delivery
+## What a resident can carry before handing it in at the door (a pool entry can override it with
+## `carry_capacity`). A resource job cycle that would not fit is preceded by a delivery.
+const CARRY_CAPACITY_DEFAULT := 5
+## Game seconds the hand-off at the door takes (the resident stands there; nobody goes inside).
+const DELIVERY_SECONDS := 0.6
+## Where the carry prop (a sack; art id "props.sack", placeholder drawn in code) sits relative to the
+## carrier's feet when facing right (mirrored when facing left).
+const CARRY_PROP_OFFSET := Vector2(5, -4)

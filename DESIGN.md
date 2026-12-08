@@ -100,6 +100,9 @@ One resource and one currency (`scripts/autoload/economy.gd`, `Economy`):
   (Phase 4); building stages are paid in money (`cost` in `home.json`).
 - **Stock display hook** (deferred art): `Economy.stock_fill_changed(fraction, level)` fires when the fill crosses one of
   `Tuning.STOCK_LEVELS` (25/50/75/100%), so a pallet can swap sprites without touching the economy.
+- **Carrying and delivery** (see JOBS_GUIDE.md): residents and the cat carry what they produce (`Resident.carry`, capacity per resident) and
+  hand it in at the door (`Resident.hand_over`) before resting or doing anything but more of the same job; a full store makes them keep it
+  and do activities until space opens. Event driven; the cat has a DELIVER state, people a `_deliver` step. Carry is saved.
 - Stock is not a permanent counter: F10 > Debug shows it (with the cap, level and money, and buttons to add or remove stock and money and to
   change the cap).
 

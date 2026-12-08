@@ -1,5 +1,5 @@
 {
-	"_readme": "The cat and the POOL of people who can move in. Each pool entry is one person: name, title (optional; the job's title otherwise), look (a sprite look, see Residents.looks()), job (jobs.json), job_overrides (optional per-resident changes to that job: speed, yield, cycle, spot), chronotype (day, night or any: when they work and play; outside it they rest by the door), speed (walking px per game second), activities (activity id -> preference weight; only these are ever chosen; see activities.json), tags (personality, free text for now), description, arrival (reserved for the requirements of Phase 6). Add an entry and that person can arrive on the bus; no code changes. See JOBS_GUIDE.md.",
+	"_readme": "The cat and the POOL of people who can move in. Each pool entry is one person: name, title (optional; the job's title otherwise), look (a sprite look, see Residents.looks()), job (jobs.json), job_overrides (optional per-resident changes to that job: speed, yield, cycle, spot), chronotype (day, night or any: when they work and play; outside it they rest by the door), carry_capacity (optional: how many units they carry before handing in at the door; default Tuning.CARRY_CAPACITY_DEFAULT), speed (walking px per game second), activities (activity id -> preference weight; only these are ever chosen; see activities.json), tags (personality, free text for now), description, arrival (reserved for the requirements of Phase 6). Add an entry and that person can arrive on the bus; no code changes. See JOBS_GUIDE.md.",
 	"cat": {
 		"name": "Miso", "title": "Cat", "job": "fishing", "chronotype": "any",
 		"tags": ["curious", "sleepy"], "description": "The island's first resident. Fishes, naps and judges you."
@@ -8,7 +8,7 @@
 		"mira": {"name": "Mira", "look": "ginger", "job": "farming", "chronotype": "day", "speed": 20,
 			"activities": {"wander": 2, "bench_sitting": 1, "kite_flying": 2, "reading": 1},
 			"tags": ["cheerful", "tidy"], "description": "Talks to her tomatoes and swears they listen.", "arrival": {}},
-		"bram": {"name": "Bram", "look": "jack", "job": "farming", "job_overrides": {"cycle": [16, 30], "yield": 2}, "chronotype": "day", "speed": 17,
+		"bram": {"name": "Bram", "look": "jack", "job": "farming", "job_overrides": {"cycle": [16, 30], "yield": 2}, "carry_capacity": 8, "chronotype": "day", "speed": 17,
 			"activities": {"idle": 2, "napping": 2, "cloud_watching": 2},
 			"tags": ["slow", "steady"], "description": "Digs slowly and grows twice as much.", "arrival": {}},
 		"fennel": {"name": "Fennel", "look": "munch", "job": "farming", "chronotype": "night", "speed": 19,
@@ -17,7 +17,7 @@
 		"pip": {"name": "Pip", "look": "finn", "job": "dock_fishing", "chronotype": "day", "speed": 22,
 			"activities": {"wander": 2, "cloud_watching": 2, "kite_flying": 1, "idle": 1},
 			"tags": ["restless", "cheerful"], "description": "Happiest with a line in the clouds.", "arrival": {}},
-		"odo": {"name": "Odo", "look": "detecto", "job": "dock_fishing", "job_overrides": {"cycle": [30, 60], "yield": 3}, "chronotype": "any", "speed": 18,
+		"odo": {"name": "Odo", "look": "detecto", "job": "dock_fishing", "job_overrides": {"cycle": [30, 60], "yield": 3}, "carry_capacity": 9, "chronotype": "any", "speed": 18,
 			"activities": {"bench_sitting": 3, "napping": 2, "reading": 1},
 			"tags": ["patient", "grumpy"], "description": "Waits all day for one big bite.", "arrival": {}},
 		"juniper": {"name": "Juniper", "look": "princess", "job": "dock_fishing", "chronotype": "any", "speed": 21,

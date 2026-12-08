@@ -192,10 +192,27 @@ func resource_jobs_paused() -> bool:
 	return Economy.jobs_paused()
 
 
-## A resident finished a resource cycle worth `units`; they go straight into the store (Phase 3 makes
-## residents carry them to the door first). Returns how many fitted.
-func produce(_p: Person, units: int) -> int:
-	return Economy.add_stock(units)
+## A resident or the cat finished a resource cycle worth `units`: it goes into their hands. They hand it in
+## at the door (Resident.hand_over) before resting or doing anything but more of the same job.
+## Returns how many they could take.
+func produce(p: Resident, units: int) -> int:
+	return p.receive(units)
+
+
+## Debug: everyone hands in what they carry right now, wherever they stand.
+func debug_deliver_all() -> void:
+	for m in members:
+		if is_instance_valid(m):
+			m.hand_over()
+
+
+## Debug: everyone is given `units` to carry (up to what they can hold).
+func debug_give_carry(units: int) -> void:
+	for m in members:
+		if is_instance_valid(m):
+			m.receive(units)
+
+
 
 # ------------------------------------------------------------------ registry
 
@@ -253,7 +270,7 @@ func adopt(p: Person) -> void:
 
 
 ## A new resident standing at `pos` (island-local).
-func spawn_person(vname: String, hue: float, arch: String, pos: Vector2, id := "", look := "") -> Person:
+func spawn_person(vname: String, hue: float, arch: String, pos: Vector2, id := "", look := "", carried := 0) -> Person:
 	var p := Person.new()
 	p.terrarium = terrarium
 	p.display_name = vname
@@ -263,6 +280,7 @@ func spawn_person(vname: String, hue: float, arch: String, pos: Vector2, id := "
 	p.role = Person.Role.RESIDENT
 	p.resident_id = id if id != "" else _new_id()
 	p.position = pos
+	p.carry = carried
 	terrarium._entities.add_child(p)
 	register(p)
 	p.start_wandering()
@@ -326,7 +344,7 @@ func set_state(d: Dictionary) -> void:
 				continue
 			at = terrarium.map.anchor(c)
 		spawn_person(str(r.get("name", "Resident")), float(r.get("hue", 0.5)), str(r.get("archetype", "")), at,
-			str(r.get("id", "")), str(r.get("look", "")))
+			str(r.get("id", "")), str(r.get("look", "")), int(r.get("carry", 0)))
 	changed.emit()
 
 
