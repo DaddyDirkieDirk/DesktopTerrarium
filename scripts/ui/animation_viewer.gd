@@ -14,6 +14,9 @@ var _frame_label: Label
 var _play: Button
 var _face: Button
 var _overlay: CheckBox
+var _prop_pick: OptionButton
+var _scope: OptionButton
+var _hand_label: Label
 var _canvas: Control
 var _info: Label
 
@@ -73,6 +76,37 @@ func _ready() -> void:
 	_overlay.button_pressed = true
 	_overlay.toggled.connect(func(_on: bool) -> void: _canvas.queue_redraw())
 	row2.add_child(_overlay)
+	# Prop alignment: hold a prop at the hand anchor of this animation and nudge the anchor until it sits right.
+	var row3 := HBoxContainer.new()
+	add_child(row3)
+	_prop_pick = OptionButton.new()
+	_prop_pick.add_item("(no prop)")
+	for id in Art.ids("props."):
+		_prop_pick.add_item(str(id).trim_prefix("props."))
+	_prop_pick.item_selected.connect(func(_i: int) -> void: _canvas.queue_redraw())
+	row3.add_child(_prop_pick)
+	for n in [["←", Vector2(-1, 0)], ["→", Vector2(1, 0)], ["↑", Vector2(0, -1)], ["↓", Vector2(0, 1)]]:
+		var nb := Button.new()
+		nb.text = n[0]
+		var d: Vector2 = n[1]
+		nb.tooltip_text = "Move the hand anchor of this animation by one pixel (the game shows it at once; nothing is written to disk)."
+		nb.pressed.connect(func() -> void: _nudge(d))
+		row3.add_child(nb)
+	_scope = OptionButton.new()
+	_scope.add_item("All characters")
+	_scope.add_item("This character only")
+	_scope.item_selected.connect(func(_i: int) -> void: _update_labels())
+	row3.add_child(_scope)
+	var copy := Button.new()
+	copy.text = "Copy JSON"
+	copy.tooltip_text = "Copies the line to paste into animations.json (all characters) or the character's entry in residents.json."
+	copy.pressed.connect(func() -> void: DisplayServer.clipboard_set(_hand_json()))
+	row3.add_child(copy)
+	_hand_label = Label.new()
+	_hand_label.modulate = Color(1, 1, 1, 0.7)
+	_hand_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_hand_label.custom_minimum_size = Vector2.ZERO
+	add_child(_hand_label)
 	_canvas = Control.new()
 	_canvas.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	_canvas.custom_minimum_size = Vector2(16 * ZOOM + 40, (16 + int(Tuning.HOP_HEIGHT) + 2) * ZOOM)
@@ -191,6 +225,7 @@ func _update_labels() -> void:
 	var idx := _step if _step >= 0 else _frame_in_anim(a)
 	_frame_label.text = "%s: frame %d (%d of %d, %s fps, %s)" % [_anim_name(), int(a["first"]) + idx, idx + 1, int(a["count"]),
 		float(a.get("fps", 0.0)), "loops" if bool(a.get("loop", true)) else "once"]
+	_hand_label.text = "Hand anchor (%s, facing right): %s" % [_anim_name(), _hand_json()]
 	var warn := "" if CharacterSheets.supports(path, _anim_name(), ch) else "  (this sheet is missing these frames: the game shows idle instead)"
 	_info.text = "%s  faces %s%s%s" % [path.get_file(), "right" if bool(ch.get("faces_right", true)) else "left",
 		"  - override" if not ch.is_empty() and ch.has("animations") else "", warn]
@@ -229,6 +264,39 @@ func _draw_preview() -> void:
 		# Pivot (feet) and the hand anchor for this animation, facing the way the preview faces.
 		_canvas.draw_line(Vector2(-2, 0), Vector2(2, 0), Color(1, 0.3, 0.3), 1.0 / ZOOM * 1.5)
 		_canvas.draw_line(Vector2(0, -2), Vector2(0, 2), Color(1, 0.3, 0.3), 1.0 / ZOOM * 1.5)
-		var hand := CharacterSheets.hand(name, ch, _facing)
-		_canvas.draw_circle(hand - Vector2(0, hop_off), 0.7, Color(1, 0.9, 0.2))
+		var hand := CharacterSheets.hand(name, ch, _facing) - Vector2(0, hop_off)
+		if _prop_pick.selected > 0:
+			Art.draw(_canvas, "props.%s" % _prop_pick.get_item_text(_prop_pick.selected), 0, hand, _facing < 0.0)
+		_canvas.draw_circle(hand, 0.7, Color(1, 0.9, 0.2))
 	_canvas.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+## The hand anchor now (facing right) for the shown animation: the character's own, else the shared default.
+func _hand_right() -> Vector2:
+	return CharacterSheets.hand(_anim_name(), _character(), 1.0)
+
+
+## Moves the anchor one pixel. "All characters" edits the shared default (content/characters/animations.json `hands`); "This
+## character only" edits the character's own `hands` override. Only in memory: the game uses it straight away, and "Copy JSON"
+## gives the line to put in the file.
+func _nudge(d: Vector2) -> void:
+	var now := _hand_right() + d
+	var entry := [int(now.x), int(now.y)]
+	var ch := _character()
+	if _scope.selected == 1 and not ch.is_empty():
+		var hands: Dictionary = ch.get("hands", {})
+		hands[_anim_name()] = entry
+		ch["hands"] = hands
+	else:
+		var all: Dictionary = CharacterSheets.data().get("hands", {})
+		all[_anim_name()] = entry
+		CharacterSheets.data()["hands"] = all
+	_canvas.queue_redraw()
+	_update_labels()
+
+
+func _hand_json() -> String:
+	var h := _hand_right()
+	if _scope.selected == 1 and not _character().is_empty():
+		return "\"hands\": {\"%s\": [%d, %d]}" % [_anim_name(), int(h.x), int(h.y)]
+	return "\"%s\": [%d, %d]" % [_anim_name(), int(h.x), int(h.y)]

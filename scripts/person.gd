@@ -1241,12 +1241,16 @@ func _draw_work_prop(face: float) -> void:
 ## layer while they head for it and work, released when they finish or are interrupted.
 var _target_kind := ""
 var _target_cell := Vector2i(-1, -1)
+var _target_stand := IslandMap.NO_CELL  # a gardener's tile beside the weed
 
 
 func _release_target() -> void:
 	if _target_kind != "" and terrarium != null:
 		terrarium.release_target(_target_cell, get_instance_id())
+		if _target_stand != IslandMap.NO_CELL:
+			terrarium.release_target(_target_stand, get_instance_id())
 	_target_kind = ""
+	_target_stand = IslandMap.NO_CELL
 
 
 ## One cycle: claim the nearest weed / litter, walk to it, work for `dur`, then remove it if it is still there (it may
@@ -1258,6 +1262,9 @@ static var debug_service_speed := 1.0
 func _start_target_cycle(job: Dictionary, dur: float) -> void:
 	dur /= debug_service_speed
 	var kind := str(job.get("spot", ""))
+	if kind == "weed":
+		_start_weed_cycle(job, dur)
+		return
 	var c := terrarium.pick_target(kind, position, get_instance_id())
 	if c == IslandMap.NO_CELL:
 		_go_to_spot("anywhere", func() -> void:
@@ -1269,6 +1276,31 @@ func _start_target_cycle(job: Dictionary, dur: float) -> void:
 	walk_to(terrarium.map.anchor(c), func() -> void:
 		_after_wait = func() -> void:
 			terrarium.work_target(_target_kind, _target_cell)
+			_release_target()
+			_finish_cycle(job)
+		_begin_wait(dur))
+
+
+## The gardener's cycle: walk to the free tile BESIDE the weed, face it, sit down with the shears (work_animation "sit" and the prop) for
+## `dur`, then the weed is cut at the end of the cycle. A weed with no usable neighbour tile is skipped; none at all: stroll about on duty.
+func _start_weed_cycle(job: Dictionary, dur: float) -> void:
+	var pick := terrarium.pick_weed_job(position, get_instance_id())
+	if pick.is_empty():
+		_go_to_spot("anywhere", func() -> void:
+			_after_wait = _finish_cycle.bind(job)
+			_begin_wait(dur))
+		return
+	_target_kind = "weed"
+	_target_cell = pick["cell"]
+	_target_stand = pick["stand"]
+	var weed_pos := terrarium.map.anchor(_target_cell)
+	walk_to(terrarium.map.anchor(_target_stand), func() -> void:
+		var dx := weed_pos.x - position.x
+		if absf(dx) > 0.5:
+			_facing = signf(dx)
+		queue_redraw()
+		_after_wait = func() -> void:
+			terrarium.work_target("weed", _target_cell)
 			_release_target()
 			_finish_cycle(job)
 		_begin_wait(dur))

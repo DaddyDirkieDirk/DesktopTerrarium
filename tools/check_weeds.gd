@@ -51,6 +51,26 @@ func _check(t: Terrarium) -> void:
 	var before := t.weeds.size()
 	_expect(t.work_target("weed", c1) and t.weeds.size() == before - 1, "trimming removes exactly one weed")
 	_expect(not t.work_target("weed", c1), "trimming a gone weed does nothing")
+	# The gardener works from a tile BESIDE the weed: adjacent, ordinary ground, claimed with the weed, never the weed's own tile.
+	var jobs_seen := 0
+	for who in [11, 12, 13]:
+		var j := t.pick_weed_job(Vector2.ZERO, who)
+		if j.is_empty():
+			continue
+		jobs_seen += 1
+		var wc: Vector2i = j["cell"]
+		var sc: Vector2i = j["stand"]
+		var d := (wc - sc).abs()
+		_expect(sc != wc and maxi(d.x, d.y) == 1, "the stand tile is next to the weed")
+		_expect(t.map.is_walkable(sc) and not t.map.occ.is_excluded(sc) and t.map.diag_cut(sc) == Vector2.ZERO and not t.weeds.has(sc), "the stand tile is ordinary free ground (no dock, tag, cliff or weed)")
+		_expect(t.map.occ.claimed_by(wc) == who and t.map.occ.claimed_by(sc) == who, "weed and stand are both claimed")
+	_expect(jobs_seen >= 1, "gardeners find weed jobs")
+	for who in [11, 12, 13]:
+		for c in t.weeds.keys():
+			t.release_target(c, who)
+	for c in t.map.land_cells:
+		for who in [11, 12, 13]:
+			t.release_target(c, who)
 	t.release_target(c2, 2)
 	t.release_target(c1, 3)
 	# Litter: capped, on free tiles, swept up.

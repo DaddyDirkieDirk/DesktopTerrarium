@@ -26,6 +26,7 @@ func _ready() -> void:
 	await get_tree().process_frame
 	_check_map()
 	_check_pool()
+	_check_old_save()
 	_check_visitors(t)
 	var miso := _miso()
 	_expect(miso != null, "Miso is on a new island")
@@ -198,3 +199,15 @@ func _check_visitors(t: Terrarium) -> void:
 	_expect(Visits.free_sheet_count() == 0 or Visits.visitors.size() < 40, "visitor spawning keeps working when sheets run out")
 	_expect("reused" in Visits.last_visitor_sheet or Visits.free_sheet_count() > 0, "reuse is explained")
 	Visits.debug_clear_people()
+
+
+## An old save is not converted: a clear notice and a fresh game (test save path only).
+func _check_old_save() -> void:
+	var f := FileAccess.open(TEST_SAVE, FileAccess.WRITE)
+	f.store_string(JSON.stringify({"version": Tuning.SAVE_VERSION - 1, "terrarium": {}, "residents": {"cat": {"x": 1}}}))
+	f.close()
+	var ok := SaveSystem.load_game()
+	_expect(not ok, "an older save is not loaded")
+	_expect(SaveSystem.notice.contains("older version"), "and the player is told why (%s)" % SaveSystem.notice)
+	_expect(Tuning.SAVE_VERSION >= 10, "the save version was bumped for the character sheets")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(TEST_SAVE))

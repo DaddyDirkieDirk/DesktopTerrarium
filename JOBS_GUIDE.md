@@ -6,7 +6,7 @@ Everything here is data in `content/residents/`; adding to it needs no code (exc
 |---|---|
 | `activities.json` | ACTIVITIES: things **anyone** can do in free time. They produce nothing. |
 | `jobs.json` | JOBS: what a resident does for a living. Each resident has exactly **one**. |
-| `residents.json` | The cat, and the **pool** of people who can move in (look, job, preferences, ...). |
+| `residents.json` | Miso (the starting resident) and the **pool** of people who can move in (sheet, job, preferences, ...). |
 
 ## The idea in four lines
 
@@ -23,8 +23,7 @@ Everything here is data in `content/residents/`; adding to it needs no code (exc
 - **Jobs** are either **resource** (hand in `yield` units per cycle) or **service** (produce nothing, but add their `appeal` to the hidden
   island appeal while on duty). Service jobs are never held up by a full store; resource jobs will pause when it is full (Phase 3).
 
-Resource jobs fill the ONE stock (see Economy in DESIGN.md), via the carrying rules below. The cat's own code runs her fishing
-(She is a fisher like the others, with cliff-edge numbers; see "Fishing" below.)
+Resource jobs fill the ONE stock (see Economy in DESIGN.md), via the carrying rules below. Miso fishes like everyone else (cliff-edge numbers; see "Fishing" below).
 
 ## HOW TO ADD AN ACTIVITY
 
@@ -52,10 +51,34 @@ Resource jobs fill the ONE stock (see Economy in DESIGN.md), via the carrying ru
    `"job_overrides": {"cycle": [20, 40], "yield": 3}` (any job field can be overridden).
 4. Check: press R in the game for the resident list (hover a name for the job) and F10 > Debug for the island appeal.
 
-## HOW TO ADD A RESIDENT TO THE POOL
+## HOW TO ADD A RESIDENT (a character)
 
-Copy a pool entry in `residents.json` and set: `name`, `look` (one of the people looks in `art/sprites_custom.json`), `job`,
-`chronotype`, `speed`, `activities` (id -> weight), `tags`, `description`. `arrival` (optional) holds the requirements the island must meet before they can be offered (the same keys as a stage's `requires` in `home.json`, e.g. `{"residents": 3}`), `weight` (optional, default 1) makes them more or less likely. A pool entry is never offered twice at once: a person who already lives here is not offered again.
+**A resident is a data entry plus a sheet. No code.** Draw `art/characters/spr_<Name>.png` (128x64, the shared frame map in
+`content/characters/animations.json`; see CHARACTER SHEETS in ART_GUIDE.md), then add one entry to `"pool"` in `residents.json`:
+
+```
+"name": {"name": "Name", "sheet": "res://art/characters/spr_Name.png", "faces_right": true, "job": "farming", "chronotype": "day",
+         "activities": {}, "tags": [], "description": "", "arrival": {}}
+```
+The key is the lower-case name (`spr_RedCat.png` -> `"redcat"`, display name "RedCat", case kept). `job` is an id in `jobs.json`.
+`chronotype` is `day`, `night` or `any` (defaults used for the first 24: fishing any, mushroom growing and lamplighting night, the rest day).
+`activities` (id -> weight): **empty means every activity is equally likely**, until someone fills in preferences; `tags` and `description`
+are free text and empty for now (no personalities are written yet). Optional: `speed` (default `Tuning.VISITOR_SPEED`), `carry_capacity`,
+`job_overrides`, `spot_preference` (fishing: `dock`, `cliff`, `any`), `work_animation` (overrides the job's), `animations` / `hands` /
+`pivot` (per-character overrides of the frame map), `visitor_allowed` (default true: a visitor may wear this sheet), `weight` (how likely
+to be offered) and `arrival` (island requirements, the same keys as a stage's `requires` in `home.json`). A pool entry is never offered
+twice at once: someone who already lives here is not offered again.
+
+**Miso** is the one resident in `"starting"` instead of the pool: he is on every island from the start, never offered and cannot be asked
+to leave. He is an ordinary `Person` (fishing, sleeping, hopping like everyone else).
+
+**Jobs and animations.** A job can name a `work_animation` (a name in the frame map; default `job_idle`): fishing and gardening use `sit`.
+**The hop:** a resident who finishes a job cycle and goes on to a leisure activity hops once (`hop_on` in `animations.json`, `Tuning.HOP_*`).
+
+**Visitors** wear the same sheets, chosen by a seeded rule: sheets with `visitor_allowed`, preferring ones not worn by a resident, then
+not by the waiting candidate, then not by another visitor (`visitor_sheet_priority` in `animations.json`; `Visits.choose_visitor_sheet`).
+They have no job, home, hop or character name. The debug panel can spawn a visitor with a chosen sheet and shows who wears what.
+
 
 ## Island appeal
 
@@ -80,7 +103,7 @@ capacity: `carry_capacity` on the pool entry, else `Tuning.CARRY_CAPACITY_DEFAUL
   rests. Delivery is partial if only some space is free. If there is no room they keep what they carry and do activities or rest while
   carrying (the rest rule is waived); they hand it in at the next break after space opens up. Resource jobs resume only when the stock is
   below `Tuning.STORE_RESUME_FRACTION` of the cap. Service jobs are never affected.
-- The cat follows the same rules (her fishing session ends after the current catch when her hands or the store are full).
+- Miso follows the same rules as everyone.
 - All of this is event driven (a finished cycle, a full store, space opening); nothing polls.
 - Art: the carry prop is the sheet id `props.sack` (16x16, pivot at the sack's bottom centre; declare it in `art/sprites_custom.json`).
   Without it a small placeholder sack is drawn. Its position is `Tuning.CARRY_PROP_OFFSET`.
@@ -93,8 +116,9 @@ starts, so two fishers never share one, and lets go of it when the cycle ends or
 kind of spot, in `by_spot` in `jobs.json` (`cliff`: cycle 5-14, yield 1; `dock`: cycle 20-45, yield 2). A resident's own
 `job_overrides` win over both. In `residents.json`, `"spot_preference"` is `"dock"`, `"cliff"` or `"any"` (the default): a
 soft preference, so a fisher takes any free spot when none of the preferred kind is free. If no spot is free at all they do
-an activity instead. The cat keeps her own state machine (cliff spots, her own bite timing) but claims her spot the same way.
-Residents who were dock fishers (Pip, Odo, Juniper) now have the fishing job with `"spot_preference": "dock"`.
+an activity instead. A fisher sits (`sit`) with a rod from the hand to `Tuning.ROD_TIP`; the line hangs straight down off the cliff edge or dock, the bobber dips just
+before the catch (`Tuning.FISH_BITE_SECONDS`), then the splash and sound. Cliff spots keep the feet `Tuning.FISH_BODY_INSET` further in from the
+edge so the body stays on land.
 
 ## Worksites (objects a job works at)
 
@@ -137,7 +161,10 @@ was closed, capped at one full box), then the beekeeper walks to a stand tile, t
 
 ## Gardening and sweeping (service jobs with a target)
 Both use `spot` "weed" / "trash": the worker claims the nearest weed or litter nobody else is heading for (`occ.claim`), walks
-there, works the cycle (anim "work", `prop` "shears" / "broom"), then removes it if it is still there. Nothing to do: they stroll
+there, works the cycle (`prop` "shears" / "broom"), then removes it if it is still there. The GARDENER does not stand on the weed: they take the
+nearest free ordinary tile BESIDE it (not the dock, building, a tagged tile, a cliff edge, a claimed tile or another weed; `Terrarium.weed_stand_cell`),
+face it and SIT with the shears (`work_animation` "sit"); the weed is cut when the cycle ends. A weed with no usable neighbour is skipped.
+The sweeper still walks onto the litter. Nothing to do: they stroll
 on duty. They never touch crops, worksites, lanterns or decorations (only the `weeds` and `trash` dictionaries are searched).
 Offline they do nothing. Appeal: gardener 0.5, sweeper 1.5 (the sweeper is the more useful one).
 
@@ -202,13 +229,13 @@ with the number of rebuilds, seconds since the last one and the microseconds it 
 means the whole window is clickable.
 
 ## Debug tools (F10, the Home panel's debug section)
-Time of day and clock skips; Bed/Wake/All to bed/All wake per resident; Add resident / Add everyone in the pool (places their
+Time of day and clock skips; Bed/Wake/All to bed/All wake per resident, "Force leisure now (hops)" (one or everyone), the animation viewer (sheet, animation, frames, facing, pivot/click area/hand, play hop, prop anchor nudging), visitor sheets (spawn one with a chosen sheet, free-sheet count); Add resident / Add everyone in the pool (places their
 worksites); Worksites / mask: "Place missing worksites" (one of every kind), "Make everything ready" (logs ripe, hives full, coops
 laid, fires lit), "Mask outline"; Campfires Idle/Cooking; Mushroom logs to stage 0-3; Coop: Lay eggs / + / - chicken / Chickens to
 bed / wake; economy (+/- stock, fill, coins, Away 1/4/12 h) with the **flow** line (units in and sold since start, per minute).
 
 ## Saves
-`Tuning.SAVE_VERSION` is 9. There is NO migration: a save from an older version is not loaded, the player sees "That save is from
+`Tuning.SAVE_VERSION` is 10 (character sheets: Miso is a normal resident in `people`, the old `cat` block is gone). There is NO migration: a save from an older version is not loaded, the player sees "That save is from
 an older version of the game and cannot be loaded, so a new game was started." and the next save replaces the file. A save from
 a newer game is archived and ignored. When you change what is saved, bump the version and add one line to the history in
 `scripts/autoload/save_system.gd`.
@@ -228,3 +255,23 @@ Per resident asleep vs awake: within noise (+0.04 / +0.7 ms per second at 30 fps
 no per-frame code, only one timer). Per chicken: a decision costs about 18 microseconds and a walking step about 8 microseconds
 (only while walking), roughly 80 microseconds per real second per awake chicken at 30 fps (under 0.01% of a core) and about zero
 asleep, in both motion modes (motion does not change the logic; it only slows or stops the overlay animations).
+
+### Baseline after the character sheets (headless, ms of script per real second at 30 fps; drawing not included)
+Rows are noisy (single rows swing by 5-10 ms, which is why "asleep" came out higher than "awake" in Full: ignore differences of that size).
+
+| scene | Motion Full | Motion Off |
+|---|---|---|
+| empty island (Miso only) | 24.2 | 18.9 |
+| 6 residents awake (+ Miso) | 24.1 | 30.7 |
+| 6 residents asleep | 33.8 | 17.2 |
+| **8 residents hopping non-stop** (worst case: everyone hops again as each hop ends) | 24.2 | 30.0 (no hop plays: Motion Off) |
+| **3 visitors (a full bus)** | 24.2 | 26.0 |
+| **12 visitors wandering** | 27.2 | 31.4 |
+| coop, 0 / 3 / 8 chickens | 20.7 / 15.6 / 18.0 | 15.4 / 14.0 / 21.5 |
+
+Reading it: hopping everyone non-stop costs the same as 8 residents just living (24.2 vs 24.1 in Full): a hop is one tween that repaints only
+when the whole-pixel lift or the frame changes (about 5 repaints per 0.36 s hop), and it does not play at all with Motion Off. A full bus
+of 3 visitors is within noise of an empty island; 12 visitors add about 3 ms per second. Chicken micro-benchmark unchanged: 16.5 us per
+decision, 6.2 us per walking step, about 64 us per chicken per real second.
+Run it: `godot --headless --path . res://tools/profile_idle.tscn` (the new rows are "8 residents hopping nonstop", "3 visitors (a full bus)",
+"12 visitors wandering").

@@ -36,20 +36,17 @@ species unlocked by pairings), charm (everything reacts to touch, light and time
   in `OFFLINE_STEP` chunks (weed growth, spawning, day/night). Critters just stay put.
   Production is added on top (see "Offline production" below). Sales, buses and construction do not run while the game is closed.
 
-## The cat
+## Miso and the character sheets
 
-`scripts/cat.gd` (`Cat`) is a humanoid cat driven by a state machine: IDLE, WANDER, WALK_TO_SPOT (then FISH or NAP),
-and REACT (a click, which resumes whatever it was doing). Stamina (walking tires, napping restores) and mood (clicks
-cheer it up, drifts back to neutral) are minimal. Timed states use a `Timer`; the cat only runs per frame while walking
-or reacting. All its numbers are in `Tuning` (`CAT_*`).
+Miso (the cat) is the starting resident and an ordinary `Person` (`scripts/person.gd`): the same sleeping, activities, hop and fishing as everyone
+else, on his own sheet. Every person (resident, candidate, visitor) is drawn from a character sheet through ONE shared frame map
+(`content/characters/animations.json`, `scripts/character_sheets.gd`); see "CHARACTER SHEETS" in ART_GUIDE.md. Timed states use a `Timer`; a person
+only runs per frame while walking, bobbing a fishing line or hopping (a tween).
 
-- **Art slots:** each animation (`idle`, `walk`, `sit`, `fish`, `nap`, `react`) is a sheet `cat.<name>` in `art/sprites.json`
-  (PNGs in `art/cat/`); missing ones fall back to the placeholder drawing. See `ART_GUIDE.md`.
 - **Sound hooks:** `Sfx.play("id")` plays `res://audio/sfx/<id>.ogg|wav|mp3` if present, else nothing (`audio/sfx/README.md`).
-- **Spots:** fishing happens at cliff-edge cells chosen per island (`IslandMap.fish_spots`): land cells with open sky on the side
-  she faces, where the whole line hangs over empty cells, reachable by path. Napping happens in an open cell near the middle of the island.
-  Fishing spots and the two plots are reserved from weed spawning.
-- **Walking:** the cat and the critters follow grid paths (`AStarGrid2D`, `IslandMap.find_path`) that treat sky and obstacle-layer cells as solid.
+- **Spots:** fishing happens at cliff-edge cells chosen per island (`IslandMap.fish_spots`): land cells with open sky on the side the fisher
+  faces, where the whole line hangs over empty cells and the body stays on land, reachable by path. Fishing spots and the two plots are reserved from weed spawning.
+- **Walking:** people and the critters follow grid paths (`AStarGrid2D`, `IslandMap.find_path`) that treat sky and obstacle-layer cells as solid.
 
 ## Idle CPU
 
@@ -75,7 +72,7 @@ placement rule: it returns `{ok, reason, cells, stand}`. A tile is valid if it i
 the building, the dock and the reserved plots, has no interaction tag, holds no occupant (a weed is displaced unless the
 object says otherwise) and is not claimed by a character; objects with stand tiles need one free walkable stand tile, and
 an object that blocks walking must keep the island connected. Tags: every qualifying cliff tile (and every open dock
-edge tile) is tagged FISHING_SPOT forever; the few spread-out spots the cat and edge activities use are also tagged
+edge tile) is tagged FISHING_SPOT forever; the few spread-out spots the edge activities use are also tagged
 ACTIVITY. `tools/check_occupancy.tscn` tests all of this.
 
 ## Wind and foliage reaction
@@ -95,12 +92,11 @@ ACTIVITY. `tools/check_occupancy.tscn` tests all of this.
 
 ## Fishing
 
-At a side corner the cat sits with a rod; the line and bobber hang below the island in open air. While in the FISH state
-a bite timer fires after a random wait (`FISH_WAIT_MIN/MAX`, game seconds) and a short tug animation plays. A catch is ONE unit of the
+A fisher sits at a cliff edge or the dock with a rod; the line and bobber hang below the island in open air. A bite timer fires
+`FISH_BITE_SECONDS` before the cycle ends and the bobber dips. A catch is ONE unit of the
 single resource (times the `fishing` job's `yield` in `content/residents/jobs.json`): `Economy.add_stock` puts it in the store, a fish
-effect pops ("full" if the store had no room) and the `fish_catch` sound hook plays. There are no fish species any more. Offline, production for every resident (the cat included)
-is worked out by `Residents.simulate_offline` (see "Offline production").
-The cat's state, position and timers are saved and restored on launch.
+effect pops ("full" if the store had no room) and the `fish_catch` sound hook plays. There are no fish species any more. Offline, production for every resident 
+(Miso included) is worked out by `Residents.simulate_offline` (see "Offline production").
 
 ## Offline production
 
@@ -110,7 +106,7 @@ calls `Residents.simulate_offline(counted)`:
 1. Everyone first hands in what they were carrying, as far as the store has room.
 2. Each resident with a **resource** job makes `offline_rate x counted` units. The rate is closed form: `yield / (mean cycle + overhead)` x
    `Tuning.OFFLINE_WORK_FRACTION` (0.3, the share of time spent on job cycles) x the share of the day their chronotype is up
-   (`Tuning.OFFLINE_ACTIVE_SHARE`). The cat uses her fishing wait plus bite time. Service jobs make nothing.
+   (`Tuning.OFFLINE_ACTIVE_SHARE`). Service jobs make nothing.
 3. The total goes into the store; whatever does not fit is lost (it says so in the welcome-back message, which lists who brought in what).
 
 It is one pass over the residents, not a simulation, so the cost does not grow with the time away. **Not simulated offline:** sales, buses and
@@ -131,14 +127,14 @@ One resource and one currency (`scripts/autoload/economy.gd`, `Economy`):
   (Phase 4); building stages are paid in money (`cost` in `home.json`).
 - **Stock display hook** (deferred art): `Economy.stock_fill_changed(fraction, level)` fires when the fill crosses one of
   `Tuning.STOCK_LEVELS` (25/50/75/100%), so a pallet can swap sprites without touching the economy.
-- **Carrying and delivery** (see JOBS_GUIDE.md): residents and the cat carry what they produce (`Resident.carry`, capacity per resident) and
+- **Carrying and delivery** (see JOBS_GUIDE.md): residents carry what they produce (`Resident.carry`, capacity per resident) and
   hand it in at the door (`Resident.hand_over`) before resting or doing anything but more of the same job; a full store makes them keep it
-  and do activities until space opens. Event driven; the cat has a DELIVER state, people a `_deliver` step. Carry is saved.
+  and do activities until space opens. Event driven; everyone uses the `_deliver` step. Carry is saved.
 - Stock is not a permanent counter: F10 > Debug shows it (with the cap, level and money, and buttons to add or remove stock and money and to
   change the cap).
 
 **Window mask note:** on Windows the click-through mask is a window region, which clips drawing as well as input.
-Everything visible (cat, rod, line, the home building, the bus) must fit inside `Terrarium.mask_polygon()`; tune `MASK_*` in `Tuning`.
+Everything visible (people, rod, line, the home building, the bus) must fit inside `Terrarium.mask_polygon()`; tune `MASK_*` in `Tuning`.
 
 ## The two plots
 
@@ -211,7 +207,7 @@ and nothing runs while the game is closed (the first tick after launch only note
   `weight` (default 1), doubled when nobody on the island has their job yet, and uses a generator seeded by island seed + bus count
   (`Visits.bus_count`, saved; only morning buses count), so the same island gives the same offers.
 - **Resident cap**: each home stage has `resident_cap` (tent 2, cabin 4, fishing hut 4, cottage 6, workshop 6, lighthouse 6; never more than
-  `Tuning.MAX_RESIDENTS` = 8). The cat counts as one and cannot be asked to leave. When full, Invite asks who moves out (then a second
+  `Tuning.MAX_RESIDENTS` = 8). Miso counts as one and cannot be asked to leave. When full, Invite asks who moves out (then a second
   confirmation); that person leaves at once.
 - **Declined or moved out**: that person is not offered again until `Tuning.CANDIDATE_RETURN_BUSES` (3) more mornings have come
   (`Residents.declined`, saved).
@@ -269,20 +265,19 @@ exception: it is always in front of everything (`z_index`).
 
 ## Residents
 
-Everyone who lives on the island is a `Resident` (`scripts/resident.gd`): the cat (`Cat`, with her own fishing/napping state machine) and
-every `Person` (`scripts/person.gd`) who moved in. The base class is the shared interface: name, archetype, `hit_test`, `clicked`, `react`,
+Everyone who lives on the island is a `Resident` (`scripts/resident.gd`): every `Person` (`scripts/person.gd`) who moved in. The base class is the shared interface: name, archetype, `hit_test`, `clicked`, `react`,
 `status_text`, `get_state`/`set_state`. The `Residents` autoload (`scripts/autoload/residents.gd`) is the registry: who lives here, who was
-clicked (cat included), what to save. The **Residents panel** (R, or the HUD button) lists everyone with what they are doing.
+clicked , what to save. The **Residents panel** (R, or the HUD button) lists everyone with what they are doing.
 
 - **Activities, jobs and the pool are data** (see JOBS_GUIDE.md): `activities.json` (anything anyone does in free time; produces nothing),
-  `jobs.json` (resource jobs yield units, service jobs add to the hidden island appeal) and `residents.json` (the cat, and the pool of
-  people who can move in: look, one job, chronotype, activity preferences, tags). A resident's day is event driven: rest outside their
+  `jobs.json` (resource jobs yield units, service jobs add to the hidden island appeal) and `residents.json` (the starting resident, and the pool of
+  people who can move in: sheet, one job, chronotype, activity preferences, tags). A resident's day is event driven: rest outside their
   chronotype hours, otherwise job cycle or activity by `Tuning.WORK_SHARE_*`, mood and time of day. Indoor activities fade the resident out
-  at the door and back in afterwards. Fishing is the cat's job (her own code runs it).
+  at the door and back in afterwards. Fishing is an ordinary job.
 - **Looks** (each pool entry names one): each person has a `look`, one of the `people.<look>.*` sprite sheets (see ART_GUIDE.md). A
   candidate wears their pool entry's look, a plain visitor gets one nobody has yet when one is free. Saved as `look`; old saves get one from the name.
 - **A new resident** is a welcomed candidate (a pool person who does not live here yet; their job and description are in the prompt) or a debug add.
-- **Saving**: the save has a `residents` object (`people`: id, name, hue, archetype (the pool entry id), look, position; `next_id`). The cat is saved under `residents.cat`.
+- **Saving**: the save has a `residents` object (`people`: id, name, hue, archetype (the entry id), position, carry, sleep offsets; `next_id`). Miso is saved like everyone else; a save without him gets him back.
 - Cost: nothing runs per frame for a resident who is standing; a walking one repaints while it moves.
 
 ## Island shape
@@ -347,12 +342,12 @@ site does `if not Art.draw(...): <placeholder code>`, so a missing file, a wrong
 or an unlisted sheet falls back to the built-in drawing for that asset only. `Art` reads the PNG straight from disk
 when it can (F6 reloads manifest and images while the game runs) and through the importer otherwise (exports).
 
-- Sheets: `tiles.atlas`, `weeds.<species>`, `grass.tuft|flower|rock`, `cat.<anim>`, `creatures.<species>`,
+- Sheets: `tiles.atlas`, `weeds.<species>`, `grass.tuft|flower|rock`, `creatures.<species>`,
   `effects.heart|sparkle|drop|cloud`, `fish.pop`, `icons.*` (not shown yet), `ui.panel` (nine-patch). `tiles.underside` is optional.
 - Placeholders are the old code drawing, rendered by `tools/make_placeholders.gd` (frame size and pivot are measured from the drawing).
-  `Weed.bare`, `Creature.bare` and `Cat.bare` exist only for that tool (no night glow, no ground shadow, no brain).
+  `Weed.bare` and `Creature.bare` exist only for that tool (no night glow, no ground shadow, no brain).
 - What stays in code even with art: weed wilt tint and the watered lean, mushroom/firefly night glow, creature hop, shadow and "z z",
-  the fishing line, effect fade and motion, the cat's react timing (frame follows progress).
+  the fishing line, effect fade and motion.
 - Sway: the wind shader works on any art. The vertex origin is the node origin, so the pivot must be the base. A sprite
   is a 4-vertex quad, so it leans as one piece (the code-drawn placeholders bend at more points).
 - Pixel settings: nearest filter, no mipmaps, lossless import, `snap_2d_*` on, stretch mode `canvas_items` with
@@ -363,9 +358,9 @@ when it can (F6 reloads manifest and images while the game runs) and through the
 
 ## Save file
 
-`user://terrarium_save.json`, `version` = `Tuning.SAVE_VERSION` (currently 5). It stores:
+`user://terrarium_save.json`, `version` = `Tuning.SAVE_VERSION` (currently 10; older saves are not converted). It stores:
 - `terrarium`: the island seed **and land mask**, spawn counters, weeds/critters, decorations, combination progress;
-- `residents`: the people who live here (id, name, hue, archetype, position), `next_id`, and the **cat's state** (`residents.cat`);
+- `residents`: the people who live here (id, name, hue, archetype, position), `next_id`, and the `next_id`;
 - `home`: the home building (`stage`, `building`, construction `progress` in play seconds);
 - `visits`: the bus count and the waiting candidate (name, hue, archetype);
 - `economy` (`stock`, `money`), `time` (day fraction, day count, speed, lamp), `journal`, `window_pos` and a `saved_at` timestamp.
@@ -424,7 +419,7 @@ and after (see above) to get real ones. Everything added is event driven; nothin
 ## Roadmap (this is the current plan)
 
 1. Auto-populated island, placement behind a flag - done.
-2. Cat character with a state machine and swappable art slots - done.
+2. Cat character with a state machine and swappable art slots - done (later replaced: Miso is an ordinary resident on a character sheet).
 3. Fishing off the island edge and a fish resource (fish types as data) - done.
 4. The windmill was tried and removed (see item 5).
 5. Structured islands with a home plot and a dock, the growing home building, the bus with visitors and new residents, the resident

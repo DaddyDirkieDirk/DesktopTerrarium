@@ -13,6 +13,7 @@ const MEASURE := 10.0
 var _rows := []
 var _sum := 0.0
 var _measuring := false
+var _hop_timer: Timer
 
 
 func _process(_d: float) -> void:
@@ -42,6 +43,9 @@ func _ready() -> void:
 		await _scenario(t, "empty island", motion, 12.0)
 		await _scenario(t, "6 residents awake", motion, 12.0)
 		await _scenario(t, "6 residents asleep", motion, 0.0)
+		await _scenario(t, "8 residents hopping nonstop", motion, 12.0)
+		await _scenario(t, "3 visitors (a full bus)", motion, 12.0)
+		await _scenario(t, "12 visitors wandering", motion, 12.0)
 		if animals != null:
 			await _scenario(t, "coop, 0 chickens", motion, 12.0)
 			await _scenario(t, "coop, 3 chickens", motion, 12.0)
@@ -121,6 +125,26 @@ func _setup(t: Terrarium, label: String) -> void:
 				return
 			for p in Residents.people():
 				Residents.debug_bed(p)
+		"8 residents hopping nonstop":
+			t.new_island(4242)
+			for i in 7:
+				Residents.debug_add("")
+			_hop_timer = Timer.new()  # worst case: every resident hops again as soon as the last hop ends (Motion Off: no hop plays)
+			_hop_timer.wait_time = 0.45
+			_hop_timer.autostart = true
+			_hop_timer.timeout.connect(func() -> void:
+				for p in Residents.people():
+					if p._can_hop():
+						p._play_hop(1))
+			add_child(_hop_timer)
+		"3 visitors (a full bus)":
+			t.new_island(4242)
+			for i in Tuning.BUS_PASSENGERS_MAX:
+				Visits.debug_spawn_visitor("")
+		"12 visitors wandering":
+			t.new_island(4242)
+			for i in 12:
+				Visits.debug_spawn_visitor("")
 		"coop, 0 chickens":
 			t.new_island(4242)
 			Residents.debug_add("bird")
@@ -147,6 +171,9 @@ func _scenario(t: Terrarium, label: String, motion: int, hour: float) -> void:
 	var t0 := Time.get_ticks_msec()
 	await get_tree().create_timer(MEASURE).timeout
 	_measuring = false
+	if _hop_timer != null:
+		_hop_timer.queue_free()
+		_hop_timer = null
 	var wall := (Time.get_ticks_msec() - t0) / 1000.0
 	var ms_per_s := _sum * 1000.0 / wall
 	_rows.append({"label": label, "motion": motion, "ms": ms_per_s})

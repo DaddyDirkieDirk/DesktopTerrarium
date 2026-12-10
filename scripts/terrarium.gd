@@ -357,6 +357,43 @@ func pick_target(kind: String, from: Vector2, owner_id) -> Vector2i:
 	return best
 
 
+## A gardener works on a weed from a NEIGHBOURING tile (they sit beside it, they do not stand on it). The nearest walkable neighbour of
+## `weed_cell` to `from` that is ordinary ground: not the dock, the building, a tagged tile (door, stand, fishing spot ...), a cliff edge
+## (a diagonal cut), already claimed, or itself a weed. NO_CELL if there is none (the weed is then skipped).
+func weed_stand_cell(weed_cell: Vector2i, from: Vector2) -> Vector2i:
+	var best := NO_CELL
+	var best_d := INF
+	for dx in [-1, 0, 1]:
+		for dy in [-1, 0, 1]:
+			if dx == 0 and dy == 0:
+				continue
+			var n: Vector2i = weed_cell + Vector2i(dx, dy)
+			if not map.is_land(n) or not map.is_walkable(n) or map.occ.is_excluded(n) or map.diag_cut(n) != Vector2.ZERO:
+				continue
+			if map.occ.claimed_by(n) != null or weeds.has(n):
+				continue
+			var d := from.distance_squared_to(map.anchor(n))
+			if d < best_d:
+				best_d = d
+				best = n
+	return best
+
+
+## The next weed for a gardener: the nearest unclaimed weed that has a free stand tile beside it. Claims both (release with
+## release_target). {"cell", "stand"} or {} if there is none.
+func pick_weed_job(from: Vector2, owner_id) -> Dictionary:
+	var cells: Array = weeds.keys().filter(func(c: Vector2i) -> bool: return map.occ.claimed_by(c) == null)
+	cells.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
+		return from.distance_squared_to(map.anchor(a)) < from.distance_squared_to(map.anchor(b)))
+	for c in cells:
+		var stand := weed_stand_cell(c, from)
+		if stand != NO_CELL:
+			map.occ.claim(c, owner_id)
+			map.occ.claim(stand, owner_id)
+			return {"cell": c, "stand": stand}
+	return {}
+
+
 func release_target(c: Vector2i, owner_id) -> void:
 	map.occ.release(c, owner_id)
 

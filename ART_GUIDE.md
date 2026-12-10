@@ -88,19 +88,52 @@ generator never touches and which wins over `sprites.json` for any sheet id list
 
 Press **F6** in the game after editing to reload. Sprites are drawn facing right and mirrored when the character walks left.
 
-**The cat** is `art/characters/cat/spr_cat.png` (128x64: 16x16 frames, 8 per row): frames 0-3 idle (`cat.idle`), 4-15 walking (`cat.walk`),
-and frame 16 for everything else (`cat.sit`, `cat.fish`, `cat.nap`, `cat.react`), drawn at 2x with the pivot at the feet (8, 15). To give
-the cat a real fishing or nap pose later, draw it into a free frame and change that entry's `start` and `frames`.
+## CHARACTER SHEETS (residents, candidates and visitors)
 
-**The people** use nine looks, one folder each in `art/characters/` (borglar, detecto, finn, ginger, jack, munch, pinky, princess,
-spaceman), same layout as the cat (16x16 frames, 8 per row, 2x, pivot (8, 15)). Each look has three entries in `sprites_custom.json`:
-`people.<look>.idle` (frames 0-3), `people.<look>.walk` (4-15) and `people.<look>.other` (frame 16: resting, tending a weed, sitting at the
-dock). A pool person wears the look named in `residents.json`; a plain visitor gets one nobody has yet when one is free. To add a look, copy one set of three entries, change the
-name and file; it is picked up automatically. The old code-drawn figure is only the fallback when a look's art is missing.
+Every person, Miso included, is drawn from ONE sheet in `art/characters/`, named `spr_<Name>.png` (the capital in `Spr_Joy.png` is
+fine). A sheet is **128x64**: 16x16 frames, 8 per row, numbered in reading order. There is no per-character setup in
+`art/sprites*.json`: the sheet is named in the character's entry in `content/residents/residents.json` (`"sheet": "res://art/characters/spr_Name.png"`)
+and loaded once, shared by everyone who wears it (residents, the candidate, visitors, the portraits, the animation viewer). Drawn with
+nearest filtering at whole pixels. Click areas are one 16x16 frame (plus the hop height).
+
+**ONE frame map for every sheet** - `content/characters/animations.json` (name, first frame, frame count, fps, loop):
+
+| frames | animation | notes |
+|---|---|---|
+| 0-3 | `idle` | 4 fps, loops; front view |
+| 4-13 | `walk` | 12 fps, loops; drawn **facing right** |
+| 14 | `jump_up` | the hop: rising |
+| 15 | `fall_down` | the hop: falling |
+| 16 | `lie` | asleep outdoors, napping |
+| 17-18 | `sit` | loops; the figure is lower. Fishing, gardening, benches |
+| 19-23 | `job_idle` | what a job does while working (default) |
+
+Change a number there and every character follows. A single character can override an animation with `"animations": {"sit": {"first": 24,
+"count": 3}}` in its `residents.json` entry. A sheet that lacks an animation (a shorter sheet) shows `idle` instead and warns once.
+
+- **Facing:** `faces_right` in the entry (all 24 are `true`: the walk frames face right; the game mirrors them for left, exactly around the pivot).
+- **Pivot:** the feet, bottom centre **(8, 16)**; an entry can set `"pivot": [x, y]`.
+- **The hop:** one visual jump (frame 14 rising, 15 falling, whole-pixel lift) when a resident finishes a job cycle and goes on to a leisure
+  activity. Never for sleep, going inside, delivering, a click interruption or visitors. Which transitions hop is `hop_on` in
+  `animations.json`; the height, duration and peak are `Tuning.HOP_*`. Skipped when Motion is Off (`Tuning.HOP_IN_REDUCE_MOTION`).
+  A click on a resident plays `Tuning.REACT_HOPS` hops.
+- **Work animation:** `work_animation` on a JOB (`jobs.json`, default `job_idle`; fishing and gardening use `sit`), or on one character's entry.
+- **Hand anchors (props):** where the sack, shears, basket, bag, rod... is held, per animation, in pixels from the pivot, for a character
+  facing right (`hands` in `animations.json`; an entry can override with its own `hands`). The animation viewer (below) aligns them.
+- **Portraits:** idle frame 0 at a whole-number zoom (4x on the candidate card, 2x in the Residents list), nearest filter.
+- **Visitors** wear the same sheets (see JOBS_GUIDE.md): they are not those characters.
+
+**Adding a character:** draw `spr_<Name>.png` to the frame map, then add one entry to `residents.json` (JOBS_GUIDE.md). Nothing else.
+
+**The animation viewer** (debug panel, F10, near the bottom): pick a sheet and an animation, play or step the frames, flip the facing, show
+the pivot, click area and hand anchor, play the hop. Pick a prop and nudge the hand anchor with the arrow buttons (for all characters or
+this one): the game uses it at once, and **Copy JSON** gives the line to paste into `animations.json` or the character's entry. Nothing is
+written to disk by the tool.
 
 **Props** (small things held in the hand; declare them in `art/sprites_custom.json`, 1 frame, pivot at the bottom centre of the prop):
-`props.sack` (what residents carry before handing it in at the door) and `props.bag` (the bag a visitor leaves the shop with). Both sit at
-`Tuning.CARRY_PROP_OFFSET` from the carrier's feet (mirrored when facing left). With no art a small placeholder is drawn.
+`props.sack` (what residents carry before handing it in at the door), `props.bag` (the bag a visitor leaves the shop with), `props.shears`,
+`props.broom`, `props.smoker`, `props.pan`, `props.basket`. They are drawn at the hand anchor of the current animation (mirrored when facing
+left). With no art a small placeholder is drawn. The fishing rod and line are drawn in code from the hand to `Tuning.ROD_TIP`.
 
 **The shop window and the door** are part of the home building (`home.<stage>` body art): the door is on the south-east (right-hand) wall
 and the counter window on the south-west (left-hand) wall. Their positions per stage are in `content/building/home.json` (`layout`; F3 draws
@@ -117,8 +150,7 @@ art/
   weeds/                one sheet per weed species (4 growth stages; the grass tuft is 4 LOOKS instead)
   grass/                flower patches and rocks (variants)
   objects/              placed objects: lantern (more later: farm plot, beehive ...)
-  cat/                  one sheet per cat animation
-  characters/           hand-drawn character sheets (the cat: characters/cat/spr_cat.png), declared in sprites_custom.json
+  characters/           the character sheets spr_<Name>.png (see CHARACTER SHEETS), named in content/residents/residents.json
   creatures/            one sheet per critter species
   fish/                 the fish that hops out of the clouds
   effects/              heart, sparkle, water drop, cloud
@@ -188,7 +220,7 @@ screen pixels, not scaled with the game canvas.
 
 ### Fit notes: written for 32 px tiles (the landscape art is now half those sizes; the people and the cat are unchanged)
 
-- **Cat (32x64).** About 27 px wide and 41 px tall as drawn. Fine for a chunky cat; the rod sticks out to the right
+- **Cat (32x64, the old cat; no longer used).** About 27 px wide and 41 px tall as drawn. Fine for a chunky cat; the rod sticks out to the right
   (`Tuning.CAT_ROD_TIP` = (15, -18) px from the feet at this size), so keep the rod inside the canvas.
 - **Weeds (grass tufts included).** 16x32 (tufts, flowers) and 32x32 to 32x64 (weeds) leave only about 6 empty rows on top for
   sway. A tall vine or fern at 64 px has room; a tuft at 32 px has about 6 px. If you want a larger sway, make the
@@ -304,15 +336,10 @@ Decorations are one occupant per tile and are never displaced; weeds are.
 pivot (8, 28), anchor (8, 32) (a tall thin post). Walkable. Without art a code-drawn placeholder is used. A lamplighter
 lights it at dusk or night and it goes out at dawn.
 
-## Cat
+## Miso (the cat)
 
-One sheet per animation, all with the same canvas and pivot (the feet): `idle`, `walk`, `sit`,
-`fish` (the rod is part of the picture, ending at the rod tip, `Tuning.CAT_ROD_TIP` from the feet;
-the line and bobber are drawn by the game from there), `nap`, `react`.
-
-Give a still animation more frames and a `"fps"` in `sprites.json` and it will play (and the cat
-then updates each frame while in that pose; with "Motion: Off" it holds frame 1). `walk` loops;
-`react` plays once, spread over its 1.2 seconds.
+Miso is an ordinary character: `spr_Miso.png` on the shared frame map (see CHARACTER SHEETS). He fishes sitting (`sit`), the rod and line are
+drawn by the game from his hand to `Tuning.ROD_TIP` and hang straight down off the cliff edge or dock.
 
 ## Critters
 
@@ -360,7 +387,7 @@ Files: `tile_atlas_template.png`, `weed_template.png` (also usable for any 32x64
 ## Adding or changing a sheet (`sprites.json`)
 
 ```json
-"cat.walk": {"file": "cat/walk.png", "fps": 6, "frame": [32, 64], "frames": 4, "columns": 4, "loop": true,
+"creatures.frog.walk": {"file": "creatures/frog_walk.png", "fps": 6, "frame": [32, 64], "frames": 4, "columns": 4, "loop": true,
              "pivot": [16, 56], "footprint": [1, 1], "anchor": [16, 64]}
 ```
 
@@ -376,12 +403,12 @@ wide and tall.
 1. Open the template for the asset (`art/templates/`) or the placeholder PNG, keep it as the bottom layer.
 2. Keep the **canvas size** (or change `sprites.json` to match, powers of two only), the **frame count**, the
    **pivot**, the **footprint** and the **anchor**.
-3. Weeds/grass: base on the pivot, empty rows above for sway. Cat/critters/fish: facing right.
+3. Weeds/grass: base on the pivot, empty rows above for sway. Characters/critters/fish: facing right.
 4. Transparent background, nearest-neighbour friendly: no blurry edges, no anti-aliasing against a colour.
 5. Save over the same file name in the same folder.
 6. In the game press **F6**; look for `Art:` warnings in the Godot output (wrong size, missing file, canvas not a
    power of two).
-7. Press **F3** and check canvas, footprint, sort line and pivots; step through the day, press the cat, water a weed.
+7. Press **F3** and check canvas, footprint, sort line and pivots; step through the day, click a resident, water a weed.
 8. Check at **Window: 3x** and **2x** too.
 
 ## Resetting a placeholder
@@ -409,15 +436,13 @@ Without art, the plate (brown soil, furrows once tilled) and the crops (blades, 
 - `worksites.beehive.bees`: **16x16**, 4 frames at 6 fps, same pivot as the body. An overlay: hidden at night, a single still
   frame when Motion is Off, half speed on Calm. Without art, a few code-drawn bees bob.
 - `props.smoker`: **16x16**, 1 frame, pivot (8, 15): held in the beekeeper's hand while tending a hive.
-- `people.beekeeper.*`: one sheet **128x64** (16x16 frames, 8 columns, 26 frames): idle 0-3, walk 4-15, work 16-19, rest 20-21,
-  sleep 22-23, react 24-25 (a click). A look with only idle/walk/other still works: missing slots fall back (work to idle,
-  sleep to rest to other, react to idle). The resident is marked `placeholder` in `residents.json`.
+- The beekeepers wear the standard character sheets (see CHARACTER SHEETS above).
 - Reserved for later (data only, not implemented): `bonus` in the beehive def, a faster fill when flowering weeds are near.
 
 ### Gardener, sweeper, litter (no art yet: code-drawn fallbacks)
 - `props.shears`, `props.broom`: **16x16**, 1 frame, pivot (8, 15), held while working (the `prop` of the job).
 - `props.trash`: **16x16**, 1 frame, pivot (8, 12): a bit of litter on one tile (walkable).
-- Gardener look: sheet slots as for the beekeeper (idle/walk/work/rest/sleep/react). "Sorrel" is a placeholder resident.
+- The gardener stands on a free tile BESIDE the weed, faces it and sits (`work_animation` "sit") with the shears; the weed is cut when the cycle ends.
 
 ### Mushroom log, mushroom grower (placeholders: `tools/make_mushroom_placeholders.tscn`)
 - `worksites.mushroom_log.h` / `.v`: **32x32**, 1 frame each, the log for each orientation (footprint 2x1 / 1x2), pivot (16, 26) =
@@ -425,7 +450,7 @@ Without art, the plate (brown soil, furrows once tilled) and the crops (blades, 
 - `worksites.mushroom_log.stages`: **16x16**, 4 frames (stage 0 bare ... 3 ready), drawn once per log tile on top of the log. Each
   tile shows its own stage. Without art the stages are drawn in code.
 - `props.basket`: **16x16**, pivot (8, 15), carried while picking (also used by the egg collector).
-- `people.mushroomer.*`: the standard **128x64** resident sheet (see the beekeeper above). "Morel" is a placeholder resident.
+- The mushroom growers wear the standard character sheets.
 
 ### Cook, campfire (placeholders: `tools/make_cook_placeholders.tscn`)
 - `worksites.campfire`: **16x16**, 1 frame, the base (stone ring, logs), pivot (8, 12), anchor (8, 16). Footprint 1x1, BLOCKS walkers.
@@ -434,7 +459,7 @@ Without art, the plate (brown soil, furrows once tilled) and the crops (blades, 
   `mask_extra` (size [16, 32], pivot [8, 28]) keeps it inside the clickable window shape; update it if your flames change size.
 - Glow slot (reserved): a **32x32** soft light for night lighting, to be listed under the def's `light.glow`. Not drawn yet; see
   `Worksites.light_sources()`.
-- `props.pan`: **16x16**, pivot (8, 15). `people.cook.*`: the standard 128x64 sheet. "Ember" is a placeholder resident.
+- `props.pan`: **16x16**, pivot (8, 15). The cooks wear the standard character sheets.
 
 ### Coop, chickens, egg collector (placeholders: `tools/make_coop_placeholders.tscn`)
 - `worksites.coop`: **96x32** = 3 frames of **32x32**: 0 NIGHT (door shut, everyone inside), 1 DAY_EMPTY (door open), 2
@@ -445,7 +470,7 @@ Without art, the plate (brown soil, furrows once tilled) and the crops (blades, 
 - `creatures.chicken.idle` / `.walk` / `.peck` / `.react`: **16x16** frames (the placeholder sheet is **128x32**, 8 columns:
   idle 0-1, walk 2-5, peck 6-7, react 8-9), pivot (8, 15) = the feet. Chickens face left or right by mirroring. A creature with only
   `idle` and `walk` works: peck falls back to idle, react to idle.
-- `people.eggcollector.*`: the standard 128x64 sheet. "Pippa" is a placeholder resident (marked `placeholder`).
+- The egg collectors wear the standard character sheets.
 
 ### Debug draws
 - **F3**: tiles, stand tiles and occupancy (existing). **F7**: the click-through window shape (green polygon, yellow object
