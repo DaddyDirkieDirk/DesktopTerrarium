@@ -56,7 +56,7 @@ func _maths() -> void:
 func _flow(t: Terrarium) -> void:
 	TimeSystem.frozen = true  # the clock stays where the check puts it
 	TimeSystem.debug_set_hour(12.0)
-	Residents.debug_add("mira")
+	Residents.debug_add("barry")
 	var p: Person = Residents.people()[-1]
 	var ob := p.bed_offset
 	var ow := p.wake_offset
@@ -84,7 +84,7 @@ func _flow(t: Terrarium) -> void:
 	_expect(woke, "noon jump: the sleeper wakes and comes out")
 	# On launch the clock decides: a new resident at midnight is simply in bed, with no walk there.
 	TimeSystem.debug_set_hour(0.0)
-	Residents.debug_add("bram")
+	Residents.debug_add("debby")
 	var q: Person = Residents.people()[-1]
 	q.place_by_clock()
 	_expect(q.sleep_state_name() == "ASLEEP_INSIDE" and not q.visible, "placed in bed on launch at midnight")

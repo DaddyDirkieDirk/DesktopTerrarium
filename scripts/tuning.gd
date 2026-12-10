@@ -185,6 +185,9 @@ const DOCK_OVERLAP := 10.0 * FIXED_SCALE
 ## How many are chosen per island, and how far apart (in cells) at least.
 const FISH_SPOT_COUNT := 4
 const FISH_SPOT_MIN_GAP := 8
+## A fisher stands this many px further in from a diagonal cliff edge than the old cat did: a person's body is about 4 px wide on each side of the
+## feet, and it must not hang over the sky.
+const FISH_BODY_INSET := 3.5
 
 # ----------------------------------------------------------- manual placement
 ## Player-placed weeds/critters and the scoop. Off for the idle game; the code

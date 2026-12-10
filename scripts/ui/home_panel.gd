@@ -412,10 +412,10 @@ func _build_weed_debug() -> void:
 		[["Place plot", func() -> void: Worksites.debug_place("farm_plot")],
 		["Place hive", func() -> void: Worksites.debug_place("beehive")],
 		["Remove placed", func() -> void: Worksites.debug_remove_all()]],
-		[["+3 farmers", func() -> void: for i in 3: Residents.debug_add("mira")],
-		["+3 beekeepers", func() -> void: for i in 3: Residents.debug_add("bea")],
-		["+gardener", func() -> void: Residents.debug_add("sorrel")],
-		["+sweeper", func() -> void: Residents.debug_add("rue")]],
+		[["+3 farmers", func() -> void: for i in 3: Residents.debug_add("barry")],
+		["+3 beekeepers", func() -> void: for i in 3: Residents.debug_add("bill")],
+		["+gardener", func() -> void: Residents.debug_add("floris")],
+		["+sweeper", func() -> void: Residents.debug_add("flemming")]],
 	]
 	for r in rows:
 		var hb := HBoxContainer.new()

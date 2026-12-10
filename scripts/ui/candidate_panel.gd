@@ -4,21 +4,9 @@ extends PanelContainer
 ## (Visits.candidate_clicked). Invite moves them in; when the island is full the player first picks who
 ## moves out to make room (and confirms). Decline sends them back; they may return after a few buses.
 
-## A small standing picture of the person, at 3x.
-class Portrait extends Control:
-	var look := ""
-
-	func _init() -> void:
-		custom_minimum_size = Vector2(64, 72)
-
-	func _draw() -> void:
-		if look == "":
-			return
-		draw_set_transform(Vector2(32, 66), 0.0, Vector2(3, 3))
-		Art.draw(self, "people.%s.idle" % look, 0)
 
 
-var _portrait: Portrait
+var _portrait: CharacterPortrait
 var _title: Label
 var _text: Label
 var _count: Label
@@ -40,7 +28,7 @@ func setup(panel_style: StyleBox) -> void:
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", 10)
 	col.add_child(head)
-	_portrait = Portrait.new()
+	_portrait = CharacterPortrait.new(4)
 	head.add_child(_portrait)
 	_title = Label.new()
 	_title.add_theme_font_size_override("font_size", 20)
@@ -85,8 +73,7 @@ func _open(v: Person) -> void:
 	_candidate = v
 	var e := Residents.archetype(v.archetype)
 	_title.text = "%s, %s" % [v.display_name, v.kind_label()]
-	_portrait.look = v.look
-	_portrait.queue_redraw()
+	_portrait.show_person(v.archetype, v.look)
 	var likes := PackedStringArray()
 	var acts: Dictionary = e.get("activities", {})
 	var ids: Array = acts.keys()
@@ -94,8 +81,9 @@ func _open(v: Person) -> void:
 	for id in ids.slice(0, 3):
 		likes.append(str(Residents.activity(id).get("name", id)).to_lower())
 	_text.text = "Job: %s\nLikes: %s\n%s" % [Residents.job_summary(v.archetype),
-		", ".join(likes) if not likes.is_empty() else "nothing in particular",
+		", ".join(likes) if not likes.is_empty() else "anything",
 		str(e.get("description", ""))]
+	_text.text = _text.text.strip_edges()
 	var note := Worksites.no_space_note(v.archetype)
 	if note != "":
 		_text.text += "
@@ -133,6 +121,8 @@ func _invite() -> void:
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_replace_box.add_child(l)
 	for p in Residents.people():
+		if not Residents.can_leave(p):
+			continue
 		var b := Button.new()
 		b.text = "%s the %s" % [p.display_name, p.kind_label().to_lower()]
 		b.pressed.connect(func() -> void: _confirm_replace(p))

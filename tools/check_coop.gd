@@ -34,9 +34,9 @@ func _ready() -> void:
 
 
 func _check(t: Terrarium) -> void:
-	Residents.debug_add("pippa")
-	var ws := Worksites.for_owner("pippa")
-	_expect(ws != null, "pippa got a coop")
+	Residents.debug_add("bird")
+	var ws := Worksites.for_owner("bird")
+	_expect(ws != null, "bird got a coop")
 	if ws == null:
 		return
 	var m := t.map
@@ -78,7 +78,7 @@ func _check(t: Terrarium) -> void:
 	var eggs := ws.eggs()
 	Worksites.set_state(Worksites.get_state())
 	Animals.set_state(Animals.get_state())
-	var ws2 := Worksites.for_owner("pippa")
+	var ws2 := Worksites.for_owner("bird")
 	_expect(ws2 != null and Animals.count_at(ws2) == before, "chickens survive a save round trip")
 	_expect(ws2 != null and ws2.eggs() == eggs, "eggs survive a save round trip")
 	Residents.debug_clear()
@@ -92,8 +92,8 @@ func _walk(t: Terrarium) -> void:
 	TimeSystem.debug_set_hour(12.0)
 	TimeSystem.speed_index = 2
 	t.new_island(4242)
-	Residents.debug_add("pippa")
-	var ws := Worksites.for_owner("pippa")
+	Residents.debug_add("bird")
+	var ws := Worksites.for_owner("bird")
 	var m := t.map
 	var waited := 0.0
 	var moved := false

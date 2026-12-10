@@ -254,6 +254,11 @@ func release_asked() -> void:
 			release(p)
 
 
+## True if this entry wears a character sheet (res://art/characters), not an old look.
+func has_sheet(id: String) -> bool:
+	return str(archetype(id).get("sheet", "")) != ""
+
+
 ## The look a pool entry wears, or "" if it has none (or that art is missing).
 func look_of(id: String) -> String:
 	var l := str(archetype(id).get("look", ""))
@@ -467,8 +472,10 @@ func spawn_person(vname: String, hue: float, arch: String, pos: Vector2, id := "
 	p.terrarium = terrarium
 	p.display_name = vname
 	p.hue = hue
-	p.look = look if look != "" else look_for_name(vname)
+	p.look = ""
 	p.archetype = arch if pool.has(arch) or starting.has(arch) else random_archetype(_rng)
+	if not has_sheet(p.archetype):  # an old-style look (visitors, entries without a sheet)
+		p.look = look if look != "" else look_for_name(vname)
 	p.role = Person.Role.RESIDENT
 	p.resident_id = id if id != "" else _new_id()
 	p.position = pos

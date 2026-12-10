@@ -25,6 +25,7 @@ func _ready() -> void:
 	t.new_island(4242)
 	await get_tree().process_frame
 	_check_map()
+	_check_pool()
 	var miso := _miso()
 	_expect(miso != null, "Miso is on a new island")
 	if miso != null:
@@ -109,3 +110,55 @@ func _check_hop(m: Person) -> void:
 	_expect(not m._can_hop(), "Motion Off: no hop")
 	Settings.motion = 0
 	_expect(m._can_hop(), "Motion Full: hop allowed")
+
+
+## Phase 2: the 24 characters. Every entry follows the spec: name from the file name, a sheet that exists and has every animation of the
+## frame map, a real job, the agreed job table, no old looks.
+func _check_pool() -> void:
+	var want := {"beekeeping": ["bill", "morgan"], "cooking": ["julien", "william"], "fishing": ["charlton", "freddy", "miso"],
+		"farming": ["barry", "debby", "ronald"], "mushroom_grower": ["blackcat", "borglar", "pinky"], "egg_collector": ["bird", "garry", "tyrel"],
+		"sweeping": ["flemming", "redcat", "roboboy"], "gardening": ["davey", "floris", "jessy"], "lamplighting": ["bulletbill", "joy"]}
+	var all := {}
+	all.merge(Residents.pool)
+	all.merge(Residents.starting)
+	_expect(Residents.pool.size() == 23 and Residents.starting.size() == 1, "23 in the pool + Miso = 24 characters")
+	var files := DirAccess.get_files_at("res://art/characters")
+	var sheets := 0
+	for f in files:
+		if f.to_lower().begins_with("spr_") and f.ends_with(".png"):
+			sheets += 1
+	_expect(sheets == 24, "24 sheets in art/characters (found %d)" % sheets)
+	var by_job := {}
+	for id in all:
+		var e: Dictionary = all[id]
+		var path := str(e.get("sheet", ""))
+		_expect(path != "" and FileAccess.file_exists(path), "%s: sheet exists" % id)
+		_expect(str(id) == str(e["name"]).to_lower(), "%s: id is the lower-case name" % id)
+		_expect(path.get_file().to_lower() == "spr_%s.png" % str(e["name"]).to_lower(), "%s: name matches the file" % id)
+		_expect(e.get("faces_right") is bool, "%s: faces_right is set" % id)
+		_expect(e.get("faces_right") == true, "%s: faces right by default (art is drawn facing right)" % id)
+		_expect(Residents.jobs.has(str(e.get("job", ""))), "%s: job exists" % id)
+		_expect(not e.has("look"), "%s: no old look" % id)
+		_expect((e.get("activities", {"x": 1}) as Dictionary).is_empty(), "%s: no invented activity preferences" % id)
+		_expect(str(e.get("description", "x")) == "" and (e.get("tags", [1]) as Array).is_empty(), "%s: no invented personality" % id)
+		for n in CharacterSheets.names():
+			_expect(CharacterSheets.supports(path, str(n), e), "%s: sheet has %s" % [id, n])
+		if not by_job.has(e["job"]):
+			by_job[e["job"]] = []
+		by_job[e["job"]].append(str(id))
+	for j in want:
+		var got: Array = by_job.get(j, [])
+		got.sort()
+		_expect(got == want[j], "job %s: %s (wanted %s)" % [j, got, want[j]])
+	# Everyone except Miso can be offered; Miso never.
+	var rng := RandomNumberGenerator.new()
+	var seen := {}
+	for i in 400:
+		var c := Residents.pick_candidate(rng)
+		seen[c] = true
+	_expect(not seen.has("miso") and seen.size() >= 3, "candidates come from the pool only")
+	# Residents of the new sheets carry no old look.
+	for id in ["barry", "pinky"]:
+		Residents.debug_add(id)
+	for p in Residents.people():
+		_expect(p.look == "", "%s: look is empty (sheet only)" % p.display_name)

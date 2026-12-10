@@ -1114,15 +1114,6 @@ func _placeholder(step: int, f: float) -> void:
 	draw_circle(Vector2(0, -24), 5.0, skin)
 	draw_rect(Rect2(-5, -30, 10, 4), dark)  # hat
 	draw_circle(Vector2(2.0 * f, -24), 0.8, Color(0.1, 0.1, 0.12))
-	# What sets each archetype apart, so they can be told apart at a glance.
-	if role == Role.RESIDENT:
-		match archetype:
-			"gardener":
-				draw_rect(Rect2(-8, -27, 16, 2), Color(0.85, 0.75, 0.4))  # wide straw brim
-			"angler":
-				draw_line(Vector2(4.0 * f, -16), Vector2(12.0 * f, -30), Color(0.45, 0.32, 0.2), 1.0)  # rod
-			"night_owl":
-				draw_circle(Vector2(0, -14), 1.5, Color(1, 0.95, 0.6))  # a little moon on the cloak
 
 
 ## The bag from the shop (visitors who bought something). Art id "props.bag" (pivot at the bag's bottom

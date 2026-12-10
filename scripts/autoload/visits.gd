@@ -194,7 +194,7 @@ func _unload_one(as_candidate: bool) -> void:
 		terrarium.map.anchor(door_cell()), Person.Role.CANDIDATE if as_candidate else Person.Role.VISITOR)
 	v.archetype = arch
 	var own_look := Residents.look_of(arch)
-	v.look = own_look if own_look != "" else Residents.pick_look(_rng)
+	v.look = "" if Residents.has_sheet(arch) else (own_look if own_look != "" else Residents.pick_look(_rng))
 	v.modulate.a = 0.0
 	create_tween().tween_property(v, "modulate:a", 1.0, 0.4)
 	if as_candidate:
@@ -392,7 +392,8 @@ func set_state(d: Dictionary) -> void:
 		candidate_node = _spawn(candidate_record["name"], candidate_record["hue"],
 			terrarium.map.anchor(terrarium.map.entrance), Person.Role.CANDIDATE)
 		candidate_node.archetype = candidate_record["archetype"]
-		candidate_node.look = candidate_record["look"] if candidate_record["look"] != "" else Residents.look_for_name(candidate_record["name"])
+		if not Residents.has_sheet(candidate_node.archetype):
+			candidate_node.look = candidate_record["look"] if candidate_record["look"] != "" else Residents.look_for_name(candidate_record["name"])
 		candidate_node.wait_at_door()
 	changed.emit()
 

@@ -220,7 +220,7 @@ func _draw_preview() -> void:
 	var flip := (_facing < 0.0) if bool(ch.get("faces_right", true)) else (_facing > 0.0)
 	CharacterSheets.draw(_canvas, path, frame, Vector2.ZERO, flip, ch)
 	if _overlay.button_pressed:
-		var pv := CharacterSheets.pivot(ch)
+		var pv := CharacterSheets.pivot(ch, path)
 		var fs := Vector2(CharacterSheets.frame_size())
 		_canvas.draw_set_transform(feet, 0.0, Vector2(ZOOM, ZOOM))
 		# Click area: the frame plus the hop height above it (what Person.hit_test uses).

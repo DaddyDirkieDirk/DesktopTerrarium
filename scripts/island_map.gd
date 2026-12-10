@@ -695,14 +695,14 @@ func _find_fish_spots(seed_value: int) -> void:
 				# A vertical diagonal cliff: sit just inside the edge, facing out over it.
 				if f != signf(cut.x):
 					continue
-				offset = -cut * DIAG_INSET
+				offset = -cut * (DIAG_INSET + Tuning.FISH_BODY_INSET)
 			else:
 				# A flat diagonal cliff: sit on the land half near the cut, to one side.
 				offset = Vector2(f * 16.0 * Tuning.TILE_SCALE, -cut.y * DIAG_INSET * 0.8)
 			var pos := cell_to_pos(c) + offset
 			if pos_to_cell(pos) != c or (cut != Vector2.ZERO and not walkable_at(pos)):
 				continue
-			var clear := true
+			var clear := land_at(pos + Vector2(f * 4.0, 0)) and land_at(pos - Vector2(f * 4.0, 0))  # the body stays on land
 			for d in [-16.0, 0.0, 16.0, 32.0, 48.0]:
 				if solid_at(pos + Vector2(f * Tuning.ROD_TIP.x, d)):
 					clear = false

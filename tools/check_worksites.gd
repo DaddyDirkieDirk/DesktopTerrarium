@@ -41,9 +41,9 @@ func _adjacent(a: Worksite, b: Worksite) -> bool:
 func _check(t: Terrarium) -> void:
 	var m := t.map
 	# A farmer moving in gets a plot: 2 tiles, legal, walkable, with a tagged stand tile and no weeds under it.
-	Residents.debug_add("mira")
-	var a := Worksites.for_owner("mira")
-	_expect(a != null, "mira got a farm plot")
+	Residents.debug_add("barry")
+	var a := Worksites.for_owner("barry")
+	_expect(a != null, "barry got a farm plot")
 	if a == null:
 		return
 	_expect(a.cells.size() == 2, "the plot is two tiles")
@@ -54,21 +54,21 @@ func _check(t: Terrarium) -> void:
 		_expect(m.is_walkable(c), "the plot is walkable")
 	_expect(m.occ.has_tag(a.stand, Occupancy.Tag.STAND) and not a.cells.has(a.stand), "stand tile tagged, outside the plot")
 	# The second farmer's plot clusters beside the first.
-	Residents.debug_add("bram")
-	var b := Worksites.for_owner("bram")
+	Residents.debug_add("debby")
+	var b := Worksites.for_owner("debby")
 	_expect(b != null and _adjacent(a, b), "second plot shares an edge with the first")
 	# Moving out removes the plot (tiles free again) and the next farmer gets that spot back.
 	var gone_tile := b.tile if b != null else Vector2i.ZERO
 	var gone_o := b.orientation if b != null else 0
-	var bram: Person = null
+	var debby: Person = null
 	for p in Residents.people():
-		if p.archetype == "bram":
-			bram = p
-	Residents.release(bram)
-	_expect(Worksites.for_owner("bram") == null, "bram's plot is gone")
+		if p.archetype == "debby":
+			debby = p
+	Residents.release(debby)
+	_expect(Worksites.for_owner("debby") == null, "debby's plot is gone")
 	_expect(m.occ.occupant_type(gone_tile) == Occupancy.Occ.NONE, "its tile is free again")
-	Residents.debug_add("fennel")
-	var c := Worksites.for_owner("fennel")
+	Residents.debug_add("ronald")
+	var c := Worksites.for_owner("ronald")
 	_expect(c != null and c.tile == gone_tile and c.orientation == gone_o, "the replacement reuses the spot")
 	# The farm steps: till, plant, water, wait (nothing), then harvest after the crops ripen.
 	var order := []
@@ -100,11 +100,11 @@ func _check(t: Terrarium) -> void:
 	a.crops[0] = {"s": Worksite.PLANTED, "g": 1.5, "w": 0.4}
 	var state := Worksites.get_state()
 	Worksites.set_state(state)
-	var a2 := Worksites.for_owner("mira")
+	var a2 := Worksites.for_owner("barry")
 	_expect(a2 != null and a2.tile == a.tile and a2.orientation == a.orientation, "plot restored")
 	_expect(a2 != null and absf(float(a2.crops[0]["g"]) - 1.5) < 0.001, "crop growth restored")
 	# Beehive: an object-layer collect site: fills over time, is ready, yields on tending, then starts over.
-	var hv := Worksites.place("beehive", "bea")
+	var hv := Worksites.place("beehive", "bill")
 	_expect(hv != null, "a beehive is placed")
 	if hv != null:
 		_expect(hv.layer() == "object" and not hv.is_ready(), "hive: object layer, not ready at first")
@@ -116,9 +116,9 @@ func _check(t: Terrarium) -> void:
 		_expect(hv.apply_task(ht) == 3 and not hv.is_ready(), "tending yields 3 and resets")
 		var hs := Worksites.get_state()
 		Worksites.set_state(hs)
-		_expect(Worksites.for_owner("bea") != null, "hive restored")
-		Worksites.remove_owner("bea")
-		_expect(Worksites.for_owner("bea") == null, "hive removed with its owner")
+		_expect(Worksites.for_owner("bill") != null, "hive restored")
+		Worksites.remove_owner("bill")
+		_expect(Worksites.for_owner("bill") == null, "hive removed with its owner")
 	# No room: place until the island is full. No crash, nothing overlaps, every plot is legal.
 	var n := 0
 	while Worksites.place("farm_plot", "extra%d" % n) != null and n < 200:
@@ -131,5 +131,5 @@ func _check(t: Terrarium) -> void:
 			seen[cell] = true
 		_expect(m.occ.has_tag(ws.stand, Occupancy.Tag.STAND), "every stand tile is tagged")
 	_expect(Worksites.place("farm_plot", "one_more") == null, "no valid position: nothing is placed")
-	_expect(Worksites.no_space_note("mira") == "" or Worksites.count_of("farm_plot", "mira") > 0, "no note for someone who has a plot")
+	_expect(Worksites.no_space_note("barry") == "" or Worksites.count_of("farm_plot", "barry") > 0, "no note for someone who has a plot")
 	Worksites.reset_scene()

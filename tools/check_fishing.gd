@@ -41,6 +41,9 @@ func _check(t: Terrarium) -> void:
 	var docks := 0
 	for s in m.fishing_spots:
 		_expect(m.occ.has_tag(s["cell"], Occupancy.Tag.FISHING_SPOT), "every spot tile is tagged")
+		if s["kind"] == "cliff":  # a person's body (about 4 px each side of the feet) stays on land, facing either way
+			for dx in [-4.0, 4.0]:
+				_expect(m.land_at((s["pos"] as Vector2) + Vector2(dx, 0)), "cliff spot: body on land (x%+.0f)" % dx)
 		if s["kind"] == "cliff":
 			cliffs += 1
 		else:
@@ -76,12 +79,10 @@ func _check(t: Terrarium) -> void:
 	for s in m.fishing_spots:
 		m.occ.release(s["cell"], 5)
 	# The numbers per kind of spot.
-	var pip := Residents.job_for("pip")
-	_expect(pip["id"] == "fishing" and _cyc(pip, 20, 45) and int(pip["yield"]) == 2, "pip: dock numbers")
-	var pip_cliff := Residents.job_for("pip", "cliff")
-	_expect(_cyc(pip_cliff, 5, 14) and int(pip_cliff["yield"]) == 1, "pip at a cliff: cliff numbers")
-	var odo := Residents.job_for("odo", "cliff")
-	_expect(_cyc(odo, 30, 60) and int(odo["yield"]) == 3, "odo: own overrides win on either spot")
+	var pip := Residents.job_for("charlton")
+	_expect(pip["id"] == "fishing" and _cyc(pip, 20, 45) and int(pip["yield"]) == 2, "charlton: dock numbers")
+	var pip_cliff := Residents.job_for("charlton", "cliff")
+	_expect(_cyc(pip_cliff, 5, 14) and int(pip_cliff["yield"]) == 1, "charlton at a cliff: cliff numbers")
 	var miso := Residents.job_for("miso")
 	_expect(int(miso["yield"]) == 1 and _cyc(miso, 5, 14), "miso: cliff numbers")
 	_expect(not Residents.jobs.has("dock_fishing"), "dock_fishing is gone")

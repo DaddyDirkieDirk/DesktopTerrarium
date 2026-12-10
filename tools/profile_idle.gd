@@ -61,7 +61,7 @@ func _micro(t: Terrarium, animals: Node) -> void:
 	TimeSystem.frozen = false
 	TimeSystem.debug_set_hour(12.0)
 	t.new_island(4242)
-	Residents.debug_add("pippa")
+	Residents.debug_add("bird")
 	for p in Residents.people():
 		Residents.debug_bed(p)
 	_chickens(animals, 8)
@@ -99,7 +99,7 @@ func _micro(t: Terrarium, animals: Node) -> void:
 
 
 func _chickens(animals: Node, n: int) -> void:
-	var ws: Worksite = Worksites.for_owner("pippa")
+	var ws: Worksite = Worksites.for_owner("bird")
 	while animals.count_at(ws) < n:
 		animals.debug_add("chicken")
 	while animals.count_at(ws) > n:
@@ -123,7 +123,7 @@ func _setup(t: Terrarium, label: String) -> void:
 				Residents.debug_bed(p)
 		"coop, 0 chickens":
 			t.new_island(4242)
-			Residents.debug_add("pippa")
+			Residents.debug_add("bird")
 			_chickens(animals, 0)
 			for p in Residents.people():  # the collector sleeps, so only the chickens differ between these rows
 				Residents.debug_bed(p)

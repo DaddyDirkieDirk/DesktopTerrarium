@@ -34,8 +34,9 @@ static func frame_size() -> Vector2i:
 	return Vector2i(int(f[0]), int(f[1]))
 
 
-## The feet (bottom centre) of a frame: sits on the character's position. `ch` = the character's data entry (optional override).
-static func pivot(ch: Dictionary = {}) -> Vector2:
+## The feet (bottom centre, 8,16) of a frame: sits on the character's position, and a left-facing frame is mirrored exactly around it.
+## `ch` = the character's data entry (optional `pivot` override).
+static func pivot(ch: Dictionary = {}, _path := "") -> Vector2:
 	var p: Array = ch.get("pivot", data().get("pivot", [8, 16]))
 	return Vector2(float(p[0]), float(p[1]))
 
@@ -109,12 +110,13 @@ static func draw(ci: CanvasItem, path: String, frame: int, at := Vector2.ZERO, f
 	var fs := frame_size()
 	var cols := maxi(1, tex.get_width() / fs.x)
 	var src := Rect2(Vector2((frame % cols) * fs.x, (frame / cols) * fs.y), Vector2(fs))
-	var pv := pivot(ch)
-	var dst := Rect2((at - Vector2(pv.x, pv.y)).round(), Vector2(fs))
+	var pv := pivot(ch, path)
 	if flip:
-		ci.draw_texture_rect_region(tex, Rect2(dst.position + Vector2(dst.size.x, 0), Vector2(-dst.size.x, dst.size.y)), src)
+		# Mirrored around the pivot: a negative width mirrors the frame inside the rectangle that STARTS at `left`, so the pivot stays at `at`.
+		var left := (at + Vector2(pv.x - float(fs.x), -pv.y)).round()
+		ci.draw_texture_rect_region(tex, Rect2(left, Vector2(-fs.x, fs.y)), src)
 	else:
-		ci.draw_texture_rect_region(tex, dst, src)
+		ci.draw_texture_rect_region(tex, Rect2((at - pv).round(), Vector2(fs)), src)
 	return true
 
 
@@ -134,3 +136,5 @@ static func _warn(key: String, text: String) -> void:
 	if not _warned.has(key):
 		_warned[key] = true
 		push_warning("CharacterSheets: " + text)
+
+

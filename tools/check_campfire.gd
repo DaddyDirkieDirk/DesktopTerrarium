@@ -31,9 +31,9 @@ func _ready() -> void:
 
 
 func _check(t: Terrarium) -> void:
-	Residents.debug_add("ember")
-	var ws := Worksites.for_owner("ember")
-	_expect(ws != null, "ember got a campfire")
+	Residents.debug_add("julien")
+	var ws := Worksites.for_owner("julien")
+	_expect(ws != null, "julien got a campfire")
 	if ws == null:
 		return
 	var m := t.map
@@ -59,7 +59,7 @@ func _check(t: Terrarium) -> void:
 	_expect(not ws.is_cooking(), "time passing does not change the state")
 	ws.begin_task(task)
 	Worksites.set_state(Worksites.get_state())
-	_expect(not Worksites.for_owner("ember").is_cooking(), "a loaded campfire is IDLE (derived)")
+	_expect(not Worksites.for_owner("julien").is_cooking(), "a loaded campfire is IDLE (derived)")
 	Residents.debug_clear()
 	_expect(not m.blocked.has(ws.cells[0]), "moving out frees the tile")
 
@@ -70,9 +70,9 @@ func _cycle(t: Terrarium) -> void:
 	TimeSystem.debug_set_hour(12.0)
 	TimeSystem.speed_index = 2
 	t.new_island(4242)
-	Residents.debug_add("ember")
+	Residents.debug_add("julien")
 	var p: Person = Residents.people()[-1]
-	var ws := Worksites.for_owner("ember")
+	var ws := Worksites.for_owner("julien")
 	var saw_cooking := false
 	var done := false
 	var waited := 0.0

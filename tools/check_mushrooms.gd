@@ -31,9 +31,9 @@ func _ready() -> void:
 
 
 func _check(t: Terrarium) -> void:
-	Residents.debug_add("morel")
-	var ws := Worksites.for_owner("morel")
-	_expect(ws != null, "morel got a mushroom log")
+	Residents.debug_add("blackcat")
+	var ws := Worksites.for_owner("blackcat")
+	_expect(ws != null, "blackcat got a mushroom log")
 	if ws == null:
 		return
 	_expect(ws.cells.size() == 2 and (ws.orientation == 0 or ws.orientation == 1), "the log is two tiles, either orientation")
@@ -79,7 +79,7 @@ func _check(t: Terrarium) -> void:
 	ws.crops[1]["g"] = 2.25
 	var saved := Worksites.get_state()
 	Worksites.set_state(saved)
-	var w2 := Worksites.for_owner("morel")
+	var w2 := Worksites.for_owner("blackcat")
 	_expect(w2 != null and is_equal_approx(float(w2.crops[0]["g"]), 1.5) and is_equal_approx(float(w2.crops[1]["g"]), 2.25), "growth restored from a save")
 	Residents.debug_clear()
 
@@ -90,9 +90,9 @@ func _cycle(t: Terrarium) -> void:
 	TimeSystem.debug_set_hour(22.0)  # a night owl is up
 	TimeSystem.speed_index = 2
 	t.new_island(4242)
-	Residents.debug_add("morel")
+	Residents.debug_add("blackcat")
 	var p: Person = Residents.people()[-1]
-	var ws := Worksites.for_owner("morel")
+	var ws := Worksites.for_owner("blackcat")
 	ws.debug_set_stage(3)
 	var got := 0.0
 	var waited := 0.0
