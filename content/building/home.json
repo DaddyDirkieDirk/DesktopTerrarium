@@ -31,7 +31,7 @@
 				{"id": "body"},
 				{"id": "shop"},
 				{"id": "shop_awning", "animated": true, "fps": 3},
-				{"id": "windows", "when": "night"}
+				{"id": "windows", "when": "lit"}
 			]
 		},
 		"fishing_hut": {
@@ -48,7 +48,7 @@
 				{"id": "body"},
 				{"id": "shop"},
 				{"id": "shop_awning", "animated": true, "fps": 3},
-				{"id": "windows", "when": "night"}
+				{"id": "windows", "when": "lit"}
 			]
 		},
 		"cottage": {
@@ -65,7 +65,7 @@
 				{"id": "body"},
 				{"id": "shop"},
 				{"id": "shop_awning", "animated": true, "fps": 3},
-				{"id": "windows", "when": "night"},
+				{"id": "windows", "when": "lit"},
 				{"id": "smoke", "animated": true, "fps": 3}
 			]
 		},
@@ -83,7 +83,7 @@
 				{"id": "body"},
 				{"id": "shop"},
 				{"id": "shop_awning", "animated": true, "fps": 3},
-				{"id": "windows", "when": "night"},
+				{"id": "windows", "when": "lit"},
 				{"id": "smoke", "animated": true, "fps": 3}
 			]
 		},

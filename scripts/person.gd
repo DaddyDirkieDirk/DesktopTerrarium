@@ -48,6 +48,17 @@ var _mood_at := 0.0
 var _shown_frame := -1  # art frame last drawn (a standing person repaints only when it changes)
 var _anim_timer: Timer
 
+## SLEEP. A resident sleeps between their bedtime and wake time (Schedule: the chronotype's base times in Tuning.SLEEP_SCHEDULE plus
+## these two stored offsets, in clock minutes, plus an optional daily jitter). Bedtime never interrupts: the current action ends,
+## `_resident_step` delivers what they carry (the rest rule), and they walk to the door and go in. One timer per resident
+## (`_sched`) is set for the next bed or wake time and worked out again when the clock jumps or changes speed; nothing polls.
+enum Sleep { AWAKE, GOING_TO_BED, ASLEEP_INSIDE, ASLEEP_OUTSIDE }
+var bed_offset := 0.0
+var wake_offset := 0.0
+var _sleep := Sleep.AWAKE
+var _bed_forced := false  # debug: bedtime now, whatever the clock says (cleared on waking)
+var _sched: Timer
+
 
 func _ready() -> void:
 	_timer = Timer.new()
@@ -61,16 +72,27 @@ func _ready() -> void:
 	_anim_timer.autostart = true
 	_anim_timer.timeout.connect(_on_anim_tick)
 	add_child(_anim_timer)
+	_sched = Timer.new()
+	_sched.one_shot = true
+	_sched.timeout.connect(_on_sched)
+	add_child(_sched)
+	TimeSystem.clock_jumped.connect(_on_sched)
+	TimeSystem.speed_changed.connect(_schedule_next)
+	Settings.changed.connect(_schedule_next)
 	Art.reloaded.connect(queue_redraw)
 	cell = terrarium.pos_to_cell(position)
 	queue_redraw()
+	if role == Role.RESIDENT:
+		_schedule_next()
 
 
-## Dawn, dusk and nightfall change what a resident should be doing: drop the current plan and choose again.
+## Dawn, dusk and nightfall change what a resident should be doing (the lamps, the activities that suit the hour): drop the
+## current plan and choose again. Not someone who is in bed or on their way: the schedule decides about them.
 func _on_period(_period: int) -> void:
-	if role != Role.RESIDENT or _leaving:
+	if role != Role.RESIDENT or _leaving or _sleep != Sleep.AWAKE:
 		return
 	_release_job_lantern()
+	_release_worksite_task()
 	_release_fish_spot()
 	_release_target()
 	_timer.stop()
@@ -85,7 +107,11 @@ func _on_period(_period: int) -> void:
 func _exit_tree() -> void:
 	_release_target()
 	_release_job_lantern()
+	_release_worksite_task()
 	_release_fish_spot()
+	if _inside:
+		_inside = false
+		Residents.notify_occupancy()
 	if role != Role.RESIDENT:
 		Shop.forget(self)
 	if role == Role.RESIDENT:
@@ -158,11 +184,14 @@ func finish_shopping() -> void:
 	start_wandering()
 
 
-## Stand at the door and wait to be welcomed.
+## The would-be resident comes to the door, then wanders the island like a visitor (clickable all the while) until
+## they are answered or give up on an evening bus (Visits).
 func wait_at_door() -> void:
 	_leaving = false
 	var door := terrarium.map.anchor(terrarium.map.entrance)
-	walk_to(door, queue_redraw)
+	walk_to(door, func() -> void:
+		queue_redraw()
+		_begin_wait(randf_range(2.0, 6.0)))
 
 
 ## Head for the dock and board the bus.
@@ -171,10 +200,16 @@ func leave() -> void:
 		return
 	_leaving = true
 	_timer.stop()
+	if _sleep != Sleep.AWAKE:  # moving out in their sleep: up and out
+		_sleep = Sleep.AWAKE
+		_resting = false
+		_end_inside()
+		Residents.notify_occupancy()
 	_release_target()
 	if role == Role.VISITOR and randf() < Tuning.TRASH_CHANCE:
 		terrarium.add_trash(terrarium.pos_to_cell(position))
 	_release_job_lantern()
+	_release_worksite_task()
 	_release_fish_spot()
 	_after_wait = Callable()
 	_force_other = false
@@ -201,7 +236,7 @@ func _begin_wait(game_seconds: float) -> void:
 
 
 func _on_wait_done() -> void:
-	if role == Role.CANDIDATE or _leaving:
+	if _leaving:
 		return
 	if _after_wait.is_valid():
 		var cb := _after_wait
@@ -233,14 +268,210 @@ func _speed() -> float:
 	return float(_data().get("speed", Tuning.VISITOR_SPEED))
 
 
-## Working hours follow the chronotype: "day" people are up by day, "night" people by night, "any" always.
+## Working hours are the hours they are awake: from the wake time to the bedtime (see the SLEEP block above).
 func _is_active() -> bool:
-	match str(_data().get("chronotype", "any")):
-		"day":
-			return not TimeSystem.is_night()
-		"night":
-			return TimeSystem.is_night()
-	return true
+	return not _wants_bed()
+
+
+func _chrono() -> String:
+	return str(_data().get("chronotype", "any"))
+
+
+func _seed_key() -> int:
+	return hash([terrarium.island_seed if terrarium != null else 0, resident_id])
+
+
+## This resident's bed or wake time (a day fraction) on `day`.
+func _event_fraction(wake: bool, day: int) -> float:
+	if wake:
+		return Schedule.wake_fraction(_chrono(), wake_offset, _seed_key(), day)
+	return Schedule.bed_fraction(_chrono(), bed_offset, _seed_key(), day)
+
+
+func bed_time() -> float:
+	return _event_fraction(false, TimeSystem.day_count)
+
+
+func wake_time() -> float:
+	return _event_fraction(true, TimeSystem.day_count)
+
+
+func _asleep_by_clock() -> bool:
+	return Schedule.asleep_between(TimeSystem.day_fraction, bed_time(), wake_time())
+
+
+func _wants_bed() -> bool:
+	return _bed_forced or _asleep_by_clock()
+
+
+## Debug and the rest of the game: where they are in the sleep cycle.
+func sleep_state_name() -> String:
+	return Sleep.keys()[_sleep]
+
+
+func is_awake_inside() -> bool:
+	return _inside and _sleep != Sleep.ASLEEP_INSIDE
+
+
+func is_asleep_inside() -> bool:
+	return _sleep == Sleep.ASLEEP_INSIDE
+
+
+## Sets the timer for the next wake time (while asleep by the clock) or bedtime. Runs again when the clock jumps or changes speed.
+func _schedule_next() -> void:
+	if role != Role.RESIDENT or _sched == null or not is_inside_tree():
+		return
+	var f := TimeSystem.day_fraction
+	var wake := _asleep_by_clock()
+	var target := _event_fraction(wake, TimeSystem.day_count)
+	if target <= f:
+		target = _event_fraction(wake, TimeSystem.day_count + 1)
+	_sched.start(clampf(TimeSystem.real_seconds_until(target), 0.5, 90000.0))
+
+
+## The timer fired, or the clock jumped: wake up if it is time, and set the timer again. Going to bed is not done from
+## here (a resident in the middle of something finishes it first): `_resident_step` asks `_wants_bed`.
+func _on_sched() -> void:
+	if role != Role.RESIDENT or _leaving:
+		return
+	if not _wants_bed() and _sleep != Sleep.AWAKE:
+		_wake_up()
+	_schedule_next()
+
+
+## Bedtime for someone who has just finished an action (and delivered what they carried): go in and sleep. Inside the
+## building when they can; when they cannot (an upgrade is under construction, no door, no way to it) they sleep outdoors
+## next to the door, as before.
+func _start_sleep() -> void:
+	_resting = false
+	_activity = "sleep"
+	_status = "Heading to bed"
+	_anim_slot = "idle"
+	_sleep = Sleep.GOING_TO_BED
+	if not _can_sleep_inside():
+		_sleep_outside()
+		return
+	var map := terrarium.map
+	if cell == map.entrance:
+		_fall_asleep_inside()
+	else:
+		walk_to(map.anchor(map.entrance), _fall_asleep_inside)
+
+
+func _can_sleep_inside() -> bool:
+	var map := terrarium.map
+	if Home.building != "" or map.entrance == IslandMap.NO_CELL or map.door_cell == IslandMap.NO_CELL:
+		return false
+	return cell == map.entrance or not terrarium.find_path(position, map.anchor(map.entrance)).is_empty()
+
+
+func _fall_asleep_inside() -> void:
+	if _sleep != Sleep.GOING_TO_BED:
+		return
+	_fade_to(0.0, func() -> void:
+		if _sleep != Sleep.GOING_TO_BED:
+			return
+		_sleep = Sleep.ASLEEP_INSIDE
+		_inside = true
+		visible = false
+		_status = "Asleep"
+		_timer.stop()
+		_after_wait = Callable()
+		Residents.notify_occupancy())
+
+
+func _sleep_outside() -> void:
+	_sleep = Sleep.ASLEEP_OUTSIDE
+	_resting = true
+	_status = "Asleep"
+	_activity = "rest"
+	_anim_slot = "other"
+	var map := terrarium.map
+	if map.entrance != IslandMap.NO_CELL:
+		walk_to(map.anchor(map.entrance), queue_redraw)
+	queue_redraw()
+
+
+## Wake time: out of the door (or up from where they lie), then the day goes on. Also cancels the walk to bed.
+func _wake_up() -> void:
+	_bed_forced = false
+	var was := _sleep
+	if was == Sleep.AWAKE:
+		return
+	_sleep = Sleep.AWAKE
+	_timer.stop()
+	_after_wait = Callable()
+	if was == Sleep.ASLEEP_INSIDE:
+		_leave_building()  # fades in at the door, a moment, then the next thing
+	else:
+		_moving = false
+		_path = PackedVector2Array()
+		_then = Callable()
+		_end_inside()
+		_resident_step()
+	Residents.notify_occupancy()
+
+
+## Debug: bedtime or wake time for this resident right now, whatever the clock says.
+func debug_bed() -> void:
+	if role != Role.RESIDENT or _leaving or _sleep != Sleep.AWAKE:
+		return
+	_bed_forced = true
+	_timer.stop()
+	_after_wait = Callable()
+	_moving = false
+	_path = PackedVector2Array()
+	_then = Callable()
+	_release_job_lantern()
+	_release_worksite_task()
+	_release_fish_spot()
+	_release_target()
+	_end_inside()
+	_resident_step()
+
+
+func debug_wake() -> void:
+	if role != Role.RESIDENT or _leaving:
+		return
+	_bed_forced = false
+	if _sleep != Sleep.AWAKE:
+		_wake_up()
+	else:
+		_bed_forced = false
+
+
+## On launch: someone whose bedtime it is is already in bed (no walk there is simulated); everyone else is where the save
+## put them. Call after the resident has been created.
+func place_by_clock() -> void:
+	if role != Role.RESIDENT or _leaving:
+		return
+	var asleep := _asleep_by_clock()
+	if asleep == (_sleep != Sleep.AWAKE):
+		return  # already as the clock says (or on the way to bed)
+	var map := terrarium.map
+	_timer.stop()
+	_after_wait = Callable()
+	_moving = false
+	_path = PackedVector2Array()
+	_schedule_next()
+	if not asleep:  # up already: at the door, and the day goes on
+		_sleep = Sleep.AWAKE
+		_resting = false
+		_end_inside()
+		_begin_wait(randf_range(0.5, 3.0))
+		return
+	if map.entrance != IslandMap.NO_CELL:
+		position = map.anchor(map.entrance)
+		cell = map.entrance
+	if _can_sleep_inside():
+		_sleep = Sleep.ASLEEP_INSIDE
+		_inside = true
+		visible = false
+		modulate.a = 0.0
+		_status = "Asleep"
+		Residents.notify_occupancy()
+	else:
+		_sleep_outside()
 
 
 ## Mood drifts back towards 0.5 (worked out when asked, not per frame).
@@ -264,8 +495,8 @@ func _resident_step() -> void:
 	var job := Residents.job_for(archetype)
 	var next: Callable
 	var working := false
-	if not _is_active():
-		next = _start_rest
+	if _wants_bed():
+		next = _start_sleep
 	else:
 		# (The cat is not a Person: her fishing is run by her own code.) A resource job waits while the
 		# store is full; a service job never does.
@@ -284,16 +515,6 @@ func _resident_step() -> void:
 		_deliver(next)
 	else:
 		next.call()
-
-
-func _start_rest() -> void:
-	_resting = true
-	_status = "Asleep"
-	_activity = "rest"
-	_anim_slot = "other"
-	var door := terrarium.map.anchor(terrarium.map.entrance) if terrarium.map.entrance != IslandMap.NO_CELL \
-		else position
-	walk_to(door, func() -> void: _begin_wait(randf_range(20.0, 40.0)))
 
 
 ## The hand-off: walk to the delivery point (the cell in front of the door), stand there for a moment, put
@@ -431,6 +652,7 @@ func _enter_building(dur: float) -> void:
 		_inside = true
 		visible = false
 		_after_wait = _leave_building
+		Residents.notify_occupancy()
 		_begin_wait(dur))
 
 
@@ -438,6 +660,7 @@ func _leave_building() -> void:
 	_inside = false
 	visible = true
 	_fade_to(1.0, Callable())
+	Residents.notify_occupancy()
 	_begin_wait(0.5)  # a moment at the door, then the next thing
 
 
@@ -455,9 +678,12 @@ func _end_inside() -> void:
 	if _fade != null:
 		_fade.kill()
 		_fade = null
+	var was_inside := _inside
 	_inside = false
 	visible = true
 	modulate.a = 1.0
+	if was_inside:
+		Residents.notify_occupancy()
 
 
 func _process(delta: float) -> void:
@@ -495,10 +721,15 @@ func hit_test(local_pos: Vector2) -> bool:
 	if _inside:
 		return false
 	var sh: Art.Sheet = Art.sheet("people.%s.idle" % look) if look != "" else null
+	var body := Rect2(position + Vector2(-8, -30), Vector2(16, 34))
 	if sh != null:
 		var k := float(sh.scale)
-		return Rect2(position - sh.pivot * k, Vector2(sh.frame) * k).has_point(local_pos)
-	return Rect2(position + Vector2(-8, -30), Vector2(16, 34)).has_point(local_pos)
+		body = Rect2(position - sh.pivot * k, Vector2(sh.frame) * k)
+	if role == Role.CANDIDATE:
+		# The "!" bubble above the head is part of him: clicking it counts, and so does the gap between it and the head.
+		var top := (-float(sh.frame.y) * float(sh.scale) - 8.0) if sh != null else -36.0
+		body = body.merge(Rect2(position + Vector2(-8, top - 8.0), Vector2(16, 16)))
+	return body.has_point(local_pos)
 
 
 func clicked() -> void:
@@ -529,7 +760,8 @@ func status_text() -> String:
 
 func get_state() -> Dictionary:
 	return {"id": resident_id, "name": display_name, "hue": hue, "archetype": archetype, "look": look,
-		"x": position.x, "y": position.y, "carry": carry, "leaving": asked_to_leave}
+		"x": position.x, "y": position.y, "carry": carry, "leaving": asked_to_leave,
+		"bed_offset": bed_offset, "wake_offset": wake_offset}
 
 
 # ------------------------------------------------------------------ drawing
@@ -724,16 +956,30 @@ func _start_worksite_cycle() -> void:
 	var face := ws.facing_from_stand()
 	walk_to(terrarium.map.anchor(ws.stand), func() -> void:
 		_facing = face
+		_task_ws = ws
+		ws.begin_task(task)  # a campfire starts COOKING now
 		_after_wait = _finish_worksite.bind(ws, task)
 		_begin_wait(dur))
 
 
 func _finish_worksite(ws: Worksite, task: Dictionary) -> void:
+	_task_ws = null
 	if Worksites.is_live(ws):  # it may have been removed while they worked
-		var units := ws.apply_task(task)
+		var units := ws.apply_task(task, carry_capacity() - carry)
 		if units > 0:
 			Residents.produce(self, units)
 	_resident_step()
+
+
+## The worksite whose task they are doing right now (null otherwise).
+var _task_ws: Worksite = null
+
+
+## They were called away mid-task (a period change, bedtime forced, moving out): the object goes back to its idle state.
+func _release_worksite_task() -> void:
+	if _task_ws != null and Worksites.is_live(_task_ws):
+		_task_ws.cancel_task()
+	_task_ws = null
 
 
 ## The tool in their hands during a worksite task (art "props.<name>", pivot at its bottom centre), same hand spot as the carry prop.

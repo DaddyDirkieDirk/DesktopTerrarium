@@ -23,12 +23,24 @@ func _on_period(_p: int) -> void:
 	_update()
 
 
+## The overlay's settings: the def's `overlay` (the bees), or for a campfire the COOKING state's `overlay`
+## ({"sheet", "fps"}): the flames only exist while it is cooking.
 func _cfg() -> Dictionary:
-	return ws.def.get("overlay", {})
+	var o: Dictionary = ws.def.get("overlay", {})
+	if o.is_empty():
+		o = ws.def.get("states", {}).get("cooking", {}).get("overlay", {})
+	return o
 
 
 func _hidden_now() -> bool:
+	if ws.behaviour() == "campfire" and not ws.is_cooking():
+		return true
 	return str(_cfg().get("hide_at", "")) == "night" and TimeSystem.period() == TimeSystem.Period.NIGHT
+
+
+## The worksite's state changed (the fire was lit or put out): show or hide, start or stop the animation.
+func refresh_state() -> void:
+	_update()
 
 
 func _fps() -> float:
@@ -59,11 +71,23 @@ func _on_tick() -> void:
 	queue_redraw()
 
 
+## No art yet: three flickering tongues of flame (a short placeholder animation to be swapped for real art).
+func _placeholder_flames() -> void:
+	for i in 3:
+		var h := 5.0 + float((_frame + i) % 3) * 2.0 + (3.0 if i == 1 else 0.0)
+		var x := float(i - 1) * 2.5
+		draw_colored_polygon(PackedVector2Array([Vector2(x - 2, -4), Vector2(x, -4 - h), Vector2(x + 2, -4)]), Color(0.95, 0.45, 0.12))
+		draw_colored_polygon(PackedVector2Array([Vector2(x - 1, -4), Vector2(x, -4 - h * 0.6), Vector2(x + 1, -4)]), Color(1.0, 0.85, 0.3))
+
+
 func _draw() -> void:
-	var id := str(ws.def.get("art", {}).get("overlay", ""))
+	var id := str(_cfg().get("sheet", ws.def.get("art", {}).get("overlay", "")))
 	var sh: Art.Sheet = Art.sheet(id) if id != "" else null
 	if sh != null:
 		Art.draw(self, id, _frame % maxi(1, sh.count))
+		return
+	if ws.behaviour() == "campfire":
+		_placeholder_flames()
 		return
 	for i in 3:
 		var ph := (float(_frame) + i * 1.3) * TAU / 4.0

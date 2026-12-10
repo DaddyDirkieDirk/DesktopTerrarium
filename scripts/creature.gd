@@ -93,7 +93,7 @@ func _process(delta: float) -> void:
 
 	if _moving:
 		var to := _target - position
-		var step := species.speed * act * TimeSystem.game_delta
+		var step := species.speed * Tuning.CREATURE_SPEED_SCALE * act * TimeSystem.game_delta
 		if to.length() <= step:
 			position = _target
 			cell = terrarium.pos_to_cell(position)
@@ -150,7 +150,7 @@ func _draw() -> void:
 	# hops), so the art should not include one. `bare` is only set by the placeholder generator.
 	if not bare:
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2(1.0, 0.5))
-		draw_circle(Vector2.ZERO, 11.0 - hop * 0.3, Color(0, 0, 0, 0.2))
+		draw_circle(Vector2.ZERO, maxf(Tuning.CREATURE_SHADOW_RADIUS - hop * 0.05, 1.0), Color(0, 0, 0, 0.2))
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	if not _draw_art(hop, awake):
 		match species.shape:
@@ -163,11 +163,6 @@ func _draw() -> void:
 			_:
 				draw_circle(Vector2(0, -8 - hop), 7.0, species.color)
 
-	if not awake and not bare:
-		var zy := -34.0 - fmod(_t * 6.0, 10.0)
-		draw_string(ThemeDB.fallback_font, Vector2(8, zy), "z", HORIZONTAL_ALIGNMENT_LEFT,
-			-1, 12, Color(1, 1, 1, 0.7))
-
 
 ## Frames of the "creatures.<species id>" sheet: 0 resting, 1 and 2 moving (alternate), 3 asleep.
 ## Hopping and bobbing stay in code; the firefly's night glow too. False if there is no art.
@@ -177,11 +172,11 @@ func _draw_art(hop: float, awake: bool) -> bool:
 		return false
 	var at := Vector2(0, -hop)
 	if species.shape == "firefly":
-		at.y += sin(_t * 3.0) * 4.0
+		at.y += sin(_t * 3.0) * 1.5
 		var pulse := 0.6 + 0.4 * sin(_t * 4.0)
 		var glow := (1.0 - TimeSystem.daylight()) * (1.0 if awake else 0.5) * pulse
-		draw_circle(Vector2(0, -31) + at, 18.0, Color(species.accent, 0.10 + 0.2 * glow))
-		draw_circle(Vector2(0, -31) + at, 9.0, Color(species.accent, 0.15 + 0.3 * glow))
+		draw_circle(Vector2(0, Tuning.FIREFLY_GLOW_Y) + at, Tuning.FIREFLY_GLOW_RADIUS, Color(species.accent, 0.10 + 0.2 * glow))
+		draw_circle(Vector2(0, Tuning.FIREFLY_GLOW_Y) + at, Tuning.FIREFLY_GLOW_RADIUS * 0.5, Color(species.accent, 0.15 + 0.3 * glow))
 	var frame := 3 if not awake else (1 + int(_t * 8.0) % 2 if _moving else 0)
 	return Art.draw(self, id, frame, at, _facing < 0.0)
 

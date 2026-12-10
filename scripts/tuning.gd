@@ -245,6 +245,13 @@ const TRASH_CAP_MIN := 3
 ## Chance a new weed grows near a mature weed of its own species.
 const SPAWN_SPREAD_CHANCE := 0.7
 const SPAWN_SPREAD_RADIUS := 4
+## Critter walking speed: the species speeds (30-50) were tuned for 88 px tiles; this scales them to the current tile size and slows them.
+const CREATURE_SPEED_SCALE := TILE_SCALE * 1.5
+## Radius of a critter's ground shadow, px (an ellipse twice as wide as tall).
+const CREATURE_SHADOW_RADIUS := 3.0
+## The firefly's glow: centre (px above its pivot, the middle of the 16x16 sprite) and outer radius. The inner halo is half of it.
+const FIREFLY_GLOW_Y := -4.0
+const FIREFLY_GLOW_RADIUS := 6.0
 ## Game seconds a critter rests between strolls (walking forces repaints, so keep it calm).
 const CREATURE_WAIT_MIN := 10.0
 const CREATURE_WAIT_MAX := 30.0
@@ -262,10 +269,30 @@ const OFFLINE_MIN_NOTICE := 60.0
 ## overhead added to each cycle (game seconds), and the share of the day each chronotype is up.
 const OFFLINE_WORK_FRACTION := 0.3
 const OFFLINE_CYCLE_OVERHEAD := 8.0
-const OFFLINE_ACTIVE_SHARE := {"any": 1.0, "day": 0.6, "night": 0.4}
+## (The share of the day each chronotype is up now comes from SLEEP_SCHEDULE: Schedule.active_share.)
+
+# -------------------------------------------------------------------- sleep schedule
+## Bedtime and wake time per chronotype, in clock hours (0-24). A resident's own times are these plus a stored offset
+## (rolled once, +-SLEEP_BED_OFFSET / +-SLEEP_WAKE_OFFSET clock minutes) plus an optional daily jitter. "any" = flexible.
+const SLEEP_SCHEDULE := {
+	"day": {"bed": 22.0, "wake": 6.5},
+	"night": {"bed": 5.5, "wake": 17.0},
+	"any": {"bed": 1.5, "wake": 9.0},
+}
+const SLEEP_BED_OFFSET := 45.0
+const SLEEP_WAKE_OFFSET := 30.0
+## Daily jitter, +- clock minutes, rolled once per day from the island seed (0 = off).
+const SLEEP_DAILY_JITTER := 10.0
+## The windows count as lit at night (and dusk and dawn) while someone is awake inside: daylight below this.
+const WINDOW_LIT_MAX_DAYLIGHT := 0.7
+## Hard maximum of animals (chickens ...) one home object (a coop) may ever hold, whatever its data says.
+const ANIMALS_MAX_PER_HOME := 8
+## A waiting candidate wanders the island and gives up on the first evening bus this many days after arriving.
+const CANDIDATE_STAY_DAYS := 3.0
 
 # -------------------------------------------------------------------- saving
-const SAVE_VERSION := 8
+const MASK_PAD := 4.0  # px added around each upright object's canvas in the click-through window shape
+const SAVE_VERSION := 9  # 9: animals (chickens), sleep offsets, coop/campfire/mushroom worksite state, candidate arrival time
 const AUTOSAVE_INTERVAL := 30.0
 
 # ----------------------------------------------------------------------- cat

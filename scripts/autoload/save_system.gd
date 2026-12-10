@@ -3,6 +3,8 @@ extends Node
 ##
 ## Format version history (Tuning.SAVE_VERSION). Older saves are NOT converted: loading one shows a message
 ## and starts a fresh game (the file is replaced by the next save).
+##   9  sleep: per-resident bed/wake offsets; `animals` {list, homes}; worksite state for coops (eggs, chickens),
+##      mushroom logs and campfires; visits remember when a candidate arrived. (No conversion from 8 or older.)
 ##   6  the single economy: `economy` {stock, money} replaces `inventory`; people have a `look` and a pool
 ##      entry id (`archetype`); no fish species, no resource costs.
 ##   5  and older: not loadable any more.
@@ -51,6 +53,7 @@ func save_game() -> bool:
 		"home": Home.get_state(),
 		"visits": Visits.get_state(),
 		"residents": Residents.get_state(),
+		"animals": Animals.get_state(),
 		"terrarium": terrarium.get_state(),
 		"window_pos": [get_window().position.x, get_window().position.y],
 	}
@@ -102,6 +105,7 @@ func load_game() -> bool:
 		island["cat"] = cat_state
 	terrarium.set_state(island)
 	Residents.set_state(parsed.get("residents", {}))
+	Animals.set_state(parsed.get("animals", {}))
 	Visits.set_state(parsed.get("visits", {}))
 	return true
 

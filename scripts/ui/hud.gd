@@ -10,14 +10,15 @@ var terrarium: Terrarium
 
 var _root: Control
 var _dock: PanelContainer
+var _dock_top := 0.0  # where the dock wants to hang (just under the rock tip), HUD px
 var _clock: Label
 var _speed_btn: Button
 var _money_label: Label
 var _info: Label
 var _toast: Label
 var _toast_tween: Tween
-var _weed_row: HBoxContainer
-var _creature_row: HBoxContainer
+var _weed_row: HFlowContainer
+var _creature_row: HFlowContainer
 var _lamp_slider: HSlider
 var _tool_buttons := {}  # tool name -> Button
 var _journal_panel: PanelContainer
@@ -62,6 +63,8 @@ func setup(t: Terrarium) -> void:
 	t.toast.connect(show_toast)
 	t.hover_info.connect(func(s: String) -> void: _info.text = s)
 	t.mode_changed.connect(_refresh_tool_buttons)
+	Settings.changed.connect(_fit_dock_later)
+	_fit_dock_later()
 	t.manual_placement_changed.connect(_apply_manual_visibility)
 	# The dock hangs from a fixed spot just under the island so the click-through
 	# mask can join it to the rock tip, whatever its height.
@@ -144,6 +147,7 @@ func _apply_manual_visibility() -> void:
 	_weed_row.visible = on
 	_creature_row.visible = on
 	_tool_buttons["remove"].visible = on
+	_fit_dock_later()
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
@@ -166,6 +170,7 @@ func _build_dock() -> void:
 	_dock.grow_vertical = Control.GROW_DIRECTION_END
 	_dock.offset_top = 0.0
 	_dock.offset_bottom = 0.0
+	_dock.resized.connect(_apply_dock_top)
 	_dock.add_theme_stylebox_override("panel", _panel_box())
 	_panels.append(_dock)
 
@@ -175,12 +180,13 @@ func _build_dock() -> void:
 
 	_info = Label.new()
 	_info.clip_text = true
-	_info.custom_minimum_size = Vector2(560, 0)
+	_info.custom_minimum_size = Vector2(0, 0)  # the dock sets its own width (see _fit_dock)
 	col.add_child(_info)
 
 	# System row: clock, speed, journal, save, move, quit.
-	var sys := HBoxContainer.new()
-	sys.add_theme_constant_override("separation", 8)
+	var sys := HFlowContainer.new()
+	sys.add_theme_constant_override("h_separation", 8)
+	sys.add_theme_constant_override("v_separation", 2)
 	col.add_child(sys)
 	_clock = Label.new()
 	sys.add_child(_clock)
@@ -239,13 +245,15 @@ func _build_dock() -> void:
 	sys.add_child(quit_btn)
 
 	# Tools row.
-	var tools := HBoxContainer.new()
-	tools.add_theme_constant_override("separation", 8)
+	var tools := HFlowContainer.new()
+	tools.add_theme_constant_override("h_separation", 8)
+	tools.add_theme_constant_override("v_separation", 2)
 	col.add_child(tools)
 	var tl := Label.new()
 	tl.text = "Tools:"
 	tools.add_child(tl)
-	for entry in [["water", "Watering can"], ["remove", "Scoop"]]:
+	# The watering can still works (it is the default tool) but has no button any more.
+	for entry in [["remove", "Scoop"]]:
 		var b := Button.new()
 		b.text = entry[1]
 		b.toggle_mode = true
@@ -273,9 +281,10 @@ func _build_dock() -> void:
 	_creature_row = _palette_row(col, "Critters")
 
 
-func _palette_row(parent: Control, title: String) -> HBoxContainer:
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 6)
+func _palette_row(parent: Control, title: String) -> HFlowContainer:
+	var row := HFlowContainer.new()
+	row.add_theme_constant_override("h_separation", 6)
+	row.add_theme_constant_override("v_separation", 2)
 	parent.add_child(row)
 	var l := Label.new()
 	l.text = title
@@ -379,6 +388,7 @@ func _rebuild_palette() -> void:
 		b.button_down.connect(func() -> void: terrarium.begin_place(sp))
 		var row := _weed_row if sp.kind == SpeciesData.Kind.WEED else _creature_row
 		row.add_child(b)
+	_fit_dock_later()
 
 
 func _box(color: Color) -> StyleBoxFlat:
@@ -461,8 +471,39 @@ func _flat_panel_box() -> StyleBoxFlat:
 
 ## The dock hangs from the rock tip, which moves whenever the island is laid out.
 func _place_dock() -> void:
-	_dock.offset_top = terrarium.dock_top_y() * _k()
-	_dock.offset_bottom = terrarium.dock_top_y() * _k()
+	_dock_top = terrarium.dock_top_y() * _k()
+	_apply_dock_top()
+	_fit_dock()
+
+
+## The dock is as wide as its widest row would be on one line, but never wider than the window: past that the rows wrap
+## (they are flow containers), so nothing is cut off at the sides at small window scales.
+func _fit_dock() -> void:
+	if _dock == null or _root == null:
+		return
+	var want := 320.0
+	for row in _dock.get_child(0).get_children():
+		if row is FlowContainer and row.visible:
+			var sep := float(row.get_theme_constant("h_separation"))
+			var w := 0.0
+			var n := 0
+			for c in row.get_children():
+				if c is Control and c.visible:
+					w += c.get_combined_minimum_size().x
+					n += 1
+			want = maxf(want, w + sep * maxf(n - 1, 0))
+	var pad := _dock.get_theme_stylebox("panel").get_minimum_size().x
+	var avail := _root.size.x - 8.0
+	var w := minf(want + pad, avail)
+	_dock.custom_minimum_size.x = w
+	_dock.anchor_left = 0.5  # centred on the window: explicit offsets, not the grow direction
+	_dock.anchor_right = 0.5
+	_dock.offset_left = -w * 0.5
+	_dock.offset_right = w * 0.5
+
+
+func _fit_dock_later() -> void:
+	_fit_dock.call_deferred()
 
 
 
@@ -495,3 +536,16 @@ func is_modal_open() -> bool:
 
 func open_home() -> void:
 	_home_panel.visible = true
+
+
+## Hangs the dock under the rock tip, but never lower than the window allows: in a small window it moves up over the island
+## rather than off the bottom (where its buttons, including the window-size one, could no longer be reached).
+func _apply_dock_top() -> void:
+	if _dock == null or _root == null or terrarium == null:
+		return
+	var top := maxf(0.0, minf(_dock_top, _root.size.y - _dock.size.y - 2.0))
+	if is_equal_approx(_dock.offset_top, top) and is_equal_approx(_dock.offset_bottom, top):
+		return
+	_dock.offset_top = top
+	_dock.offset_bottom = top
+	terrarium.hull_changed()  # the click-through shape follows the dock

@@ -31,6 +31,11 @@ var units_sold := 0
 ## Debug: added to the stage's cap (still limited by Tuning.STOCK_HARD_MAX).
 var debug_cap_bonus := 0
 
+## Debug (not saved): units that went into / came out of the store since the game started, for the debug panel's flow line.
+var flow_in := 0
+var flow_out := 0
+var _flow_since := Time.get_ticks_msec()
+
 var _full := false  # resource jobs are paused: set at the cap, cleared below the resume threshold
 var _level := 0
 var _last_cap := 0
@@ -68,6 +73,7 @@ func add_stock(units: int) -> int:
 	var put := mini(maxi(units, 0), space())
 	if put > 0:
 		stock += put
+		flow_in += put
 		_stock_updated()
 	if stock >= capacity() and not _full:
 		_full = true
@@ -80,8 +86,15 @@ func take_stock(units: int) -> int:
 	var took := mini(maxi(units, 0), stock)
 	if took > 0:
 		stock -= took
+		flow_out += took
 		_stock_updated()
 	return took
+
+
+## Debug text: how much came in and went out since the game started, per real minute.
+func flow_text() -> String:
+	var minutes := maxf((Time.get_ticks_msec() - _flow_since) / 60000.0, 0.01)
+	return "Flow since start: +%d in (%.1f/min), -%d sold (%.1f/min)" % [flow_in, flow_in / minutes, flow_out, flow_out / minutes]
 
 
 func _stock_updated() -> void:

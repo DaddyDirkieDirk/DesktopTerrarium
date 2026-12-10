@@ -14,6 +14,13 @@ var background: CanvasItem
 
 var desktop := true
 
+## Debug stats of the click-through shape (see toggle_mask_debug): how often it was rebuilt, when, how long it took.
+var rebuild_count := 0
+var last_rebuild_msec := 0
+var last_rebuild_usec := 0
+var rect_count := 0  # object canvases merged into the last shape
+var _debug_view: Control
+
 var _last_poly := PackedVector2Array()
 var _last_inputs := []
 var _dragging := false
@@ -29,6 +36,10 @@ func setup(t: Terrarium, h: Node, bg: CanvasItem) -> void:
 	h.move_pressed.connect(func() -> void: _start_drag(MOUSE_BUTTON_LEFT))
 	h.quit_pressed.connect(quit_game)
 	set_process(false)
+	add_to_group("desktop_mode")
+	# The shape is rebuilt only on events: a worksite placed or removed changes which canvases must stay visible.
+	Worksites.placed.connect(func(_w: Worksite) -> void: terrarium.hull_changed())
+	Worksites.removed.connect(func(_w: Worksite) -> void: terrarium.hull_changed())
 	Settings.changed.connect(apply_window_scale)
 	apply_window_scale()
 	var timer := Timer.new()
@@ -99,6 +110,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	if k != null and k.pressed and not k.echo and k.keycode == KEY_F9:
 		apply(not desktop)
 		_update_passthrough()
+	elif k != null and k.pressed and not k.echo and k.keycode == KEY_F7:
+		toggle_mask_debug()
 
 
 ## Only runs while dragging the window.
@@ -120,8 +133,14 @@ func _update_passthrough() -> void:
 		return
 	_last_inputs = inputs
 	var poly := PackedVector2Array()  # empty = the whole window is clickable
+	var t0 := Time.get_ticks_usec()
 	if not journal_open:
 		poly = _interactive_polygon(dock)
+	rebuild_count += 1
+	last_rebuild_msec = Time.get_ticks_msec()
+	last_rebuild_usec = Time.get_ticks_usec() - t0
+	if _debug_view != null:
+		_debug_view.queue_redraw()
 	if poly != _last_poly:
 		_last_poly = poly
 		DisplayServer.window_set_mouse_passthrough(poly)
@@ -134,6 +153,16 @@ func _interactive_polygon(dock: Rect2) -> PackedVector2Array:
 	var pts := PackedVector2Array()
 	for p in terrarium.mask_polygon():
 		pts.append(terrarium.to_global(p))
+	# Upright objects whose art sticks out past the hull (a tall coop at the edge): merge their padded canvases in.
+	rect_count = 0
+	for r in Worksites.mask_rects():
+		var corners := PackedVector2Array([
+			terrarium.to_global(r.position), terrarium.to_global(Vector2(r.end.x, r.position.y)),
+			terrarium.to_global(r.end), terrarium.to_global(Vector2(r.position.x, r.end.y))])
+		var merged_r := Geometry2D.merge_polygons(pts, corners)
+		if merged_r.size() == 1:
+			pts = merged_r[0]
+			rect_count += 1
 	if dock.size.x > 0.0:
 		var dock_poly := PackedVector2Array([
 			dock.position, Vector2(dock.end.x, dock.position.y), dock.end, Vector2(dock.position.x, dock.end.y)])
@@ -156,6 +185,48 @@ func _interactive_polygon(dock: Rect2) -> PackedVector2Array:
 	for i in pts.size():
 		pts[i] *= scale
 	return pts
+
+
+## Debug: draw the clickable shape (green outline, window pixels) with the last rebuild's age and cost. F7 or the debug panel.
+func toggle_mask_debug() -> void:
+	if _debug_view != null:
+		_debug_view.get_parent().queue_free()
+		_debug_view = null
+		return
+	var layer := CanvasLayer.new()
+	layer.layer = 100
+	add_child(layer)
+	_debug_view = Control.new()
+	_debug_view.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_debug_view.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_debug_view.draw.connect(_draw_mask_debug)
+	layer.add_child(_debug_view)
+	_debug_view.queue_redraw()
+	var tick := Timer.new()  # keeps the "ago" text fresh (only while the overlay exists)
+	tick.wait_time = 0.5
+	tick.autostart = true
+	tick.timeout.connect(func() -> void: _debug_view.queue_redraw())
+	layer.add_child(tick)
+
+
+func _draw_mask_debug() -> void:
+	var win := get_window()
+	var scale := Vector2(win.size) / Vector2(win.content_scale_size)
+	var pts := PackedVector2Array()
+	for p in _last_poly:
+		pts.append(p / scale)
+	if pts.size() > 1:
+		pts.append(pts[0])
+		_debug_view.draw_polyline(pts, Color(0.2, 1.0, 0.3, 0.9), 1.0)
+	else:
+		_debug_view.draw_rect(Rect2(Vector2.ZERO, Vector2(win.content_scale_size)), Color(1, 0.3, 0.2, 0.9), false, 2.0)
+	var text := "mask: %d rebuilds, last %.1f s ago, took %d us, %d object rects, %d points%s" % [
+		rebuild_count, (Time.get_ticks_msec() - last_rebuild_msec) / 1000.0, last_rebuild_usec, rect_count,
+		_last_poly.size(), "" if not _last_poly.is_empty() else " (EMPTY = whole window clickable)"]
+	_debug_view.draw_string(ThemeDB.fallback_font, Vector2(6, 14), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(0.2, 1.0, 0.3))
+	for r in Worksites.mask_rects():
+		var tl := terrarium.to_global(r.position)
+		_debug_view.draw_rect(Rect2(tl, r.size * terrarium.global_scale), Color(1.0, 0.8, 0.2, 0.8), false, 1.0)
 
 
 func _area(poly: PackedVector2Array) -> float:

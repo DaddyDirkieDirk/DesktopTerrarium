@@ -418,3 +418,36 @@ Without art, the plate (brown soil, furrows once tilled) and the crops (blades, 
 - `props.shears`, `props.broom`: **16x16**, 1 frame, pivot (8, 15), held while working (the `prop` of the job).
 - `props.trash`: **16x16**, 1 frame, pivot (8, 12): a bit of litter on one tile (walkable).
 - Gardener look: sheet slots as for the beekeeper (idle/walk/work/rest/sleep/react). "Sorrel" is a placeholder resident.
+
+### Mushroom log, mushroom grower (placeholders: `tools/make_mushroom_placeholders.tscn`)
+- `worksites.mushroom_log.h` / `.v`: **32x32**, 1 frame each, the log for each orientation (footprint 2x1 / 1x2), pivot (16, 26) =
+  the footprint centre on the ground, anchor (16, 32). The game never rotates art. Walkable, drawn y-sorted like the hive.
+- `worksites.mushroom_log.stages`: **16x16**, 4 frames (stage 0 bare ... 3 ready), drawn once per log tile on top of the log. Each
+  tile shows its own stage. Without art the stages are drawn in code.
+- `props.basket`: **16x16**, pivot (8, 15), carried while picking (also used by the egg collector).
+- `people.mushroomer.*`: the standard **128x64** resident sheet (see the beekeeper above). "Morel" is a placeholder resident.
+
+### Cook, campfire (placeholders: `tools/make_cook_placeholders.tscn`)
+- `worksites.campfire`: **16x16**, 1 frame, the base (stone ring, logs), pivot (8, 12), anchor (8, 16). Footprint 1x1, BLOCKS walkers.
+- `worksites.campfire.flames`: **16x32**, 4 frames at 8 fps, pivot (8, 28) (the foot of the flame sits just above the pivot). Drawn
+  only in the COOKING state; one still frame when Motion is Off, half speed on Calm. It is taller than the body: the def's
+  `mask_extra` (size [16, 32], pivot [8, 28]) keeps it inside the clickable window shape; update it if your flames change size.
+- Glow slot (reserved): a **32x32** soft light for night lighting, to be listed under the def's `light.glow`. Not drawn yet; see
+  `Worksites.light_sources()`.
+- `props.pan`: **16x16**, pivot (8, 15). `people.cook.*`: the standard 128x64 sheet. "Ember" is a placeholder resident.
+
+### Coop, chickens, egg collector (placeholders: `tools/make_coop_placeholders.tscn`)
+- `worksites.coop`: **96x32** = 3 frames of **32x32**: 0 NIGHT (door shut, everyone inside), 1 DAY_EMPTY (door open), 2
+  DAY_EGGS_READY. Pivot (16, 24), anchor (16, 32). Footprint 2x2, one orientation, BLOCKS walkers. The walls need not be exactly
+  the 2x2 diamond (32x16 px); the 4 px padded canvas is what the window shape protects.
+- `worksites.coop.eggs`: **48x16** = 3 frames of **16x16**: one, two or three groups of eggs (a third of the maximum each), drawn at the
+  def's `egg_offset` (px from the footprint centre; default [0, 10]) while eggs wait and it is not night.
+- `creatures.chicken.idle` / `.walk` / `.peck` / `.react`: **16x16** frames (the placeholder sheet is **128x32**, 8 columns:
+  idle 0-1, walk 2-5, peck 6-7, react 8-9), pivot (8, 15) = the feet. Chickens face left or right by mirroring. A creature with only
+  `idle` and `walk` works: peck falls back to idle, react to idle.
+- `people.eggcollector.*`: the standard 128x64 sheet. "Pippa" is a placeholder resident (marked `placeholder`).
+
+### Debug draws
+- **F3**: tiles, stand tiles and occupancy (existing). **F7**: the click-through window shape (green polygon, yellow object
+  rectangles, rebuild count, age and cost in microseconds). Use it after changing a canvas size: if art reaches outside the green
+  line it will be cut off and not clickable on the desktop (see JOBS_GUIDE.md, "The click-through window shape").

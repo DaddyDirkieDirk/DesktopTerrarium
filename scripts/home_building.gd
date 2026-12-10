@@ -22,6 +22,7 @@ func _ready() -> void:
 	Home.changed.connect(queue_redraw)
 	Art.reloaded.connect(queue_redraw)
 	Settings.changed.connect(queue_redraw)
+	Residents.occupancy_changed.connect(_on_occupancy)
 	_timer = Timer.new()
 	_timer.wait_time = BEAT
 	_timer.autostart = true
@@ -57,6 +58,12 @@ func hit_test(local_pos: Vector2) -> bool:
 	return absf(rel.x) / hw + rel.y / hh <= 1.0
 
 
+## Someone went in, came out, fell asleep or woke: repaint only if that changes which layers are shown.
+func _on_occupancy() -> void:
+	if visible and _signature() != _sig:
+		queue_redraw()
+
+
 func _beat() -> void:
 	if not visible:
 		return
@@ -64,7 +71,7 @@ func _beat() -> void:
 	var animated := false
 	if Settings.motion < 2:
 		for l in _layers():
-			if l.get("animated", false) and (str(l.get("when", "always")) != "night" or TimeSystem.is_night()):
+			if l.get("animated", false) and _shown(l):
 				animated = true
 	var wait := BEAT if animated else 2.0
 	if not is_equal_approx(_timer.wait_time, wait):
@@ -82,19 +89,32 @@ func _signature() -> String:
 		for l in _layers():
 			if l.get("animated", false):
 				frames += str(int(_t * float(l.get("fps", 2.0))) % 4)
-	return "%s|%s" % [night, frames]
+	var shown := ""  # which layers are on (their conditions can depend on who is inside)
+	for l in _layers():
+		shown += "1" if _shown(l) else "0"
+	return "%s|%s|%s" % [night, frames, shown]
 
 
 func _layers() -> Array:
 	return Home.current().get("layers", [{"id": "body"}])
 
 
+## Whether a layer is drawn now, by its `when`: "night" / "day" (the sun), "lit" (someone is awake inside and it is not full
+## daylight), "dark" (nobody is), "asleep" (someone is asleep inside), else always. A layer may also name a `resident` (a pool id):
+## then "lit" and "asleep" are about that resident only, so a window can show who is up.
 func _shown(l: Dictionary) -> bool:
+	var who := str(l.get("resident", ""))
 	match str(l.get("when", "always")):
 		"night":
 			return TimeSystem.is_night()
 		"day":
 			return not TimeSystem.is_night()
+		"lit":
+			return Residents.lit_inside(who)
+		"dark":
+			return not Residents.lit_inside(who)
+		"asleep":
+			return Residents.asleep_inside(who)
 	return true
 
 

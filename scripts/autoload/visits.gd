@@ -34,7 +34,10 @@ var phase := Phase.IDLE
 ## Visitors and the waiting candidate currently on the island (residents live in Residents).
 var visitors: Array[Person] = []
 var candidate_node: Person
-var candidate_record := {}  # {name, hue} while someone waits (saved)
+var candidate_record := {}  # {name, hue, archetype, look, arrived} while someone waits (saved)
+## When the waiting candidate arrived, in days (TimeSystem.day_count + day_fraction). They give up on the first evening bus
+## Tuning.CANDIDATE_STAY_DAYS later.
+var candidate_arrived := 0.0
 ## Buses that have pulled in so far (saved). With the island seed it seeds who is offered on each bus.
 var bus_count := 0
 ## Debug: what the last morning bus decided about offering a candidate (shown in the home panel debug).
@@ -151,6 +154,8 @@ func _on_arrived() -> void:
 	if _kind == Kind.EVENING:
 		_unloading = 0
 		Residents.release_asked()
+		if candidate_node != null and _now_days() - candidate_arrived >= Tuning.CANDIDATE_STAY_DAYS:
+			dismiss_candidate(true)  # nobody answered for days: they board this bus with the visitors
 		for v in visitors.duplicate():
 			if v.role == Person.Role.VISITOR:
 				v.leave()
@@ -194,7 +199,8 @@ func _unload_one(as_candidate: bool) -> void:
 	create_tween().tween_property(v, "modulate:a", 1.0, 0.4)
 	if as_candidate:
 		candidate_node = v
-		candidate_record = {"name": v.display_name, "hue": v.hue, "archetype": arch, "look": v.look}
+		candidate_arrived = _now_days()
+		candidate_record = {"name": v.display_name, "hue": v.hue, "archetype": arch, "look": v.look, "arrived": candidate_arrived}
 		v.wait_at_door()
 	else:
 		Shop.roll_visitor(v, _rng)
@@ -271,8 +277,12 @@ func accept_candidate(replace: Person = null) -> bool:
 	return true
 
 
-## "Not now": the candidate leaves; a later bus may bring someone else.
-func dismiss_candidate() -> void:
+func _now_days() -> float:
+	return float(TimeSystem.day_count) + TimeSystem.day_fraction
+
+
+## "Not now": the candidate leaves; a later bus may bring someone else. `gave_up`: nobody answered in time.
+func dismiss_candidate(gave_up := false) -> void:
 	var v := candidate_node
 	if v == null:
 		return
@@ -282,7 +292,7 @@ func dismiss_candidate() -> void:
 	v.role = Person.Role.VISITOR
 	v.stay_left = 0.0
 	v.leave()
-	terrarium.toast.emit("%s heads back to the dock." % v.display_name)
+	terrarium.toast.emit(("%s gave up waiting and heads for the bus." if gave_up else "%s heads back to the dock.") % v.display_name)
 	changed.emit()
 
 
@@ -376,8 +386,9 @@ func set_state(d: Dictionary) -> void:
 		return
 	var cand: Dictionary = d.get("candidate", {})
 	if not cand.is_empty() and terrarium.map.entrance != IslandMap.NO_CELL:
+		candidate_arrived = float(cand.get("arrived", _now_days()))
 		candidate_record = {"name": str(cand.get("name", "Person")), "hue": float(cand.get("hue", 0.5)),
-			"archetype": str(cand.get("archetype", "")), "look": str(cand.get("look", ""))}
+			"archetype": str(cand.get("archetype", "")), "look": str(cand.get("look", "")), "arrived": candidate_arrived}
 		candidate_node = _spawn(candidate_record["name"], candidate_record["hue"],
 			terrarium.map.anchor(terrarium.map.entrance), Person.Role.CANDIDATE)
 		candidate_node.archetype = candidate_record["archetype"]

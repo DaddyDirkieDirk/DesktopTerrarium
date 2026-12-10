@@ -73,7 +73,6 @@ var _drag := false
 var _entities: Node2D
 var _tick: Timer
 var _last_tick_ms := 0
-var _sparkle_t := 0.0
 var _spawn_timer := 0.0
 var _creature_timer := 0.0
 var _spawn_counter := 0
@@ -98,6 +97,7 @@ func _ready() -> void:
 	Residents.attach(self)
 	TimeSystem.event_fired.connect(_on_time_event)
 	Worksites.attach(self)
+	Animals.attach(self)
 	Worksites.changed.connect(queue_redraw)
 	Worksites.placed.connect(func(ws: Worksite) -> void: spawn_fx("sparkle", ws.center()))
 
@@ -686,6 +686,15 @@ func _input(event: InputEvent) -> void:
 	if mb.pressed:
 		if _over_ui(mb.position):
 			return
+		# The waiting candidate (and his "!") beats everything else under the cursor, buildings and animals included.
+		var waiting: Person = Visits.candidate_node
+		if held == null and waiting != null and is_instance_valid(waiting) and waiting.hit_test(get_local_mouse_position()):
+			waiting.clicked()
+			return
+		var animal: Animal = Animals.hit(get_local_mouse_position()) if held == null else null
+		if animal != null:
+			animal.clicked()
+			return
 		# The cat is taller than a tile, so test its body before looking at the cell.
 		var resident: Resident = Residents.hit(get_local_mouse_position()) if held == null else null
 		if resident != null:
@@ -858,6 +867,9 @@ func _emit_info() -> void:
 func _info_text() -> String:
 	if held != null:
 		return "Placing %s - click a tile (right-click or Esc to cancel)" % held.display_name
+	var critter: Animal = Animals.hit(get_local_mouse_position()) if not _over_ui(get_viewport().get_mouse_position()) else null
+	if critter != null:
+		return critter.status_text()
 	var res: Resident = Residents.hit(get_local_mouse_position()) if not _over_ui(get_viewport().get_mouse_position()) else null
 	if res != null:
 		if res is Cat:
@@ -884,7 +896,7 @@ func _info_text() -> String:
 	return "Watering can: click a weed to water it. Click critters to say hi."
 
 
-func _update_combos(dt: float, real_dt: float) -> void:
+func _update_combos(dt: float, _real_dt: float) -> void:
 	for comb in Content.combinations:
 		if Journal.is_discovered(comb.result_id):
 			continue
@@ -896,10 +908,6 @@ func _update_combos(dt: float, real_dt: float) -> void:
 			continue
 		prog += dt
 		combo_progress[comb.id] = prog
-		_sparkle_t -= real_dt
-		if _sparkle_t <= 0.0:
-			_sparkle_t = 1.5
-			spawn_fx("sparkle", (pair[0].position + pair[1].position) * 0.5)
 		if prog >= comb.required_time:
 			_unlock(comb, pair)
 

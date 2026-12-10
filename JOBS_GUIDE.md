@@ -10,7 +10,13 @@ Everything here is data in `content/residents/`; adding to it needs no code (exc
 
 ## The idea in four lines
 
-- A resident works during their **chronotype** hours (`day`, `night`, `any`); outside them they rest by the door.
+- A resident works while awake and **sleeps inside** the building between bedtime and wake time. Their chronotype (`day`, `night`,
+  `any` = flexible) sets the base times (`Tuning.SLEEP_SCHEDULE`: day 22:00-06:30, night 05:30-17:00, any 01:30-09:00); each resident
+  also has a stored bed offset (+-45 min) and wake offset (+-30 min), plus an optional daily jitter (`Tuning.SLEEP_DAILY_JITTER`).
+  Bedtime never interrupts: the current action ends, they hand in what they carry, walk to the door and go in. While the home is
+  under construction (or if there is no door or way to it) they sleep outdoors beside the door instead. The home's windows can be
+  shown by who is inside: layer `when` `"lit"` (someone awake inside, not full daylight), `"dark"`, `"asleep"`, optionally with a
+  `resident` pool id. On launch everyone is placed in bed or up by the clock, with no walk simulated. Debug: F10 > Debug > time of day.
 - Between tasks they choose **job cycle or activity**: the chance of a job cycle is `Tuning.WORK_SHARE_BASE` x time of day x mood.
 - **Activities** are chosen from the resident's own preference weights, times the activity's suitability for the time of day, times mood
   (happy residents lean to lively activities, low ones to calm ones). The player never assigns anything.
@@ -103,8 +109,8 @@ need none. When a resident whose job needs one moves in (or a save loads without
   The invite card says so before you invite.
 - **Moving out:** the object is removed, its weeds can grow back, and the spot is remembered: the next resident with that
   job gets the same spot (and orientation) back if it is still legal.
-- **Walking:** the farm plot and the other worksites so far are walkable (`"blocks": false`). A blocking one would also be
-  checked so it never cuts the island in two.
+- **Walking:** the farm plot, hive and mushroom log are walkable (`"blocks": false`). A blocking one (the campfire, the coop) makes
+  its tiles impassable for walkers (`IslandMap.set_blocked`) and is checked at placement so it never cuts the island in two.
 - **The farm plot:** 2 tiles, 2x1 or 1x2 (whichever fits and clusters best). Steps, in this order of need: harvest (ripe),
   till, plant, water; with nothing to do (the crops are growing) the farmer does an activity. Crops grow in game time
   (20 s per stage, 3 stages, a quarter speed when dry, watering lasts 90 s), also while the game is closed.
@@ -119,8 +125,10 @@ need none. When a resident whose job needs one moves in (or a save loads without
 4. Art: the object sheets named in `art` (declare them in `art/sprites_custom.json`: canvas, frames, pivot, footprint, anchor)
    and, for crops, the overlay sheet. Without art the code-drawn placeholder is used.
 5. Check with `tools/check_worksites.tscn`; press F3 to see the object's tiles and stand tile (letter T).
-The behaviours that exist are `crops` (the farm plot). A job that works differently (collecting from a hive on a timer, say)
-needs a new behaviour in `scripts/worksite.gd` once; after that every job of that kind is data plus art.
+The behaviours that exist are `crops` (the farm plot), `collect` (the hive), `mushrooms` (the log), `campfire` (the two-state fire)
+and `coop` (eggs plus animals). A job that works differently needs a new behaviour in `scripts/worksite.gd` once; after that every
+job of that kind is data plus art. Two worked examples of more advanced shapes follow below: a worksite with a STATE CHANGE (the
+campfire) and a worksite that owns CREATURES (the coop).
 
 ## Beekeeping (collect worksite)
 `beekeeping` works a `beehive` box (behaviour `collect`): it fills over `collect.fill_seconds` of game time (also while the app
@@ -137,3 +145,86 @@ Offline they do nothing. Appeal: gardener 0.5, sweeper 1.5 (the sweeper is the m
 weed after a random `WEED_REGROW_MIN..MAX` game seconds while below the target (seedlings count). Offline the same timer catches up.
 **Litter**: a leaving visitor drops some with `TRASH_CHANCE`; at most `TRASH_CAP_FRAC` of land tiles (min `TRASH_CAP_MIN`).
 Check: `res://tools/check_weeds.tscn`.
+
+## Mushroom grower (mushrooms worksite)
+`mushroom_grower` works a `mushroom_log` (2x1 or 1x2, walkable). Each tile of the log grows through 4 stages (0 = bare, 3 = ready)
+in game time (`mushrooms.stage_seconds`: 25, 30, 35 s between stages), also while the game is closed: growth is a closed form from
+the time the tile was last picked, nothing ticks. When a tile is ready the grower walks to a stand tile, picks with the basket prop
+and takes `mushrooms.yield_per_tile` (2) units per ready tile; that tile starts again at stage 0. Nothing ready: they do an
+activity. Debug: F10 > Debug > "Mushroom logs to stage 0-3".
+
+## Cook and campfire (a worksite with a STATE CHANGE)
+`cooking` works a `campfire` (1x1, BLOCKS walkers, so people go round it). The fire has two states, IDLE and COOKING, and **the
+state belongs to the cook, not to time**: it lights when the cook starts a cook task (`Worksite.begin_task`), goes out when the
+task ends (`apply_task`, yield `cook.yield` = 3) or is cut short (`cancel_task`: bedtime, moving out, a debug jump). It is never
+saved as cooking: a loaded fire is always IDLE. Offline the cook produces like anyone else (`cycle`, `yield`).
+How the states are drawn is data: `states.idle` / `states.cooking` in the def; the COOKING state names an `overlay` sheet (the
+flames, 16x32, 4 frames, `fps` 8, hidden when the fire is idle, a single frame when Motion is Off). `light` (offset, radius, glow)
+is the HOOK for night lighting: `Worksites.light_sources()` returns `{pos, radius, glow, on}` for every fire and nothing draws it
+yet. `inputs: {}` is reserved for a future ingredient system (the cook would need items first). `mask_extra` tells the window
+shape (see "The click-through window shape") that the flames stick out above the 16x16 body.
+To add another multi-state worksite: give the def `states`, add a small branch in `worksite.gd` for how the state changes
+(an event: a task starts or ends, dawn, an arrival) and make `WorksiteBody` / `WorksiteOverlay` ask `ws.state` for the picture.
+Do NOT add a timer: every state change here is caused by an event.
+
+## Egg collector, coop and chickens (a worksite that owns CREATURES)
+`egg_collector` works a `coop` (2x2, blocks, one orientation). The coop's def says which creatures live there:
+`"animals": {"chicken": 3}` (at most `Tuning.ANIMALS_MAX_PER_HOME` = 8). They are created when the coop is placed, kept in the
+save, and removed with it. `coop.eggs_per_chicken` (2) eggs per chicken are laid at DAWN (`Animals` listens for the dawn event),
+never more than `coop.max_eggs` (6) waiting. The collector only works when eggs wait; she takes one unit per egg, as many as she can
+carry (`carry_capacity` 8 for Pippa), the rest stay for next time. Offline she brings in one day's laying per game day.
+The coop shows three looks: NIGHT (all chickens inside, door shut), DAY_EMPTY, DAY_EGGS_READY (+ an egg overlay of 3 levels).
+
+**Creatures** are defined in `content/creatures/creatures.json` and are NOT residents (no job, name or mood):
+`home` (the worksite def they live at), `art` slots (`idle`, `walk`, `peck`, `react`), `speed`, `decide` (seconds between decisions),
+`weights` (wander / idle / peck), `wander_radius`, `walk_on` ("land": never the dock, the home plot or a blocked tile),
+`stop_on_tagged` (false: they may CROSS interaction-tagged tiles but never stop on one, nor on a worksite),
+`sleep` (bed and wake hour with small per-animal offsets; they walk to the coop door and go inside, hidden) and `react_sound`.
+Clicking one plays its sound and a little hop.
+Cost: one decision per 3-8 s (a cached path lookup), a redraw per frame only while walking; nothing runs while asleep.
+The chickens share ONE AStarGrid2D built from the island (rebuilt only when a worksite is placed or removed or the island changes)
+and a 256-entry path cache. (Packed arrays are passed by reference in GDScript: copy a cached path before consuming it.)
+
+### HOW TO ADD A CREATURE
+1. `creatures.json`: copy `chicken`, new id, set `home` and the art slot ids; tune `speed`, `decide`, `weights`, `sleep`.
+2. The home worksite def: `"animals": {"<creature id>": N}`. A new behaviour is only needed if it produces something.
+3. Art: declare the sheets in `art/sprites_custom.json` (16x16 frames, pivot (8, 15)); without art a code-drawn placeholder is used.
+4. Check with `tools/check_coop.tscn` (copy it): spawn, limits, walking rules, bedtime, save round trip.
+
+## The click-through window shape
+The window is transparent and only the island is clickable: ONE polygon (the platform allows no holes): the island's convex hull
+(land, headroom, cliff, rock, fishing gear) merged with the dock rectangle and a padded rectangle (`Tuning.MASK_PAD` 4 px) around
+the canvas of every upright worksite (`Worksites.mask_rects()`, plus the def's optional `mask_extra: {size, pivot}` for art bigger
+than the body, like flames). It is rebuilt only on events: a worksite placed or removed, a layout or hull change, a panel opening
+(never per frame). Chickens and people always stay on land, inside the hull.
+Debug: F7 (or Debug > Worksites / mask > "Mask outline") draws the polygon in green, the object rectangles in yellow, and a line
+with the number of rebuilds, seconds since the last one and the microseconds it took (a few hundred). An empty polygon (red frame)
+means the whole window is clickable.
+
+## Debug tools (F10, the Home panel's debug section)
+Time of day and clock skips; Bed/Wake/All to bed/All wake per resident; Add resident / Add everyone in the pool (places their
+worksites); Worksites / mask: "Place missing worksites" (one of every kind), "Make everything ready" (logs ripe, hives full, coops
+laid, fires lit), "Mask outline"; Campfires Idle/Cooking; Mushroom logs to stage 0-3; Coop: Lay eggs / + / - chicken / Chickens to
+bed / wake; economy (+/- stock, fill, coins, Away 1/4/12 h) with the **flow** line (units in and sold since start, per minute).
+
+## Saves
+`Tuning.SAVE_VERSION` is 9. There is NO migration: a save from an older version is not loaded, the player sees "That save is from
+an older version of the game and cannot be loaded, so a new game was started." and the next save replaces the file. A save from
+a newer game is archived and ignored. When you change what is saved, bump the version and add one line to the history in
+`scripts/autoload/save_system.gd`.
+
+## Profiling (`tools/profile_idle.tscn`)
+`godot --headless --path . res://tools/profile_idle.tscn` (about 4 minutes, uses a test save). It prints the script time per real
+second in several scenes with Motion Full and Off, then a chicken micro-benchmark. Headless has no renderer, so drawing is not
+included, and the frame rate is pinned to 30 fps (the idle game runs far fewer frames). Single rows carry about +-5 ms of noise;
+trust the micro-benchmark for per-entity cost.
+Baseline (before = the commit before sleep, jobs and chickens; after = this work), ms of script per real second at 30 fps:
+| scene | before Full / Off | after Full / Off |
+|---|---|---|
+| empty island | 22.4 / 24.1 | 17.8 / 16.4 |
+| 6 residents awake | 35.4 / 28.1 | 20.6 / 16.2 |
+| 6 residents asleep | n/a (no sleeping) | 20.8 / 20.5 |
+Per resident asleep vs awake: within noise (+0.04 / +0.7 ms per second at 30 fps, i.e. nothing measurable; asleep residents run
+no per-frame code, only one timer). Per chicken: a decision costs about 18 microseconds and a walking step about 8 microseconds
+(only while walking), roughly 80 microseconds per real second per awake chicken at 30 fps (under 0.01% of a core) and about zero
+asleep, in both motion modes (motion does not change the logic; it only slows or stops the overlay animations).

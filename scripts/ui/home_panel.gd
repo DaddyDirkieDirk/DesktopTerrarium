@@ -17,6 +17,8 @@ var _appeal_label: Label
 var _economy_label: Label
 var _shop_label: Label
 var _residents_label: Label
+var _sleep_pick: OptionButton
+var _sleep_pick_key := ""
 
 
 func setup(panel_style: StyleBox) -> void:
@@ -178,6 +180,7 @@ func _build_debug(col: VBoxContainer) -> void:
 	_residents_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_debug_box.add_child(_residents_label)
 	Economy.stock_fill_changed.connect(func(_f: float, _l: int) -> void: _update_economy())
+	Economy.stock_changed.connect(func(_s: int) -> void: _update_economy())  # keeps the flow line current
 	_build_weed_debug()
 	var vl := Label.new()
 	vl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -219,6 +222,51 @@ func _build_debug(col: VBoxContainer) -> void:
 	add_all.text = "Add everyone in the pool"
 	add_all.pressed.connect(_add_each_archetype)
 	rrow.add_child(add_all)
+	var frow := HBoxContainer.new()
+	_debug_box.add_child(frow)
+	var fl := Label.new()
+	fl.text = "Campfires:"
+	frow.add_child(fl)
+	for entry in [["Idle", false], ["Cooking", true]]:
+		var fb := Button.new()
+		fb.text = entry[0]
+		var on: bool = entry[1]
+		fb.pressed.connect(func() -> void: Worksites.debug_set_campfire(on))
+		frow.add_child(fb)
+	var mrow := HBoxContainer.new()
+	_debug_box.add_child(mrow)
+	var ml := Label.new()
+	ml.text = "Mushroom logs to stage:"
+	mrow.add_child(ml)
+	for st in 4:
+		var mb := Button.new()
+		mb.text = str(st)
+		mb.pressed.connect(func() -> void: Worksites.debug_set_mushroom_stage(st))
+		mrow.add_child(mb)
+	var crow := HBoxContainer.new()
+	_debug_box.add_child(crow)
+	var cl := Label.new()
+	cl.text = "Coop:"
+	crow.add_child(cl)
+	for entry in [["Lay eggs", Callable(Animals, "lay_eggs")], ["+ chicken", func() -> void: Animals.debug_add("chicken")],
+			["- chicken", func() -> void: Animals.debug_remove("chicken")], ["Chickens to bed", Callable(Animals, "debug_bed_all")],
+			["Chickens wake", Callable(Animals, "debug_wake_all")]]:
+		var cb := Button.new()
+		cb.text = entry[0]
+		cb.pressed.connect(entry[1])
+		crow.add_child(cb)
+	var wrow := HBoxContainer.new()
+	_debug_box.add_child(wrow)
+	var wl := Label.new()
+	wl.text = "Worksites / mask:"
+	wrow.add_child(wl)
+	for entry in [["Place missing worksites", func() -> void: Worksites.debug_place_all()],
+			["Make everything ready", func() -> void: Worksites.debug_force_ready()],
+			["Mask outline (F7)", func() -> void: get_tree().call_group("desktop_mode", "toggle_mask_debug")]]:
+		var wb := Button.new()
+		wb.text = entry[0]
+		wb.pressed.connect(entry[1])
+		wrow.add_child(wb)
 	_appeal_label = Label.new()
 	_appeal_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_appeal_label.modulate = Color(1, 1, 1, 0.8)
@@ -252,6 +300,28 @@ func _build_debug(col: VBoxContainer) -> void:
 	freeze.toggle_mode = true
 	freeze.toggled.connect(func(on: bool) -> void: TimeSystem.frozen = on)
 	trow2.add_child(freeze)
+	var srow := HBoxContainer.new()
+	_debug_box.add_child(srow)
+	_sleep_pick = OptionButton.new()
+	srow.add_child(_sleep_pick)
+	for entry in [["Bed", false, false], ["Wake", false, true], ["All to bed", true, false], ["All wake", true, true]]:
+		var sb := Button.new()
+		sb.text = entry[0]
+		var everyone: bool = entry[1]
+		var wake: bool = entry[2]
+		sb.pressed.connect(func() -> void:
+			var who: Person = null
+			if not everyone:
+				if _sleep_pick.selected < 0:
+					return
+				who = _sleep_pick.get_item_metadata(_sleep_pick.selected) as Person
+				if who == null or not is_instance_valid(who):
+					return
+			if wake:
+				Residents.debug_wake(who)
+			else:
+				Residents.debug_bed(who))
+		srow.add_child(sb)
 	var note := Label.new()
 	note.text = "(With the real clock on, the time snaps back to your computer's within a second.)"
 	note.modulate = Color(1, 1, 1, 0.6)
@@ -272,6 +342,7 @@ func _update_economy() -> void:
 		_economy_label.text = "Stock %d / %d %s (fill %d%%, level %d of %d)%s, money %s" % [Economy.stock, Economy.capacity(),
 			Tuning.UNIT_NAME, roundi(Economy.fill() * 100.0), _fill_level(), Tuning.STOCK_LEVELS.size(),
 			", jobs paused" if Economy.jobs_paused() else "", Economy.money_text(Economy.money)]
+		_economy_label.text += "\n" + Economy.flow_text()
 
 
 func _fill_level() -> int:
@@ -380,6 +451,22 @@ static func _hours_text(seconds: float) -> String:
 	return "%d min" % m
 
 
+## The debug drop-down of residents for "Bed" / "Wake"; rebuilt only when the people change.
+func _update_sleep_pick() -> void:
+	if _sleep_pick == null:
+		return
+	var key := ""
+	for p in Residents.people():
+		key += p.resident_id + ","
+	if key == _sleep_pick_key:
+		return
+	_sleep_pick_key = key
+	_sleep_pick.clear()
+	for p in Residents.people():
+		_sleep_pick.add_item(p.display_name)
+		_sleep_pick.set_item_metadata(_sleep_pick.item_count - 1, p)
+
+
 func _refresh() -> void:
 	if not visible:
 		return
@@ -387,6 +474,7 @@ func _refresh() -> void:
 	_update_economy()
 	if _residents_label != null:
 		_residents_label.text = Residents.debug_text() + "\nLast offer - " + Visits.last_offer
+	_update_sleep_pick()
 	_update_shop()
 	var cur := Home.current()
 	_title.text = str(cur.get("name", "Home"))

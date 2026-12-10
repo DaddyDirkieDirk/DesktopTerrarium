@@ -15,6 +15,10 @@ signal period_changed(period: int)
 ## A named moment of the day was passed: "midnight", "dawn", "noon" or "dusk".
 signal event_fired(event: String)
 
+## The clock was set, skipped or loaded rather than ticking on (debug, a save, the real clock catching up):
+## anything that scheduled itself by the clock must work out its timer again.
+signal clock_jumped
+
 enum Period { NIGHT, DAWN, DAY, DUSK }
 
 const PERIOD_NAMES := ["night", "dawn", "daytime", "dusk"]
@@ -79,7 +83,10 @@ func _sync_real() -> void:
 	var f := (float(t["hour"]) * 3600.0 + float(t["minute"]) * 60.0 + float(t["second"])) / 86400.0
 	if f < day_fraction - 0.5:
 		day_count += 1  # midnight passed
+	var off := fposmod(f - day_fraction + 0.5, 1.0) - 0.5
 	day_fraction = f
+	if absf(off) > 120.0 / 86400.0:  # more than two minutes off: not just the clock ticking
+		clock_jumped.emit()
 
 
 func _on_settings_changed() -> void:
@@ -132,6 +139,16 @@ func cycle_speed() -> void:
 	speed_changed.emit()
 
 
+## Real seconds until the clock reaches day fraction `target` (the next time, never 0): a day is `day_minutes` real
+## minutes divided by the speed in game mode, and a real day in real-clock mode (speed does not move that clock).
+func real_seconds_until(target: float) -> float:
+	var ahead := fposmod(target - day_fraction, 1.0)
+	if ahead <= 0.0:
+		ahead = 1.0
+	var day_seconds := 86400.0 if Settings.real_clock() else Settings.day_minutes() * 60.0 / speed()
+	return ahead * day_seconds
+
+
 func speed() -> float:
 	return Tuning.SPEEDS[speed_index]
 
@@ -162,12 +179,14 @@ func debug_set_hour(hour: float) -> void:
 	day_fraction = clampf(hour / 24.0, 0.0, 0.9999)
 	_checked_fraction = day_fraction
 	_check_events()
+	clock_jumped.emit()
 
 
 ## Skips `hours` forward; the events and periods passed are announced.
 func debug_skip_hours(hours: float) -> void:
 	_move(hours / 24.0)
 	_check_events()
+	clock_jumped.emit()
 
 
 # ------------------------------------------------------------------ saving
@@ -191,3 +210,4 @@ func set_state(d: Dictionary) -> void:
 	if Settings.real_clock():
 		_sync_real()
 	speed_changed.emit()
+	clock_jumped.emit()

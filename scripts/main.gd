@@ -48,6 +48,8 @@ func _ready() -> void:
 	if loaded:
 		var offline := _catch_up_offline()
 		message = message if offline == "" else (offline if message == "" else message + "\n" + offline)
+		Animals.place_all_by_clock()
+		Residents.place_all_by_clock()  # the clock may have moved on while the game was closed
 	else:
 		_terrarium.new_island(randi() % 2000000000)
 		if message == "":

@@ -126,6 +126,56 @@ func debug_place(def_id: String) -> Worksite:
 	return place(def_id, "debug%d" % _debug_n)
 
 
+## Every light the worksites give (see Worksite.light_source): [{"pos", "radius", "glow", "on"}]. For night lighting later.
+func light_sources() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for ws in instances:
+		var l := ws.light_source()
+		if not l.is_empty():
+			out.append(l)
+	return out
+
+
+## Debug: every campfire is lit (COOKING) or put out (IDLE).
+func debug_set_campfire(cooking: bool) -> void:
+	for ws in instances:
+		if ws.behaviour() == "campfire":
+			ws.state["cooking"] = cooking
+			ws.refresh_views()
+
+
+## Debug: every mushroom log jumps to growth stage `stage` (the last stage = ready to pick).
+func debug_set_mushroom_stage(stage: int) -> void:
+	for ws in instances:
+		if ws.behaviour() == "mushrooms":
+			ws.debug_set_stage(stage)
+
+
+## Debug: one of every worksite def that has none yet (for a made-up owner), to see them all and test clustering.
+func debug_place_all() -> void:
+	for id in defs:
+		if count_of(str(id)) == 0:
+			debug_place(str(id))
+
+
+## Debug: whatever can be collected is ready now (logs at the last stage, hives full, crops grown, coops lay eggs, fires lit).
+func debug_force_ready() -> void:
+	for ws in instances:
+		match ws.behaviour():
+			"mushrooms":
+				ws.debug_set_stage(3)
+			"collect":
+				ws.state["fill"] = float(ws.def.get("collect", {}).get("fill_seconds", 180.0))
+			"coop":
+				ws.lay_eggs(Animals.count_at(ws))
+			"campfire":
+				ws.state["cooking"] = true
+			_:
+				ws.advance(100000.0)
+		ws.refresh_views()
+	changed.emit()
+
+
 func debug_remove_all() -> void:
 	for ws in instances.duplicate():
 		if ws.owner.begins_with("debug"):
@@ -158,11 +208,14 @@ func prune_orphans() -> void:
 
 
 func reset_scene() -> void:
+	Animals.clear_all()
 	for ws in instances:
 		_free_views(ws)
 		if terrarium != null:
 			for c in ws.cells:
 				terrarium.map.occ.clear_occupant(c)
+				if bool(ws.def.get("blocks", true)):
+					terrarium.map.set_blocked(c, false)
 			terrarium.map.occ.remove_tag(ws.stand, Occupancy.Tag.STAND)
 	instances.clear()
 	_vacant.clear()
@@ -173,6 +226,8 @@ func _remove(ws: Worksite) -> void:
 	instances.erase(ws)
 	for c in ws.cells:
 		terrarium.map.occ.clear_occupant(c)
+		if bool(ws.def.get("blocks", true)):
+			terrarium.map.set_blocked(c, false)
 	terrarium.map.occ.remove_tag(ws.stand, Occupancy.Tag.STAND)
 	_free_views(ws)
 	_vacant[ws.id] = {"tile": ws.tile, "o": ws.orientation}
@@ -286,6 +341,9 @@ func _create(def_id: String, owner: String, tile: Vector2i, o: int, stand: Vecto
 		if sw != null:
 			terrarium.remove_weed(sw)
 		map.occ.add_tag(stand, Occupancy.Tag.STAND)
+	if bool(ws.def.get("blocks", true)):  # a blocking object (the campfire): walkers go round it
+		for c in cells:
+			map.set_blocked(c, true)
 	instances.append(ws)
 	_placements += 1
 	_vacant.erase(def_id)
@@ -295,11 +353,34 @@ func _create(def_id: String, owner: String, tile: Vector2i, o: int, stand: Vecto
 	return ws
 
 
+## The canvases of the upright objects (island-local rects, padded by Tuning.MASK_PAD) for the click-through window shape: art that
+## sticks out past the island's hull (a tall coop at the edge, flames above a fire) must stay clickable and visible.
+## A def may list a bigger drawing than its body in `mask_extra: {"size": [w, h], "pivot": [x, y]}` (the campfire's flames).
+func mask_rects() -> Array[Rect2]:
+	var out: Array[Rect2] = []
+	for ws in instances:
+		if ws.layer() != "object" or ws.views.is_empty():
+			continue
+		var pos: Vector2 = (ws.views[0] as Node2D).position
+		var rects: Array = [[ws.def.get("canvas", [16, 16]), ws.def.get("pivot", [8, 12])]]
+		var extra: Dictionary = ws.def.get("mask_extra", {})
+		if not extra.is_empty():
+			rects.append([extra.get("size", [16, 32]), extra.get("pivot", [8, 28])])
+		for e in rects:
+			var size := Vector2(float(e[0][0]), float(e[0][1]))
+			var pivot := Vector2(float(e[1][0]), float(e[1][1]))
+			out.append(Rect2(pos - pivot, size).grow(Tuning.MASK_PAD))
+	return out
+
+
 func _spawn_views(ws: Worksite) -> void:
 	if ws.layer() == "object":
 		var b := WorksiteBody.new()
 		b.ws = ws
-		b.position = terrarium.map.anchor(ws.cells[0])
+		var mid := Vector2.ZERO  # the middle of the footprint (a 1x1 object: its own tile)
+		for c in ws.cells:
+			mid += terrarium.map.anchor(c)
+		b.position = mid / float(ws.cells.size())
 		terrarium._entities.add_child(b)
 		ws.views.append(b)
 		return

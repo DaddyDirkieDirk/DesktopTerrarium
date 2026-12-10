@@ -13,6 +13,8 @@ extends Node
 signal changed
 ## The hidden island appeal changed (a service worker went on or off duty).
 signal appeal_changed(value: float)
+## Someone went into the building, came out, fell asleep or woke up: what the windows show may have changed.
+signal occupancy_changed
 
 const PATH := "res://content/residents/residents.json"
 const JOBS_PATH := "res://content/residents/jobs.json"
@@ -312,13 +314,17 @@ func offline_rate(r: Resident) -> float:
 	var job := job_for(r.archetype)
 	if job.is_empty() or str(job.get("kind", "")) != "resource":
 		return 0.0
+	# A coop's output is set by the hens, not by how fast the collector works: one day's laying per game day.
+	for ws in Worksites.instances:
+		if ws.owner == r.archetype and ws.behaviour() == "coop":
+			return float(ws.daily_units()) / maxf(Settings.day_minutes() * 60.0, 1.0)
 	var cycle: float
 	if r is Cat:
 		cycle = (Tuning.FISH_WAIT_MIN + Tuning.FISH_WAIT_MAX) * 0.5 + Tuning.FISH_BITE_SECONDS
 	else:
 		var c: Array = job.get("cycle", [20, 40])
 		cycle = (float(c[0]) + float(c[1])) * 0.5 + Tuning.OFFLINE_CYCLE_OVERHEAD
-	var active: float = Tuning.OFFLINE_ACTIVE_SHARE.get(str(archetype(r.archetype).get("chronotype", "any")), 1.0)
+	var active := Schedule.active_share(str(archetype(r.archetype).get("chronotype", "any")))
 	return float(job.get("yield", 1)) / maxf(cycle, 1.0) * Tuning.OFFLINE_WORK_FRACTION * active
 
 
@@ -377,6 +383,8 @@ func debug_text() -> String:
 		per_hour += rate
 		lines.append("%s: %s, carries %d/%d, offline %.1f/h%s" % [m.display_name, job_summary(m.archetype),
 			m.carry, m.carry_capacity(), rate, ", on break" if m is Person and (m as Person)._resting else ""])
+		if m is Person:
+			lines.append("   sleep: %s" % sleep_text(m as Person))
 	lines.append("Offline total %.1f %s/h at full efficiency; away time counts x%.2f, at most %d h." % [per_hour, Tuning.UNIT_NAME,
 		Tuning.OFFLINE_EFFICIENCY, int(Tuning.OFFLINE_CAP_SECONDS / 3600.0)])
 	return "\n".join(lines)
@@ -434,13 +442,24 @@ func adopt(p: Person) -> void:
 	if p.archetype == "" or not pool.has(p.archetype):
 		p.archetype = random_archetype(_rng)
 	p.resident_id = _new_id()
+	roll_sleep_offsets(p)
 	register(p)
+	p._schedule_next()
 	p.start_wandering()
 	p.queue_redraw()
 
 
-## A new resident standing at `pos` (island-local).
-func spawn_person(vname: String, hue: float, arch: String, pos: Vector2, id := "", look := "", carried := 0, leaving := false) -> Person:
+## Picks the resident's own bed and wake offsets (clock minutes) from a generator seeded by the island and their id, so
+## the same resident on the same island always gets the same ones. Saved with them afterwards.
+func roll_sleep_offsets(p: Person) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([terrarium.island_seed if terrarium != null else 0, p.resident_id, "sleep"])
+	p.bed_offset = rng.randf_range(-Tuning.SLEEP_BED_OFFSET, Tuning.SLEEP_BED_OFFSET)
+	p.wake_offset = rng.randf_range(-Tuning.SLEEP_WAKE_OFFSET, Tuning.SLEEP_WAKE_OFFSET)
+
+
+## A new resident standing at `pos` (island-local). `offsets` = the saved [bed, wake] sleep offsets, if any.
+func spawn_person(vname: String, hue: float, arch: String, pos: Vector2, id := "", look := "", carried := 0, leaving := false, offsets := []) -> Person:
 	var p := Person.new()
 	p.terrarium = terrarium
 	p.display_name = vname
@@ -452,6 +471,11 @@ func spawn_person(vname: String, hue: float, arch: String, pos: Vector2, id := "
 	p.position = pos
 	p.carry = carried
 	p.asked_to_leave = leaving
+	if offsets.size() == 2:
+		p.bed_offset = float(offsets[0])
+		p.wake_offset = float(offsets[1])
+	else:
+		roll_sleep_offsets(p)
 	terrarium._entities.add_child(p)
 	register(p)
 	p.start_wandering()
@@ -517,8 +541,10 @@ func set_state(d: Dictionary) -> void:
 			if c == IslandMap.NO_CELL:
 				continue
 			at = terrarium.map.anchor(c)
-		spawn_person(str(r.get("name", "Resident")), float(r.get("hue", 0.5)), str(r.get("archetype", "")), at,
-			str(r.get("id", "")), str(r.get("look", "")), int(r.get("carry", 0)), bool(r.get("leaving", false)))
+		var offs: Array = [float(r["bed_offset"]), float(r["wake_offset"])] if r.has("bed_offset") and r.has("wake_offset") else []
+		var person := spawn_person(str(r.get("name", "Resident")), float(r.get("hue", 0.5)), str(r.get("archetype", "")), at,
+			str(r.get("id", "")), str(r.get("look", "")), int(r.get("carry", 0)), bool(r.get("leaving", false)), offs)
+		person.place_by_clock()  # whoever's bedtime it is starts in bed (no walk there is simulated)
 	changed.emit()
 	Worksites.prune_orphans()
 
@@ -562,6 +588,56 @@ func pick_look(rng: RandomNumberGenerator) -> String:
 func look_for_name(vname: String) -> String:
 	var all := looks()
 	return "" if all.is_empty() else str(all[absi(vname.hash()) % all.size()])
+
+
+# ------------------------------------------------------------------ sleep and the windows
+
+func notify_occupancy() -> void:
+	occupancy_changed.emit()
+
+
+## On launch (and after the clock moved while the game was closed): everyone is in bed or up as the clock says.
+func place_all_by_clock() -> void:
+	for p in people():
+		p.place_by_clock()
+
+
+## True if someone is awake inside the building and it is not full daylight (night, dusk, dawn): the windows are lit.
+## `who` (an archetype id) asks about one resident only.
+func lit_inside(who := "") -> bool:
+	if TimeSystem.daylight() >= Tuning.WINDOW_LIT_MAX_DAYLIGHT:
+		return false
+	for p in people():
+		if p.is_awake_inside() and (who == "" or p.archetype == who):
+			return true
+	return false
+
+
+## True if someone is asleep inside (`who`: one archetype only).
+func asleep_inside(who := "") -> bool:
+	for p in people():
+		if p.is_asleep_inside() and (who == "" or p.archetype == who):
+			return true
+	return false
+
+
+## "day  bed 22:12  wake 06:41  (+12 / +11 min)  ASLEEP_INSIDE" for the debug panel.
+func sleep_text(p: Person) -> String:
+	return "%s  bed %s  wake %s  (offsets %+.0f / %+.0f min)  %s" % [str(archetype(p.archetype).get("chronotype", "any")),
+		Schedule.clock_text(p.bed_time()), Schedule.clock_text(p.wake_time()), p.bed_offset, p.wake_offset, p.sleep_state_name()]
+
+
+## Debug: bedtime or wake time now, for one resident or (null) for everyone.
+func debug_bed(p: Person = null) -> void:
+	for m in people():
+		if p == null or m == p:
+			m.debug_bed()
+
+
+func debug_wake(p: Person = null) -> void:
+	for m in people():
+		if p == null or m == p:
+			m.debug_wake()
 
 
 ## Debug: why each pool entry can or cannot be offered right now.
