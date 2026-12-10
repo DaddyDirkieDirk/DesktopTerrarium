@@ -201,6 +201,8 @@ func _restore() -> bool:
 
 func _enter(s: State) -> void:
 	state = s
+	if s != State.WALK_TO_SPOT and s != State.FISH and s != State.REACT:
+		release_fish_spot()
 	_bite_timer.stop()
 	_bite_t = 0.0
 	match s:
@@ -316,7 +318,25 @@ func _go_fish() -> void:
 	if spot.is_empty():
 		_enter(State.IDLE)  # no reachable cliff edge right now
 	else:
+		_fish_cell = spot["cell"]  # claimed in Terrarium.cat_edge_spot
 		_walk_to_spot(spot, State.FISH)
+
+
+## The fishing spot she holds (see Terrarium.claim_fishing_spot): released when she stops fishing.
+var _fish_cell := Vector2i(-1, -1)
+
+
+func release_fish_spot() -> void:
+	if _fish_cell != Vector2i(-1, -1):
+		terrarium.map.occ.release(_fish_cell, Terrarium.CAT_CLAIM)
+		_fish_cell = Vector2i(-1, -1)
+
+
+## After loading a save in the middle of a fishing session: she holds the spot she stands on.
+func reclaim_fish_spot() -> void:
+	if state == State.FISH:
+		_fish_cell = terrarium.pos_to_cell(position)
+		terrarium.map.occ.claim(_fish_cell, Terrarium.CAT_CLAIM)
 
 
 func _go_nap() -> void:

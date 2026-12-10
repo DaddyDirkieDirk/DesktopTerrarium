@@ -1,7 +1,7 @@
 class_name IslandGenerator
 extends RefCounted
 ## Builds the starting island from a seed. The same seed always gives the same
-## plants, rocks, flower patches and grass tufts (creature wander offsets are the
+## weeds, rocks, flower patches and lanterns (creature wander offsets are the
 ## only non-seeded part, and they move anyway).
 ## Only starter species are used, so a save's island does not depend on the journal.
 
@@ -10,19 +10,19 @@ static func generate(seed_value: int, island: Terrarium) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value
 
-	var cells := island.free_plant_cells()
+	var cells := island.free_weed_cells()
 	_shuffle(rng, cells)
 
-	# Plants at mixed growth stages.
-	var plant_pool := island.starter_species(SpeciesData.Kind.PLANT)
+	# Weeds at mixed growth stages.
+	var weed_pool := island.starter_species(SpeciesData.Kind.WEED)
 	var land := island.map.land_cells.size()
-	var count := rng.randi_range(roundi(land * Tuning.INITIAL_PLANTS_MIN_FRAC), roundi(land * Tuning.INITIAL_PLANTS_MAX_FRAC))
+	var count := rng.randi_range(roundi(land * Tuning.INITIAL_WEEDS_MIN_FRAC), roundi(land * Tuning.INITIAL_WEEDS_MAX_FRAC))
 	for i in count:
-		if plant_pool.is_empty() or cells.is_empty():
+		if weed_pool.is_empty() or cells.is_empty():
 			break
-		var sp := pick_weighted(rng, plant_pool)
+		var sp := pick_weighted(rng, weed_pool)
 		# Keep fresh islands free of accidental discoveries: skip cells that put this
-		# plant next to its combination partner.
+		# weed next to its combination partner.
 		var idx := -1
 		for j in cells.size():
 			if not island.would_trigger_combo(sp, cells[j]):
@@ -40,6 +40,7 @@ static func generate(seed_value: int, island: Terrarium) -> void:
 		})
 
 	_scatter_decor(rng, island, cells)
+	_place_lanterns(rng, island)
 	# A few critters.
 	var creature_pool := island.starter_species(SpeciesData.Kind.CREATURE)
 	for i in Tuning.INITIAL_CREATURES:
@@ -94,17 +95,17 @@ static func _next_obstacle_cell(island: Terrarium, cells: Array[Vector2i]) -> Ve
 	return IslandMap.NO_CELL
 
 
-## Fresh rocks, flower patches and grass tufts for an island whose plants are already placed
+## Fresh rocks and flower patches for an island whose weeds are already placed
 ## (used when an old save is migrated onto a new island shape).
 static func scatter_decor(seed_value: int, island: Terrarium) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value + 101
-	var cells := island.free_plant_cells()
+	var cells := island.free_weed_cells()
 	_shuffle(rng, cells)
 	_scatter_decor(rng, island, cells)
 
 
-## Rocks and flower patches take up a cell (and block walking); grass tufts do not.
+## Rocks and flower patches take up a cell (and block walking).
 static func _scatter_decor(rng: RandomNumberGenerator, island: Terrarium, cells: Array[Vector2i]) -> void:
 	var land := island.map.land_cells.size()
 	for kind in ["rock", "flower"]:
@@ -114,7 +115,26 @@ static func _scatter_decor(rng: RandomNumberGenerator, island: Terrarium, cells:
 			if c == IslandMap.NO_CELL:
 				break
 			island.add_decor(kind, c, rng.randi_range(0, 99))
-	for i in roundi(land * Tuning.INITIAL_TUFTS_FRAC):
-		var c: Vector2i = island.map.land_cells[rng.randi_range(0, land - 1)]
-		if not island.is_reserved(c):
-			island.add_decor("tuft", c, rng.randi_range(0, 99))
+
+
+## Lamp posts: first along the walkway ring around the home and dock, then anywhere valid, spread out.
+## Everything goes through IslandMap.can_place, so a lantern never lands on a tag, plot or other object.
+static func _place_lanterns(rng: RandomNumberGenerator, island: Terrarium) -> void:
+	var land := island.map.land_cells.size()
+	var want := clampi(roundi(float(land) / Tuning.LANTERN_PER_CELLS), Tuning.LANTERN_MIN, Tuning.LANTERN_MAX)
+	var ring := island.map.ring_cells()
+	_shuffle(rng, ring)
+	var rest: Array[Vector2i] = island.map.land_cells.duplicate()
+	_shuffle(rng, rest)
+	for pool in [ring, rest]:
+		for c in pool:
+			if island.lanterns.size() >= want:
+				return
+			var far := true
+			for l in island.lanterns:
+				var d: Vector2i = (l.cell - c).abs()
+				if maxi(d.x, d.y) < Tuning.LANTERN_GAP:
+					far = false
+					break
+			if far:
+				island.add_lantern(c)

@@ -1,7 +1,7 @@
 extends Node
 ## Shared wind. Publishes the wind as global shader parameters (read by shaders/sway.gdshader)
-## and advances the wind clock. Everything else about the sway (gust wave, per-plant phase)
-## is computed on the GPU, so there is no per-plant script work.
+## and advances the wind clock. Everything else about the sway (gust wave, per-weed phase)
+## is computed on the GPU, so there is no per-weed script work.
 ##
 ## While `enabled`, a tiny invisible redraw every frame keeps the window repainting at the
 ## ambient frame rate (Godot would otherwise skip frames where nothing changed).
@@ -119,7 +119,7 @@ func touch(island_pos: Vector2, dir: Vector2, strength: float) -> void:
 	_refresh()
 
 
-## The material for a kind of decor or a plant shape (a key of Tuning.SWAY), or null if it
+## The material for a kind of decor or a weed shape (a key of Tuning.SWAY), or null if it
 ## does not sway. Kinds with the same numbers share one material, so drawing stays batched.
 func material_for(key: String) -> ShaderMaterial:
 	var cfg: Dictionary = Tuning.SWAY.get(key, {})

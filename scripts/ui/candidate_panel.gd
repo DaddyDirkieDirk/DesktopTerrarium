@@ -96,6 +96,11 @@ func _open(v: Person) -> void:
 	_text.text = "Job: %s\nLikes: %s\n%s" % [Residents.job_summary(v.archetype),
 		", ".join(likes) if not likes.is_empty() else "nothing in particular",
 		str(e.get("description", ""))]
+	var note := Worksites.no_space_note(v.archetype)
+	if note != "":
+		_text.text += "
+
+" + note
 	_show_choice()
 	visible = true
 

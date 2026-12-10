@@ -168,7 +168,7 @@ func _area(poly: PackedVector2Array) -> float:
 
 
 ## Drag the island itself to move the window: hold the right or middle mouse button on it, or hold Alt
-## and drag with the left one. (A plain left press is for the tools, plants and characters.) Over the
+## and drag with the left one. (A plain left press is for the tools, weeds and characters.) Over the
 ## dock and the panels the buttons keep working as they are.
 func _input(event: InputEvent) -> void:
 	if not desktop or _dragging:

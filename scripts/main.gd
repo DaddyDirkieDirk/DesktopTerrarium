@@ -51,7 +51,7 @@ func _ready() -> void:
 	else:
 		_terrarium.new_island(randi() % 2000000000)
 		if message == "":
-			message = "Welcome! Your island is growing on its own. Water a plant to help it along."
+			message = "Welcome! Your island is growing on its own. Water a weed to help it along."
 	if message != "":
 		_hud.show_toast(message, 6.0 if SaveSystem.notice == "" else 10.0)
 
@@ -89,7 +89,7 @@ func _set_fast(fast: bool) -> void:
 	Engine.max_fps = Wind.idle_fps() if (not fast or Wind.paused) else Tuning.INTERACTIVE_FPS
 
 
-## Plants grow and spawn for the time the game was closed (capped, at reduced rate).
+## Weeds grow and spawn for the time the game was closed (capped, at reduced rate).
 func _catch_up_offline() -> String:
 	var away := Time.get_unix_time_from_system() - SaveSystem.saved_at
 	if SaveSystem.saved_at <= 0.0 or away < Tuning.OFFLINE_MIN_NOTICE:

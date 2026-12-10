@@ -35,6 +35,16 @@
 	"people.spaceman.idle": {"file": "characters/spaceman/spr_spaceman.png", "frame": [16, 16], "columns": 8, "start": 0, "frames": 4, "fps": 4, "loop": true, "pivot": [8, 15], "scale": 1, "footprint": [1, 1]},
 	"people.spaceman.walk": {"file": "characters/spaceman/spr_spaceman.png", "frame": [16, 16], "columns": 8, "start": 4, "frames": 12, "fps": 12, "loop": true, "pivot": [8, 15], "scale": 1, "footprint": [1, 1]},
 	"people.spaceman.other": {"file": "characters/spaceman/spr_spaceman.png", "frame": [16, 16], "columns": 8, "start": 16, "frames": 1, "fps": 0, "loop": true, "pivot": [8, 15], "scale": 1, "footprint": [1, 1]},
+	"people.beekeeper.idle": {"file": "characters/beekeeper/beekeeper_placeholder.png", "frame": [16, 16], "columns": 8, "start": 0, "frames": 4, "fps": 4, "loop": true, "pivot": [8, 15], "scale": 1, "footprint": [1, 1]},
+	"people.beekeeper.walk": {"file": "characters/beekeeper/beekeeper_placeholder.png", "frame": [16, 16], "columns": 8, "start": 4, "frames": 12, "fps": 12, "loop": true, "pivot": [8, 15], "scale": 1, "footprint": [1, 1]},
+	"people.beekeeper.work": {"file": "characters/beekeeper/beekeeper_placeholder.png", "frame": [16, 16], "columns": 8, "start": 16, "frames": 4, "fps": 6, "loop": true, "pivot": [8, 15], "scale": 1, "footprint": [1, 1]},
+	"people.beekeeper.rest": {"file": "characters/beekeeper/beekeeper_placeholder.png", "frame": [16, 16], "columns": 8, "start": 20, "frames": 2, "fps": 2, "loop": true, "pivot": [8, 15], "scale": 1, "footprint": [1, 1]},
+	"people.beekeeper.sleep": {"file": "characters/beekeeper/beekeeper_placeholder.png", "frame": [16, 16], "columns": 8, "start": 22, "frames": 2, "fps": 2, "loop": true, "pivot": [8, 15], "scale": 1, "footprint": [1, 1]},
+	"people.beekeeper.react": {"file": "characters/beekeeper/beekeeper_placeholder.png", "frame": [16, 16], "columns": 8, "start": 24, "frames": 2, "fps": 4, "loop": true, "pivot": [8, 15], "scale": 1, "footprint": [1, 1]},
+	"people.beekeeper.other": {"file": "characters/beekeeper/beekeeper_placeholder.png", "frame": [16, 16], "columns": 8, "start": 20, "frames": 1, "fps": 0, "loop": true, "pivot": [8, 15], "scale": 1, "footprint": [1, 1]},
+	"worksites.beehive": {"file": "worksites/beehive.png", "frame": [16, 16], "columns": 2, "start": 0, "frames": 2, "fps": 0, "loop": true, "pivot": [8, 12], "scale": 1, "footprint": [1, 1], "anchor": [8, 16]},
+	"worksites.beehive.bees": {"file": "worksites/beehive_bees.png", "frame": [16, 16], "columns": 4, "start": 0, "frames": 4, "fps": 6, "loop": true, "pivot": [8, 12], "scale": 1, "footprint": [1, 1], "anchor": [8, 16]},
+	"props.smoker": {"file": "props/smoker.png", "frame": [16, 16], "columns": 1, "start": 0, "frames": 1, "fps": 0, "loop": true, "pivot": [8, 15], "scale": 1, "footprint": [1, 1]},
 	"home.tent": {"file": "buildings/spr_shop_01.png", "frame": [64, 64], "columns": 1, "start": 0, "frames": 1, "fps": 0, "loop": true, "pivot": [32, 48], "scale": 1, "footprint": [4, 4], "anchor": [32, 48]}
 	}
 }

@@ -30,6 +30,7 @@ SaveSystem="*res://scripts/autoload/save_system.gd"
 Sfx="*res://scripts/autoload/sfx.gd"
 Art="*res://scripts/autoload/art.gd"
 Wind="*res://scripts/autoload/wind.gd"
+Worksites="*res://scripts/autoload/worksites.gd"
 
 [display]
 

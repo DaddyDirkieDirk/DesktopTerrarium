@@ -104,12 +104,20 @@ func entry_name(id: String) -> String:
 
 ## The resident's job as a Dictionary: the job's data with the resident's own overrides applied. Includes
 ## "id". Empty if the resident has none.
-func job_for(id: String) -> Dictionary:
+## A job with `by_spot` (fishing) has different numbers per kind of spot ("cliff" or "dock"): `spot_kind` picks
+## them; empty = the resident's own preference ("spot_preference" in residents.json: dock, cliff or any; any
+## counts as dock, the richer one). The resident's own overrides win over both.
+func job_for(id: String, spot_kind := "") -> Dictionary:
 	var e := archetype(id)
 	var jid := str(e.get("job", ""))
 	if not jobs.has(jid):
 		return {}
 	var j: Dictionary = (jobs[jid] as Dictionary).duplicate()
+	var by: Dictionary = j.get("by_spot", {})
+	if not by.is_empty():
+		if spot_kind == "":
+			spot_kind = "cliff" if str(e.get("spot_preference", "any")) == "cliff" else "dock"
+		j.merge(by.get(spot_kind, {}), true)
 	var over: Dictionary = e.get("job_overrides", {})
 	for k in over:
 		j[k] = over[k]
@@ -218,6 +226,7 @@ func release(p: Person) -> void:
 	set_on_duty(p, 0.0)
 	declined[p.archetype] = Visits.bus_count
 	unregister(p)
+	Worksites.remove_owner(p.archetype)
 	p.asked_to_leave = false
 	p.role = Person.Role.VISITOR
 	p.stay_left = 0.0
@@ -304,7 +313,7 @@ func offline_rate(r: Resident) -> float:
 	if job.is_empty() or str(job.get("kind", "")) != "resource":
 		return 0.0
 	var cycle: float
-	if str(job.get("driver", "")) == "cat":
+	if r is Cat:
 		cycle = (Tuning.FISH_WAIT_MIN + Tuning.FISH_WAIT_MAX) * 0.5 + Tuning.FISH_BITE_SECONDS
 	else:
 		var c: Array = job.get("cycle", [20, 40])
@@ -377,6 +386,9 @@ func debug_text() -> String:
 func register(r: Resident) -> void:
 	if not members.has(r):
 		members.append(r)
+		# Someone whose job needs a worksite (a farm plot ...) gets it placed now, or already has it from the save.
+		if r is Person and (r as Person).role == Person.Role.RESIDENT:
+			Worksites.ensure_for(r.archetype)
 		changed.emit()
 
 
@@ -458,6 +470,7 @@ func debug_add(arch := "") -> void:
 
 func debug_clear() -> void:
 	reset_scene()
+	Worksites.prune_orphans()
 
 
 # ------------------------------------------------------------------ scene reset, saving
@@ -507,6 +520,7 @@ func set_state(d: Dictionary) -> void:
 		spawn_person(str(r.get("name", "Resident")), float(r.get("hue", 0.5)), str(r.get("archetype", "")), at,
 			str(r.get("id", "")), str(r.get("look", "")), int(r.get("carry", 0)), bool(r.get("leaving", false)))
 	changed.emit()
+	Worksites.prune_orphans()
 
 
 ## The cat's saved state from a whole save dictionary (`residents.cat`), or empty.
@@ -568,7 +582,7 @@ func offer_report() -> String:
 
 
 ## Debug: pretend the game was closed for `hours` of real time (the efficiency and the maximum duration apply);
-## production only - plants and the clock are not moved. Returns the welcome-back text.
+## production only - weeds and the clock are not moved. Returns the welcome-back text.
 func debug_offline(hours: float) -> String:
 	var counted := minf(hours * 3600.0, Tuning.OFFLINE_CAP_SECONDS) * Tuning.OFFLINE_EFFICIENCY
 	var text := offline_text(simulate_offline(counted))

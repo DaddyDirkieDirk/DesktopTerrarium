@@ -32,6 +32,20 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		print("F8: preview island (saving disabled until restart)")
 
 
+	if k != null and k.pressed and not k.echo and k.keycode == KEY_F11:
+		new_game_overwrite()
+
+
+## F11: throw the current game away. Deletes the save (nothing is written again on the way out) and restarts the game,
+## which then starts a brand-new island and writes it as the new save. Every autoload starts clean that way.
+func new_game_overwrite() -> void:
+	SaveSystem.saving_disabled = true
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(SaveSystem.path))
+	print("F11: save deleted, restarting with a new island")
+	OS.create_process(OS.get_executable_path(), OS.get_cmdline_args())
+	get_tree().quit()
+
+
 func set_shown(on: bool) -> void:
 	visible = on
 	if on:
@@ -60,17 +74,18 @@ func _draw() -> void:
 		var p := terrarium.cell_to_pos(c)
 		draw_line(p + Vector2(-4, -2), p + Vector2(4, 2), Color(1, 0.2, 0.2, 0.9), 1.0)
 		draw_line(p + Vector2(-4, 2), p + Vector2(4, -2), Color(1, 0.2, 0.2, 0.9), 1.0)
+	_draw_occupancy(map)
+	_draw_hover_reasons(map)
 	_draw_plots(map)
 	# Every sprite: canvas bounds (cyan), footprint on the grid (orange), sort line = bottom of the
 	# footprint (green), pivot (pink +). All from art/sprites.json, never from the PNG size.
 	var marks: Array = []  # [sheet id, island-local position of its pivot]
-	for p in terrarium.plants.values():
-		marks.append(["plants." + p.species.id, terrarium.to_local(p.global_position)])
+	for p in terrarium.weeds.values():
+		marks.append(["weeds." + p.species.id, terrarium.to_local(p.global_position)])
 	for d in terrarium.decor_nodes:
-		var dpos: Vector2 = terrarium.to_local(d.global_position)
-		if d.kind == "tuft":
-			dpos += Decor.offset_for("tuft", d.variant)
-		marks.append(["grass." + d.kind, dpos])
+		marks.append(["grass." + d.kind, terrarium.to_local(d.global_position)])
+	for l in terrarium.lanterns:
+		marks.append(["objects.lantern", terrarium.to_local(l.global_position)])
 	for cr in terrarium.creatures:
 		marks.append(["creatures." + cr.species.id, terrarium.to_local(cr.global_position)])
 	if terrarium.cat != null:
@@ -79,9 +94,11 @@ func _draw() -> void:
 		_draw_sheet_marks(str(m[0]), m[1])
 	var font := ThemeDB.fallback_font
 	var at := map.bounds.position + Vector2(2, 8)
-	var lines := ["F3 art debug  (F6 reloads art)",
+	var lines := ["F3 art debug  (F6 reloads art, F8 preview island, F11 NEW GAME: deletes save)",
 		"white tiles, yellow diagonal cut", "green walkable, red x blocked",
-		"cyan canvas, orange footprint", "green line sort line, pink + pivot"]
+		"cyan canvas, orange footprint", "green line sort line, pink + pivot",
+		"weeds %d / target %d, litter %d / cap %d" % [terrarium.weeds.size(), terrarium.weed_target(), terrarium.trash.size(), terrarium.trash_cap()],
+		"hover: can a plot / hive go here (tile = origin)?"]
 	for i in lines.size():
 		draw_string(font, at + Vector2(0, i * 7), lines[i], HORIZONTAL_ALIGNMENT_LEFT, -1, 6, Color.WHITE)
 
@@ -104,6 +121,42 @@ func _draw_sheet_marks(id: String, at: Vector2) -> void:
 			at + Vector2(-hw, 0), at + Vector2(0, -hh)]), Color(1, 0.6, 0.1, 0.9), 1.0)
 		var sort_y := top_left.y + sh.anchor.y * k
 		draw_line(Vector2(top_left.x, sort_y), Vector2(top_left.x + sh.frame.x * k, sort_y), Color(0.3, 1.0, 0.4, 0.9), 1.0)
+
+
+## The occupancy layer: a tinted diamond per occupant type (weed green, decoration grey, crop yellow,
+## worksite orange, lantern gold, other white), and one letter per interaction tag on the tile
+## (F fishing, S serving, W waiting, D door, L delivery, B bus stop, A dock approach, X activity, T worker stand).
+const OCC_COLORS := [Color(0, 0, 0, 0), Color(0.3, 0.85, 0.35, 0.35), Color(0.65, 0.65, 0.7, 0.45), Color(0.95, 0.9, 0.3, 0.45),
+	Color(1.0, 0.6, 0.15, 0.5), Color(1.0, 0.85, 0.2, 0.6), Color(1, 1, 1, 0.4), Color(0.8, 0.55, 0.3, 0.5)]
+const TAG_LETTERS := ["F", "S", "W", "D", "L", "B", "A", "X", "T"]
+
+
+## Under the mouse: the occupant and tags of the tile, and what can_place says for each worksite object there.
+func _draw_hover_reasons(map: IslandMap) -> void:
+	var c := terrarium.pos_to_cell(get_local_mouse_position())
+	if not map.is_land(c):
+		return
+	var font := ThemeDB.fallback_font
+	var lines: Array[String] = ["%s  %s" % [Occupancy.OCC_NAMES[map.occ.occupant_type(c)], str(map.occ.tag_names(c))]]
+	for id in Worksites.defs:
+		var def := Worksites.place_def(str(id))
+		for o in def["orientations"]:
+			var r := map.can_place(def, c, int(o))
+			lines.append("%s/%d: %s" % [id, o, "ok" if r["ok"] else str(r["reason"])])
+	var at := map.anchor(c) + Vector2(8, -10)
+	for i in lines.size():
+		draw_string(font, at + Vector2(0, i * 7), lines[i], HORIZONTAL_ALIGNMENT_LEFT, -1, 6, Color(1, 1, 0.6))
+
+
+func _draw_occupancy(map: IslandMap) -> void:
+	var font := ThemeDB.fallback_font
+	for c in map.occ.occupied_cells():
+		var poly := map.cell_polygon(c)
+		if poly.size() >= 3:
+			draw_colored_polygon(poly, OCC_COLORS[map.occ.occupant_type(c)])
+	for t in TAG_LETTERS.size():
+		for c in map.occ.cells_with_tag(t):
+			draw_string(font, map.anchor(c) + Vector2(-2 + t % 3 * 3, 3 - t / 3 * 3), TAG_LETTERS[t], HORIZONTAL_ALIGNMENT_LEFT, -1, 5, Color(1, 1, 1, 0.95))
 
 
 ## The two reserved plots: home footprint (orange) and entrance strip (yellow L), dock approach

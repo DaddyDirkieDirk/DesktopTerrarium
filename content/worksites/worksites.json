@@ -1,0 +1,34 @@
+{
+	"_readme": "WORKSITES: objects a job needs a place for (a farm plot, later a beehive ...). A job lists the ones it needs in jobs.json ('worksites': {\"farm_plot\": 1}); when a resident with that job moves in (or a save loads without one) the game places it with IslandMap.can_place, clustering it next to objects of the same kind. See JOBS_GUIDE.md, HOW TO ADD A WORKSITE JOB. Fields: name; job (the job it belongs to); behaviour ('crops' = a bed that is tilled, planted, watered and harvested; more behaviours need code); footprint [w, h] in tiles at orientation 0 (orientation 1 swaps it); orientations (which are allowed, 0 and/or 1); canvas [w, h] px (power of two), pivot (where the footprint centre stands on the ground, in canvas px) and anchor (the sort line), the same for every orientation; stand: tiles where the worker stands, as [dx, dy] offsets from the footprint origin at orientation 0 (swapped to [dy, dx] at orientation 1); blocks (true: walkers cannot enter its tiles; the placement then also checks the island stays connected); layer ('ground': a flat plate drawn with the island tiles, art.base per orientation; 'object': an upright object in its own sorted node, art.body = one sheet, frame 0 normal and frame 1 when ready, art.overlay = an animated overlay sheet, see overlay: fps and hide_at 'night', still when Motion is Off); behaviour 'collect' (a timed producer: collect.fill_seconds until ready, collect.yield units when tended; bonus is reserved for a later bonus from flowering weeds nearby, enabled false = not implemented); art for crops: base = one sheet id per orientation, crop = the overlay sheet (4 frames, one per growth stage) drawn on every tile; crop: stage_seconds (game seconds per growth stage), water_seconds (how long one watering lasts), dry_rate (growth speed without water, 0..1), yield_per_tile (units per ripe tile); tasks: per step a status line, a [min, max] duration in game seconds and optionally a prop (a props.<name> sheet the worker holds while doing it).",
+	"worksites": {
+		"farm_plot": {
+			"name": "Farm plot", "job": "farming", "behaviour": "crops", "layer": "ground",
+			"footprint": [2, 1], "orientations": [0, 1],
+			"canvas": [32, 32], "pivot": [16, 26], "anchor": [16, 32],
+			"stand": [[0, 1], [1, 1], [0, -1], [1, -1]],
+			"blocks": false,
+			"art": {"base": ["worksites.farm_plot.h", "worksites.farm_plot.v"], "crop": "worksites.farm_plot.crop"},
+			"crop": {"stage_seconds": 20, "water_seconds": 90, "dry_rate": 0.25, "yield_per_tile": 2},
+			"tasks": {
+				"till": {"status": "Tilling the plot", "duration": [6, 10]},
+				"plant": {"status": "Planting seeds", "duration": [5, 8]},
+				"water": {"status": "Watering the crops", "duration": [5, 8]},
+				"harvest": {"status": "Harvesting", "duration": [8, 12]}
+			}
+		},
+		"beehive": {
+			"name": "Beehive box", "job": "beekeeping", "behaviour": "collect", "layer": "object",
+			"footprint": [1, 1], "orientations": [0],
+			"canvas": [16, 16], "pivot": [8, 12], "anchor": [8, 16],
+			"stand": [[0, 1], [1, 0], [-1, 0], [0, -1]],
+			"blocks": false,
+			"art": {"body": "worksites.beehive", "overlay": "worksites.beehive.bees"},
+			"overlay": {"fps": 6, "hide_at": "night"},
+			"collect": {"fill_seconds": 180, "yield": 3},
+			"bonus": {"nearby": "flowering_weeds", "radius": 3, "fill_speed_per_weed": 0.0, "enabled": false},
+			"tasks": {
+				"collect": {"status": "Tending the hive", "duration": [10, 16], "prop": "smoker"}
+			}
+		}
+	}
+}

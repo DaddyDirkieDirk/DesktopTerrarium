@@ -33,7 +33,7 @@ var since_upgrade := 0.0   # play seconds since the last construction finished (
 var flags := {}
 var flag_labels := {}
 
-## Returns {"plants": n, "creatures": n}; the Terrarium sets this.
+## Returns {"weeds": n, "creatures": n}; the Terrarium sets this.
 var counts_provider := Callable()
 
 var _emit_acc := 0.0
@@ -175,7 +175,7 @@ func _count(key: String) -> int:
 	match key:
 		"residents":
 			return Residents.members.size()
-		"plants", "creatures":
+		"weeds", "creatures":
 			if counts_provider.is_valid():
 				return int((counts_provider.call() as Dictionary).get(key, 0))
 	return 0
@@ -286,7 +286,7 @@ func requirement_text(r: Dictionary) -> String:
 			return str(r["label"])
 		"hours_since_upgrade":
 			return "%.2f / %.2f h since the last upgrade" % [minf(r["have"], r["need"]), r["need"]]
-	var label: String = {"plants": "plants", "creatures": "critters", "residents": "residents"}.get(r["key"], r["key"])
+	var label: String = {"weeds": "weeds", "creatures": "critters", "residents": "residents"}.get(r["key"], r["key"])
 	return "%d / %d %s" % [mini(r["have"], r["need"]), r["need"], label]
 
 

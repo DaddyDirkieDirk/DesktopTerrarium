@@ -43,9 +43,10 @@ var pieces := {}
 ## Obstacle layer: Vector2i -> true. Walking characters treat these (and sky) as solid, and
 ## nothing spawns on them. Rocks use it now; the home building, pots and decorations too.
 var blocked := {}
-## Cells kept free of plants, decor and spawns without blocking walking: the home plot and its
-## entrance, the dock's approach and platform, and the fishing spots.
-var reserved := {}
+## What is on each tile for PLACEMENT: ground flags (building, dock, reserved plots), interaction tags
+## (fishing, serving, waiting, door, delivery, bus stop, dock approach, activity, stand) and at most one
+## occupant (weed, decoration, crop, worksite object, lantern). See Occupancy.
+var occ := Occupancy.new()
 ## Structure cells that are also blocked (the home building's footprint).
 var structure_cells := {}
 ## Land cells in a one-cell ring around the plots: never get obstacles (rocks), so there is always
@@ -70,6 +71,11 @@ var pier_approach: Array[Vector2i] = []
 var pier_platform := {}
 ## [{cell, facing, offset, pos}] cliff-edge fishing spots; `pos` is where the cat sits.
 var fish_spots: Array[Dictionary] = []
+## Every land cell that qualifies as a cliff-edge fishing spot (all are tagged FISHING_SPOT; `fish_spots` is the spread-out few).
+var fish_candidates: Array[Vector2i] = []
+## EVERY fishing spot, cliff and dock: [{cell, facing, offset, pos, kind: "cliff"|"dock"}], one per tagged tile and side.
+## Anyone with the fishing job picks from these (and claims the cell while fishing; see Terrarium.claim_fishing_spot).
+var fishing_spots: Array[Dictionary] = []
 ## Visible/clickable outline (convex hull, island-local) and the lowest point of the rock.
 var hull := PackedVector2Array()
 var bounds := Rect2()
@@ -111,7 +117,8 @@ func setup(new_mask: PackedByteArray, seed_value: int) -> void:
 	mask = new_mask
 	_nav = null  # rebuilt below, after the structures are known (the dock platform is walkable)
 	blocked.clear()
-	reserved.clear()
+	occ.clear_ground()
+	occ.clear_all_tags()
 	land_cells.clear()
 	for y in G:
 		for x in G:
@@ -144,8 +151,9 @@ func is_walkable(c: Vector2i) -> bool:
 	return is_floor(c) and not blocked.has(c)
 
 
+## Kept free of weeds, decor and objects: the home plot, its entrance strip, the dock and ANY interaction tag.
 func is_reserved(c: Vector2i) -> bool:
-	return reserved.has(c)
+	return occ.is_excluded(c)
 
 
 ## Marks a cell as an obstacle (or clears it). Keeps pathfinding in step.
@@ -331,7 +339,7 @@ func walkable_at(p: Vector2) -> bool:
 
 
 ## Where things stand in a cell: its centre, or for a diagonal the middle of its land half,
-## so plants, creatures and path waypoints never sit over the cut-away sky.
+## so weeds, creatures and path waypoints never sit over the cut-away sky.
 func anchor(c: Vector2i) -> Vector2:
 	var cut := diag_cut(c)
 	var p := cell_to_pos(c)
@@ -482,6 +490,14 @@ func set_layout(layout: Dictionary) -> void:
 	waiting_cells.clear()
 	for w in layout["waiting"]:
 		waiting_cells.append(IslandPlots.layout_cell(home_cell, w))
+	# Working tiles move with the stage, so their tags are rewritten.
+	for t in [Occupancy.Tag.DOOR, Occupancy.Tag.SERVING, Occupancy.Tag.WAITING, Occupancy.Tag.DELIVERY]:
+		occ.clear_tag(t)
+	occ.add_tag(door_cell, Occupancy.Tag.DOOR)
+	occ.add_tag(entrance, Occupancy.Tag.DELIVERY)
+	occ.add_tag(serving_cell, Occupancy.Tag.SERVING)
+	for w in waiting_cells:
+		occ.add_tag(w, Occupancy.Tag.WAITING)
 
 
 ## Places the two plots (IslandPlots finds them on the mask; the island generator made sure they
@@ -509,24 +525,27 @@ func _place_structures() -> void:
 	home_cell = found["home"]
 	pier_cell = found["pier"]
 	for c in IslandPlots.home_cells(home_cell):
-		reserved[c] = true
+		occ.add_ground(c, Occupancy.F_FOOTPRINT | Occupancy.F_PLOT)
 		structure_cells[c] = true
 		set_blocked(c, true)
 	entrance_strip = IslandPlots.entrance_strip(home_cell)
 	for c in entrance_strip:
-		reserved[c] = true
+		occ.add_ground(c, Occupancy.F_PLOT)
 	set_layout(Tuning.HOME_LAYOUT_DEFAULT)
 	pier_approach = IslandPlots.pier_approach(pier_cell)
 	for c in pier_approach:
-		reserved[c] = true
+		occ.add_ground(c, Occupancy.F_PLOT)
+		occ.add_tag(c, Occupancy.Tag.DOCK_APPROACH)
 	for c in IslandPlots.pier_cells(pier_cell):
 		pier_platform[c] = true
-		reserved[c] = true
-	for c in reserved.keys():
+		occ.add_ground(c, Occupancy.F_DOCK)
+	# The bus door (where passengers step on and off) is the dock end.
+	occ.add_tag(pier_cell + Vector2i(0, IslandPlots.PIER_D), Occupancy.Tag.BUS_STOP)
+	for c in occ.ground_cells(-1):
 		for dx in range(-1, 2):
 			for dy in range(-1, 2):
 				var n: Vector2i = c + Vector2i(dx, dy)
-				if is_land(n) and not reserved.has(n):
+				if is_land(n) and not occ.has_any_ground(n):
 					keep_clear[n] = true
 
 
@@ -543,12 +562,78 @@ func ring_cells() -> Array[Vector2i]:
 ## True if an obstacle (rock, flower patch, later a pot) may go on `c`: free land, not in the
 ## plots' clear ring, and not so that it would cut the walkable island in two.
 func can_block(c: Vector2i) -> bool:
-	if not is_walkable(c) or reserved.has(c) or keep_clear.has(c) or is_diagonal(c):
+	if not is_walkable(c) or occ.is_excluded(c) or occ.is_occupied(c) or keep_clear.has(c) or is_diagonal(c):
 		return false
 	set_blocked(c, true)
 	var ok := _walkable_connected()
 	set_blocked(c, false)
 	return ok
+
+
+## THE placement rule for everything that goes on the island (weeds, decor, lanterns, worksite objects).
+## `def` is an Occupancy.def(); `tile` is the footprint origin (smallest x and y); `orientation` 0 or 1.
+## Returns {"ok": bool, "reason": String, "cells": footprint, "stand": chosen stand tile or NO_CELL}.
+## Reasons: "orientation", "sky", "diagonal_cliff", "building", "dock", "reserved_plot", "interaction_tag:<name>",
+## "occupied:<type>", "claimed", "blocked", "no_stand_tile", "splits_island".
+## A tile is valid only if every footprint tile is land, off the dock, building and reserved plots,
+## without an interaction tag, free of occupants (weeds excepted when `displaces_weeds`), and not claimed by
+## a character. If `stand` offsets are given, at least one stand tile must be free, walkable and legal.
+## If `blocks` is true the placement must also keep the island connected (flood fill).
+func can_place(def: Dictionary, tile: Vector2i, orientation := 0) -> Dictionary:
+	var cells := Occupancy.footprint_cells(def, tile, orientation)
+	if not (def.get("orientations", [0]) as Array).has(orientation):
+		return _no("orientation", cells)
+	for c in cells:
+		var why := _tile_problem(c, def)
+		if why != "":
+			return _no(why, cells)
+	var stand := NO_CELL
+	var stands := Occupancy.stand_cells(def, tile, orientation)
+	if not stands.is_empty():
+		for s in stands:
+			if not cells.has(s) and is_walkable(s) and _tile_problem(s, def) == "":
+				stand = s
+				break
+		if stand == NO_CELL:
+			return _no("no_stand_tile", cells)
+	if def.get("blocks", true) and def.get("occ", Occupancy.Occ.OTHER) != Occupancy.Occ.WEED:
+		for c in cells:
+			set_blocked(c, true)
+		var ok := _walkable_connected()
+		for c in cells:
+			set_blocked(c, false)
+		if not ok:
+			return _no("splits_island", cells)
+	return {"ok": true, "reason": "", "cells": cells, "stand": stand}
+
+
+func _no(reason: String, cells: Array[Vector2i]) -> Dictionary:
+	return {"ok": false, "reason": reason, "cells": cells, "stand": NO_CELL}
+
+
+## Why `c` is not allowed for `def` ("" if it is).
+func _tile_problem(c: Vector2i, def: Dictionary) -> String:
+	if occ.has_ground(c, Occupancy.F_DOCK) or pier_platform.has(c):
+		return "dock"
+	if not is_land(c):
+		return "sky"
+	if occ.has_ground(c, Occupancy.F_FOOTPRINT):
+		return "building"
+	if occ.has_ground(c, Occupancy.F_PLOT):
+		return "reserved_plot"
+	if occ.has_any_tag(c):
+		return "interaction_tag:" + ", ".join(occ.tag_names(c))
+	if is_diagonal(c):
+		return "diagonal_cliff"
+	if occ.is_occupied(c):
+		var t := occ.occupant_type(c)
+		if not (t == Occupancy.Occ.WEED and def.get("displaces_weeds", true)):
+			return "occupied:" + Occupancy.OCC_NAMES[t]
+	if occ.claimed_by(c) != null:
+		return "claimed"
+	if blocked.has(c):
+		return "blocked"
+	return ""
 
 
 ## True if every walkable cell can reach every other.
@@ -595,7 +680,7 @@ func _find_fish_spots(seed_value: int) -> void:
 	var cands: Array[Dictionary] = []
 	var from := nearest_walkable(Vector2i(roundi(centroid_cell.x), roundi(centroid_cell.y)))
 	for c in land_cells:
-		if reserved.has(c) or blocked.has(c) or _near_pier(c, Tuning.GRID >> 3):
+		if occ.is_excluded(c) or blocked.has(c) or _near_pier(c, Tuning.GRID >> 3):
 			continue
 		var cut := diag_cut(c)
 		for f in [1.0, -1.0]:
@@ -646,8 +731,27 @@ func _find_fish_spots(seed_value: int) -> void:
 				fish_spots.append(cand)
 		if fish_spots.size() >= 2:
 			break
+	# EVERY cliff tile that qualifies is a fishing spot for good (whether or not anyone uses it); the few
+	# spread-out ones picked above are also where edge activities (cloud watching, stargazing) happen.
+	fishing_spots.clear()
+	fish_candidates.clear()
+	for cand in cands:
+		fish_candidates.append(cand["cell"])
+		var spot: Dictionary = cand.duplicate()
+		spot["kind"] = "cliff"
+		fishing_spots.append(spot)
+		occ.add_tag(cand["cell"], Occupancy.Tag.FISHING_SPOT)
 	for s in fish_spots:
-		reserved[s["cell"]] = true
+		occ.add_tag(s["cell"], Occupancy.Tag.ACTIVITY)
+	# The dock: every platform tile on an open side (not the approach side) except the bus door.
+	for c in pier_platform:
+		if c == pier_cell + Vector2i(0, IslandPlots.PIER_D):
+			continue
+		if not pier_platform.has(c + Vector2i(1, 0)) or not pier_platform.has(c + Vector2i(-1, 0)) or not pier_platform.has(c + Vector2i(0, 1)):
+			occ.add_tag(c, Occupancy.Tag.FISHING_SPOT)
+			# Faces the open side: south-east (+x) if that is open, else south-west (-x), else out over the end.
+			var face := -1.0 if pier_platform.has(c + Vector2i(1, 0)) and not pier_platform.has(c + Vector2i(-1, 0)) else 1.0
+			fishing_spots.append({"cell": c, "facing": face, "offset": anchor(c) - cell_to_pos(c), "pos": anchor(c), "kind": "dock"})
 
 
 func is_fish_pos(p: Vector2) -> bool:

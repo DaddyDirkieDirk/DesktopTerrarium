@@ -141,7 +141,7 @@ func daylight() -> float:
 	return 0.5 + 0.5 * sin((day_fraction - 0.25) * TAU)
 
 
-## Light the plants actually receive: some sun plus the lamp.
+## Light the weeds actually receive: some sun plus the lamp.
 func light_level() -> float:
 	return clampf(Tuning.SUN_WEIGHT * daylight() + Tuning.LAMP_WEIGHT * lamp, 0.0, 1.0)
 

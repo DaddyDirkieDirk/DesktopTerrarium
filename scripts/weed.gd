@@ -1,6 +1,6 @@
-class_name Plant
+class_name Weed
 extends Node2D
-## A plant with water, light and nutrient needs. It grows through
+## A weed with water, light and nutrient needs. It grows through
 ## seed -> sprout -> mature -> flowering. It never dies: neglect only makes it wilt.
 
 const STAGE_NAMES := ["Seed", "Sprout", "Mature", "Flowering"]
@@ -12,6 +12,8 @@ var nutrients := 0.8
 ## 0..3; the integer part is the growth stage.
 var growth := 0.0
 var wilt := 0.0
+## Which look of an art-variant species (species.art_variants > 1) this one has; stable per tile.
+var variant := 0
 
 var _t := 0.0
 var _vis_key := -1
@@ -64,12 +66,12 @@ func set_state(d: Dictionary) -> void:
 func _ready() -> void:
 	# Deterministic pose, so the same island always looks the same.
 	_t = cell.x * 1.37 + cell.y * 2.11
-	# Light foliage sways a little (Tuning.SWAY by plant shape); other plants stay still.
+	# Light foliage sways a little (Tuning.SWAY by weed shape); other weeds stay still.
 	material = Wind.material_for(species.shape)
 	set_process(false)  # only runs for the short "watered" wobble
 
 
-## The "watered" wobble: the only per-frame work a plant ever does.
+## The "watered" wobble: the only per-frame work a weed ever does.
 func _process(delta: float) -> void:
 	_t += delta
 	_bounce = maxf(0.0, _bounce - delta * 2.5)
@@ -82,7 +84,7 @@ func _process(delta: float) -> void:
 ## offline catch-up), not every frame. Repaints only if something visible changed.
 func simulate(dt: float, light: float, daylight: float, boost := 1.0) -> void:
 	water = maxf(0.0, water - species.water_use * dt)
-	# Rain and dew top plants up to a modest level on their own.
+	# Rain and dew top weeds up to a modest level on their own.
 	if water < Tuning.AMBIENT_WATER_CAP:
 		water = minf(Tuning.AMBIENT_WATER_CAP, water + Tuning.AMBIENT_WATER_RATE * dt)
 
@@ -127,17 +129,21 @@ func _draw() -> void:
 	_draw_placeholder()
 
 
-## Real art (art/plants/<species id>.png, one frame per growth stage). Wilting tints it and the
+## Real art (art/weeds/<species id>.png, one frame per growth stage). Wilting tints it and the
 ## "watered" wobble leans it; the night glow of mushrooms stays in code. False if there is none.
 func _draw_art() -> bool:
-	var id := "plants." + species.id
+	var id := "weeds." + species.id
 	if Art.sheet(id) == null:
 		return false
 	var tint := Color.WHITE.lerp(Color(0.78, 0.70, 0.50), wilt * 0.75)
+	var frame := stage() if species.art_variants <= 1 else variant % species.art_variants
 	var sway := _bounce * sin(_t * 30.0) * 4.0 * Tuning.TILE_SCALE
 	if sway != 0.0:
 		draw_set_transform_matrix(Transform2D(Vector2(1, 0), Vector2(-sway / (40.0 * Tuning.TILE_SCALE), 1), Vector2.ZERO))
-	Art.draw(self, id, stage(), Vector2.ZERO, false, tint)
+	if species.art_variants > 1:  # look-only sheets do not change with growth: scale instead
+		var gs := 0.4 + 0.6 * clampf(growth / 2.0, 0.0, 1.0)
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2(gs, gs))
+	Art.draw(self, id, frame, Vector2.ZERO, false, tint)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	if species.shape == "mushroom" and stage() > 0:
 		var glow := (1.0 - TimeSystem.daylight()) * (1.0 - wilt) * (0.4 + 0.6 * float(stage() >= 2))
@@ -179,6 +185,8 @@ func _draw_placeholder() -> void:
 			_draw_vine(s, sag, col, accent, sway, st)
 		"mushroom":
 			_draw_mushroom(s, sag, col, accent, st)
+		"tuft":
+			_draw_tuft(s)
 		_:
 			draw_circle(Vector2(0, -12 * s), 10.0 * s, col)
 
@@ -257,3 +265,50 @@ func _draw_mushroom(s: float, sag: float, col: Color, accent: Color, st: int) ->
 		if glow > 0.05:
 			draw_circle(top, 26.0 * s * k, Color(accent, 0.16 * glow))
 			draw_circle(top, 14.0 * s * k, Color(accent, 0.18 * glow))
+
+
+## Small fixed offset inside the cell so tufts do not all sit dead-centre.
+## Stable per-tile look (0..99), so the same island always looks the same.
+static func variant_for(c: Vector2i) -> int:
+	return int(IslandPlaceholder.hash01(c, 33) * 100.0)
+
+
+static func tuft_offset(v: int) -> Vector2:
+	return Vector2((v % 5 - 2) * 6.0, ((v / 5) % 3 - 1) * 3.0) * Tuning.TILE_SCALE
+
+
+## Placeholder tufts, four looks (species.art_variants): spiky, wide fan, tall reeds, short bushy with a
+## seed head. Blades run from the base (y = 0) upwards, which is what the sway shader needs.
+## `s` is the growth scale (0.25 .. 1).
+func _draw_tuft(s: float) -> void:
+	var look := variant % 4
+	var o := Vector2.ZERO
+	var col := species.color.lerp(Color(0.62, 0.55, 0.32), wilt * 0.75)
+	match look:
+		0:  # spiky
+			for k in 5:
+				var a := (k - 2) * 0.35
+				var h := (10.0 + ((k + variant) % 3) * 3.0) * s
+				var tip := o + Vector2(sin(a) * h * 0.8, -cos(a) * h)
+				draw_line(o + Vector2((k - 2) * 1.5, 0), tip, col.lightened(0.07 * (k % 3)), 2.0)
+		1:  # wide fan
+			for k in 7:
+				var a := (k - 3) * 0.5
+				var h := (8.0 + (k % 2) * 3.0) * s
+				draw_line(o + Vector2((k - 3) * 1.8, 0), o + Vector2(sin(a) * h * 1.3, -cos(a) * h),
+					col.lightened(0.05 * (k % 3)), 1.8)
+		2:  # tall reeds
+			for k in 4:
+				var a := (k - 1.5) * 0.18
+				var h := (15.0 + ((k + variant) % 3) * 3.0) * s
+				draw_line(o + Vector2((k - 1.5) * 2.5, 0), o + Vector2(sin(a) * h, -cos(a) * h),
+					col.darkened(0.05).lightened(0.06 * (k % 2)), 1.6)
+		_:  # short and bushy, with a seed head
+			for k in 6:
+				var a := (k - 2.5) * 0.4
+				var h := (6.0 + (k % 3) * 2.0) * s
+				draw_line(o + Vector2((k - 2.5) * 1.6, 0), o + Vector2(sin(a) * h, -cos(a) * h),
+					col.lightened(0.1 * (k % 2)), 2.4)
+			if s > 0.7:
+				draw_line(o, o + Vector2(1, -13) * s, col.darkened(0.1), 1.4)
+				draw_circle(o + Vector2(1, -14) * s, 2.0, species.accent)

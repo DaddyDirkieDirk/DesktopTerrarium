@@ -70,6 +70,9 @@ func _ready() -> void:
 func _on_period(_period: int) -> void:
 	if role != Role.RESIDENT or _leaving:
 		return
+	_release_job_lantern()
+	_release_fish_spot()
+	_release_target()
 	_timer.stop()
 	_moving = false
 	_then = Callable()
@@ -80,6 +83,9 @@ func _on_period(_period: int) -> void:
 
 
 func _exit_tree() -> void:
+	_release_target()
+	_release_job_lantern()
+	_release_fish_spot()
 	if role != Role.RESIDENT:
 		Shop.forget(self)
 	if role == Role.RESIDENT:
@@ -165,6 +171,11 @@ func leave() -> void:
 		return
 	_leaving = true
 	_timer.stop()
+	_release_target()
+	if role == Role.VISITOR and randf() < Tuning.TRASH_CHANCE:
+		terrarium.add_trash(terrarium.pos_to_cell(position))
+	_release_job_lantern()
+	_release_fish_spot()
 	_after_wait = Callable()
 	_force_other = false
 	Shop.forget(self)
@@ -256,9 +267,9 @@ func _resident_step() -> void:
 	if not _is_active():
 		next = _start_rest
 	else:
-		# The cat's job is run by her own code ("driver"). A resource job waits while the store is full; a
-		# service job never does.
-		var can_work := not job.is_empty() and str(job.get("driver", "")) == "" \
+		# (The cat is not a Person: her fishing is run by her own code.) A resource job waits while the
+		# store is full; a service job never does.
+		var can_work := not job.is_empty() \
 			and (str(job.get("kind", "")) == "service" or not Residents.resource_jobs_paused())
 		working = can_work and randf() < _work_share()
 		if working:
@@ -311,13 +322,27 @@ func _start_job_cycle(job: Dictionary) -> void:
 	if str(job.get("kind", "")) == "service":
 		Residents.set_on_duty(self, float(job.get("appeal", 1.0)))
 	var cyc: Array = job.get("cycle", [10, 20])
+	if str(job.get("spot", "")) == "worksite":
+		_start_worksite_cycle()
+		return
+	if str(job.get("spot", "")) == "fishing":
+		_start_fishing()
+		return
+	_work_prop = str(job.get("prop", ""))
+	if str(job.get("spot", "")) in ["weed", "trash"]:
+		_start_target_cycle(job, randf_range(float(cyc[0]), float(cyc[1])))
+		return
 	var dur := randf_range(float(cyc[0]), float(cyc[1]))
+	if str(job.get("spot", "")) == "lantern" and terrarium.pick_unlit_lantern(position) != null:
+		_lamp_next(job, dur)  # a round: every unlit lantern, one after the other
+		return
 	_go_to_spot(str(job.get("spot", "anywhere")), func() -> void:
 		_after_wait = _finish_cycle.bind(job)
 		_begin_wait(dur))
 
 
 func _finish_cycle(job: Dictionary) -> void:
+	_light_job_lantern()
 	if str(job.get("kind", "")) == "resource":
 		Residents.produce(self, int(job.get("yield", 1)))
 	_resident_step()
@@ -363,26 +388,14 @@ func _start_activity(id: String) -> void:
 		_go_to_spot(str(a.get("spot", "anywhere")), func() -> void: _begin_wait(dur))
 
 
-## Walks to a kind of place and calls `then` on arrival. A kind the island does not have (no plants, no
+## Walks to a kind of place and calls `then` on arrival. A kind the island does not have (no weeds, no
 ## dock) falls back to a random walkable cell.
 func _go_to_spot(spot: String, then: Callable) -> void:
 	var map := terrarium.map
 	match spot:
 		"here":
 			then.call()
-		"plant":
-			var plants := terrarium.plants.values()
-			if not plants.is_empty():
-				var p: Node2D = plants.pick_random()
-				var beside := map.nearest_walkable(p.cell + Vector2i(0, 1))
-				if beside != IslandMap.NO_CELL:
-					walk_to(map.anchor(beside), then)
-					return
-			_go_to_spot("anywhere", then)
-		"dock":
-			if map.pier_cell != IslandMap.NO_CELL:
-				walk_to(map.anchor(Visits.door_cell()), then)
-				return
+		"lantern":  # nothing to light right now: just stroll about on duty
 			_go_to_spot("anywhere", then)
 		"door":
 			if map.entrance != IslandMap.NO_CELL:
@@ -390,8 +403,12 @@ func _go_to_spot(spot: String, then: Callable) -> void:
 				return
 			_go_to_spot("anywhere", then)
 		"edge":
-			if not map.fish_spots.is_empty():
-				var s: Dictionary = map.fish_spots.pick_random()
+			var free_spots: Array[Dictionary] = []
+			for fs in map.fish_spots:
+				if map.occ.claimed_by(fs["cell"]) == null:
+					free_spots.append(fs)
+			if not free_spots.is_empty():
+				var s: Dictionary = free_spots.pick_random()
 				var f := float(s["facing"])
 				walk_to(s["pos"], func() -> void:
 					_facing = f
@@ -492,6 +509,9 @@ func clicked() -> void:
 
 
 func react() -> void:
+	_react_until = Time.get_ticks_msec() + 1200
+	queue_redraw()
+	get_tree().create_timer(1.25).timeout.connect(queue_redraw)
 	mood = minf(1.0, _current_mood() + Tuning.PERSON_MOOD_PER_CLICK)
 	terrarium.spawn_fx("heart", position + Vector2(0, -20))
 
@@ -515,16 +535,32 @@ func get_state() -> Dictionary:
 # ------------------------------------------------------------------ drawing
 
 ## Art sheet id for what the person is doing now ("" = no art for this look): walking, standing about,
-## or (resting, tending a plant, sitting at the dock) the single "other" frame.
+## or (resting, tending a weed, sitting at the dock) the single "other" frame.
 func _sheet_id() -> String:
 	if look == "":
 		return ""
 	var kind := "idle"
 	if _moving:
 		kind = "walk"
-	elif _force_other or (role == Role.RESIDENT and (_resting or _anim_slot == "other")):
-		kind = "other"
+	elif Time.get_ticks_msec() < _react_until:
+		kind = _slot_or("react", "idle")
+	elif _resting and role == Role.RESIDENT:
+		kind = _slot_or("sleep", _slot_or("rest", "other"))
+	elif _force_other or (role == Role.RESIDENT and _anim_slot == "other"):
+		kind = _slot_or("rest", "other") if _anim_slot == "other" and not _force_other else "other"
+	elif role == Role.RESIDENT and _anim_slot == "work":
+		kind = _slot_or("work", "idle")
 	return "people.%s.%s" % [look, kind]
+
+
+## `slot` if this look has a sheet for it, else `fallback` (so a look with only idle/walk/other still works).
+func _slot_or(slot: String, fallback: String) -> String:
+	return slot if Art.sheet("people.%s.%s" % [look, slot]) != null else fallback
+
+
+## What they hold while doing a worksite task (a props.<name> sheet, e.g. the smoker), "" = nothing.
+var _work_prop := ""
+var _react_until := 0
 
 
 ## A standing person with an animated idle repaints only when the frame actually changes (and never
@@ -549,6 +585,7 @@ func _draw() -> void:
 	else:
 		_placeholder(step, f)
 	_draw_carry_prop(f)
+	_draw_work_prop(f)
 	_draw_bag(f)
 	if role == Role.CANDIDATE:
 		# A speech bubble with "!" so the one waiting person is easy to spot.
@@ -597,3 +634,152 @@ func _draw_bag(face: float) -> void:
 		return
 	draw_rect(Rect2(at + Vector2(-2, -5), Vector2(4, 5)), Color(0.93, 0.88, 0.76))
 	draw_rect(Rect2(at + Vector2(-2, -5), Vector2(4, 1)), Color(0.75, 0.68, 0.55))
+
+
+## The lantern a lamplighter is working on (spot "lantern"): lit when the cycle ends, released if it is cut short.
+var _job_lantern: Lantern = null
+
+
+func _release_job_lantern() -> void:
+	if _job_lantern != null and is_instance_valid(_job_lantern):
+		_job_lantern.targeted = false
+	_job_lantern = null
+
+
+## One stop of the lamplighter's round: walk to the nearest unlit lantern, stay `per_stop` game seconds, light it, go on.
+## The round ends (and the cycle with it) when no unlit lantern is left. A lantern is claimed while the lamplighter heads for it.
+func _lamp_next(job: Dictionary, per_stop: float) -> void:
+	var lamp := terrarium.pick_unlit_lantern(position)
+	if lamp == null:
+		_finish_cycle(job)
+		return
+	lamp.targeted = true
+	_job_lantern = lamp
+	var beside := terrarium.map.nearest_walkable(lamp.cell + Vector2i(0, 1))
+	var arrived := func() -> void:
+		_after_wait = func() -> void:
+			_light_job_lantern()
+			_lamp_next(job, per_stop)
+		_begin_wait(per_stop)
+	if beside == IslandMap.NO_CELL:
+		arrived.call()
+	else:
+		walk_to(terrarium.map.anchor(beside), arrived)
+
+
+func _light_job_lantern() -> void:
+	if _job_lantern != null and is_instance_valid(_job_lantern):
+		_job_lantern.targeted = false
+		_job_lantern.lit = true
+	_job_lantern = null
+
+
+## The fishing spot this resident holds (claimed in Terrarium.claim_fishing_spot), {} if none.
+var _fish_spot := {}
+
+
+func _release_fish_spot() -> void:
+	if not _fish_spot.is_empty() and terrarium != null:
+		terrarium.release_fishing_spot(_fish_spot, get_instance_id())
+	_fish_spot = {}
+
+
+## The fishing job: claim a free spot (cliff edge or dock, by the resident's preference), walk there, fish for the
+## spot type's cycle time and yield (jobs.json `by_spot`), then let go of the spot. No free spot: an activity instead.
+func _start_fishing() -> void:
+	var pref := str(Residents.archetype(archetype).get("spot_preference", "any"))
+	var spot := terrarium.claim_fishing_spot(get_instance_id(), pref, cell)
+	if spot.is_empty():
+		_start_activity(_pick_activity())
+		return
+	_fish_spot = spot
+	var job := Residents.job_for(archetype, str(spot["kind"]))
+	_status = str(job.get("status", "Fishing"))
+	var cyc: Array = job.get("cycle", [20, 45])
+	var dur := randf_range(float(cyc[0]), float(cyc[1]))
+	var f := float(spot["facing"])
+	walk_to(spot["pos"], func() -> void:
+		_facing = f
+		_after_wait = _finish_fishing.bind(job)
+		_begin_wait(dur))
+
+
+func _finish_fishing(job: Dictionary) -> void:
+	_release_fish_spot()
+	_finish_cycle(job)
+
+
+## A worksite job (the farmer): do the next step the object needs (till, plant, water, harvest) at its stand tile.
+## Nothing to do right now (the crops are growing), or no object (the island had no room): an activity instead.
+func _start_worksite_cycle() -> void:
+	var ws := Worksites.for_owner(archetype)
+	var task := ws.next_task() if ws != null else {}
+	if task.is_empty():
+		_start_activity(_pick_activity())
+		return
+	_status = str(task["status"])
+	_anim_slot = "work"
+	_work_prop = str(task.get("prop", ""))
+	var dur := float(task["duration"])
+	var face := ws.facing_from_stand()
+	walk_to(terrarium.map.anchor(ws.stand), func() -> void:
+		_facing = face
+		_after_wait = _finish_worksite.bind(ws, task)
+		_begin_wait(dur))
+
+
+func _finish_worksite(ws: Worksite, task: Dictionary) -> void:
+	if Worksites.is_live(ws):  # it may have been removed while they worked
+		var units := ws.apply_task(task)
+		if units > 0:
+			Residents.produce(self, units)
+	_resident_step()
+
+
+## The tool in their hands during a worksite task (art "props.<name>", pivot at its bottom centre), same hand spot as the carry prop.
+func _draw_work_prop(face: float) -> void:
+	if _work_prop == "" or _anim_slot != "work" or _moving:
+		return
+	var at := Vector2(Tuning.CARRY_PROP_OFFSET.x * face, Tuning.CARRY_PROP_OFFSET.y)
+	if Art.draw(self, "props.%s" % _work_prop, 0, at, face < 0.0):
+		return
+	# No art yet: a small stick with a coloured head (shears / broom / ...).
+	draw_line(at, at + Vector2(0, -7), Color(0.45, 0.32, 0.2), 1.0)
+	draw_rect(Rect2(at + Vector2(-2, -9), Vector2(4, 3)), Color(0.75, 0.78, 0.8))
+
+
+## The weed or litter a service worker (gardener, sweeper) is working on: kind "weed" or "trash", claimed in the occupancy
+## layer while they head for it and work, released when they finish or are interrupted.
+var _target_kind := ""
+var _target_cell := Vector2i(-1, -1)
+
+
+func _release_target() -> void:
+	if _target_kind != "" and terrarium != null:
+		terrarium.release_target(_target_cell, get_instance_id())
+	_target_kind = ""
+
+
+## One cycle: claim the nearest weed / litter, walk to it, work for `dur`, then remove it if it is still there (it may
+## have been removed meanwhile; then there is simply nothing to do). Nothing to work on: stroll about on duty.
+## Debug: divides the gardener's / sweeper's cycle time.
+static var debug_service_speed := 1.0
+
+
+func _start_target_cycle(job: Dictionary, dur: float) -> void:
+	dur /= debug_service_speed
+	var kind := str(job.get("spot", ""))
+	var c := terrarium.pick_target(kind, position, get_instance_id())
+	if c == IslandMap.NO_CELL:
+		_go_to_spot("anywhere", func() -> void:
+			_after_wait = _finish_cycle.bind(job)
+			_begin_wait(dur))
+		return
+	_target_kind = kind
+	_target_cell = c
+	walk_to(terrarium.map.anchor(c), func() -> void:
+		_after_wait = func() -> void:
+			terrarium.work_target(_target_kind, _target_cell)
+			_release_target()
+			_finish_cycle(job)
+		_begin_wait(dur))

@@ -29,7 +29,7 @@ Three separate things, never mixed up:
   (`Tuning.TILE_SIZE` = 16; height is half the width). Movement, blocking, pathfinding and spawning
   all work in whole tiles.
 - **Footprint.** How many tiles an object occupies, given in `sprites.json` as `"footprint": [w, h]`
-  (tiles). The home building is `[4, 4]` (a 64x32 px diamond); the cat, plants, grass and critters are
+  (tiles). The home building is `[4, 4]` (a 64x32 px diamond); the cat, weeds, grass and critters are
   `[1, 1]` (a 16x8 px diamond). The footprint drives blocking and placement. **It is never read from the
   PNG size.**
 - **Canvas.** The size of the image frame. **Width and height must each be a power of two** (16, 32,
@@ -94,7 +94,7 @@ the cat a real fishing or nap pose later, draw it into a free frame and change t
 
 **The people** use nine looks, one folder each in `art/characters/` (borglar, detecto, finn, ginger, jack, munch, pinky, princess,
 spaceman), same layout as the cat (16x16 frames, 8 per row, 2x, pivot (8, 15)). Each look has three entries in `sprites_custom.json`:
-`people.<look>.idle` (frames 0-3), `people.<look>.walk` (4-15) and `people.<look>.other` (frame 16: resting, tending a plant, sitting at the
+`people.<look>.idle` (frames 0-3), `people.<look>.walk` (4-15) and `people.<look>.other` (frame 16: resting, tending a weed, sitting at the
 dock). A pool person wears the look named in `residents.json`; a plain visitor gets one nobody has yet when one is free. To add a look, copy one set of three entries, change the
 name and file; it is picked up automatically. The old code-drawn figure is only the fallback when a look's art is missing.
 
@@ -114,8 +114,9 @@ art/
   sprites.json          the list of sheets (canvas, frames, fps, pivot, footprint, anchor)
   sprites_custom.json   your hand-drawn sheets: same format, wins over sprites.json, never rewritten by the generator
   tiles/                island tile atlas (tiles_atlas.png)
-  plants/               one sheet per plant species (4 growth stages)
-  grass/                tufts, flower patches, rocks (variants)
+  weeds/                one sheet per weed species (4 growth stages; the grass tuft is 4 LOOKS instead)
+  grass/                flower patches and rocks (variants)
+  objects/              placed objects: lantern (more later: farm plot, beehive ...)
   cat/                  one sheet per cat animation
   characters/           hand-drawn character sheets (the cat: characters/cat/spr_cat.png), declared in sprites_custom.json
   creatures/            one sheet per critter species
@@ -189,7 +190,7 @@ screen pixels, not scaled with the game canvas.
 
 - **Cat (32x64).** About 27 px wide and 41 px tall as drawn. Fine for a chunky cat; the rod sticks out to the right
   (`Tuning.CAT_ROD_TIP` = (15, -18) px from the feet at this size), so keep the rod inside the canvas.
-- **Plants and grass.** 16x32 (tufts, flowers) and 32x32 to 32x64 (plants) leave only about 6 empty rows on top for
+- **Weeds (grass tufts included).** 16x32 (tufts, flowers) and 32x32 to 32x64 (weeds) leave only about 6 empty rows on top for
   sway. A tall vine or fern at 64 px has room; a tuft at 32 px has about 6 px. If you want a larger sway, make the
   canvas taller (64), it costs nothing at run time.
 - **Critters (16x16).** Frog, goldfrog and beetle are small; the firefly canvas is 16x32 because it hovers.
@@ -203,12 +204,12 @@ screen pixels, not scaled with the game canvas.
 - **Pixel art, drawn 1:1.** One image pixel is one pixel of the game canvas. The window is a whole-number
   multiple of the canvas (1x to 6x, the "Window" button; default 3x), so each art pixel is shown as an N x N
   block and the picture is never resampled unevenly. Nearest-neighbour filtering and pixel snapping are on.
-- **Pivot = where the thing stands.** Plants, grass, rocks, the cat, critters and the home building: the
+- **Pivot = where the thing stands.** Weeds, grass, rocks, the cat, critters and the home building: the
   pivot is the middle of the footprint on the ground. For a 1x1 object the base sits at the pivot and the
   sort line is 8 px lower.
 - **Facing.** Draw the cat, critters and the fish facing **right**. The game mirrors them for left.
-- **Plants and grass sway** in the wind: the top of the picture moves, the base stays put. The base is at the
-  **bottom of the footprint (the pivot)**; the shader treats the pivot as the base of the plant and moves
+- **Weeds and grass sway** in the wind: the top of the picture moves, the base stays put. The base is at the
+  **bottom of the footprint (the pivot)**; the shader treats the pivot as the base of the weed and moves
   pixels more the higher they are above it. **Leave empty canvas rows at the top** (the generated sheets
   keep at least 6). Anything that touches the top edge when it sways is cut off. Rocks, tiles and the
   other solid objects do not sway.
@@ -222,10 +223,10 @@ screen pixels, not scaled with the game canvas.
 `shaders/sway.gdshader` moves vertices of the sprite quad: the weight of a point is its height above the
 node origin (the pivot) divided by `sway_height` (`Tuning.SWAY`, in canvas px, scaled with the tile size).
 
-- The pivot must be at the base of the plant, with the plant growing up (negative y).
+- The pivot must be at the base of the weed, with the weed growing up (negative y).
 - Sway amplitude is `Tuning.WIND_SWAY_PIXELS` (8 px at full strength and `amount` 1.0), times the per-kind
   `amount`, and it can be a few pixels at the tip; empty canvas above the art must be at least that tall.
-- Offsets are rounded to whole canvas pixels (`Tuning.WIND_SNAP_PIXELS = true`), so the plant moves in crisp
+- Offsets are rounded to whole canvas pixels (`Tuning.WIND_SNAP_PIXELS = true`), so the weed moves in crisp
   one-pixel steps instead of smearing. Set it to `false` for smooth sub-pixel motion and compare.
 - Pixels with alpha below 0.5 in the vertex colour do not move (ground shadows).
 
@@ -280,18 +281,28 @@ so it is still drawn by code. If you want one fixed image for it, add to `sprite
 (W and H powers of two; pivot = the bottom tip of the rock, which the game puts under the island's
 lowest point). Be aware that one image cannot follow every island's outline.
 
-## Plants
+## Weeds
 
-`plants/<species id>.png`: 4 frames: `seed`, `sprout`, `mature`, `flowering` (growth stage 0 to 3).
-A wilting plant is tinted brownish by the game; a freshly watered plant leans for a moment.
-Glowcap's night glow is added by the game in code. A new plant species needs a sheet named
-`plants.<its id>` in `sprites.json` (otherwise it is drawn with the code placeholder).
+`weeds/<species id>.png`: 4 frames: `seed`, `sprout`, `mature`, `flowering` (growth stage 0 to 3).
+A wilting weed is tinted brownish by the game; a freshly watered weed leans for a moment.
+Glowcap's night glow is added by the game in code. A new weed species needs a sheet named
+`weeds.<its id>` in `sprites.json` (otherwise it is drawn with the code placeholder).
 
-## Grass, flowers, rocks
+The grass tuft is a weed species too: `weeds/tuft.png` has 4 frames that are different LOOKS of a grown tuft (not
+growth stages); the species sets `art_variants = 4` and the game scales the tuft up as it grows. Any weed species
+can do the same.
 
-`grass/tuft.png` (4 variants), `grass/flower.png` (4), `grass/rock.png` (5). The island picks a
-variant per patch. The game wraps variants around, so you can use more or fewer frames: change
-`"frames"` in `sprites.json`. Tufts and flowers sway; rocks do not.
+## Flowers, rocks (decorations)
+
+`grass/flower.png` (4 variants) and `grass/rock.png` (5). The island picks a variant per patch. The game wraps
+variants around, so you can use more or fewer frames: change `"frames"` in `sprites.json`. Flowers sway; rocks do not.
+Decorations are one occupant per tile and are never displaced; weeds are.
+
+## Lantern
+
+`objects/lantern.png`, sheet `objects.lantern`: 2 frames, `unlit` (0) and `lit` (1). 1x1 footprint, canvas 16x32,
+pivot (8, 28), anchor (8, 32) (a tall thin post). Walkable. Without art a code-drawn placeholder is used. A lamplighter
+lights it at dusk or night and it goes out at dawn.
 
 ## Cat
 
@@ -330,10 +341,10 @@ so you can use it as a locked bottom layer in your pixel editor. No text is draw
 | orange diamond | the footprint on the grid (for the 4x4 home building it is as wide as its 128 px canvas) |
 | green line | the sort line (bottom of the footprint) |
 | magenta cross | the pivot (where the object stands) |
-| blue band at the top | rows kept empty for wind sway (plants and grass only) |
+| blue band at the top | rows kept empty for wind sway (weeds and grass only) |
 | faint lines | an 8 px pixel grid |
 
-Files: `tile_atlas_template.png`, `plant_template.png` (also usable for any 32x64 plant), `grass_template.png`,
+Files: `tile_atlas_template.png`, `weed_template.png` (also usable for any 32x64 weed), `grass_template.png`,
 `cat_template.png`, `creature_template.png`, `home_template.png`, `dock_template.png`, `bus_template.png`, `visitor_template.png`, 
 
 ## Preview in Godot
@@ -365,12 +376,12 @@ wide and tall.
 1. Open the template for the asset (`art/templates/`) or the placeholder PNG, keep it as the bottom layer.
 2. Keep the **canvas size** (or change `sprites.json` to match, powers of two only), the **frame count**, the
    **pivot**, the **footprint** and the **anchor**.
-3. Plants/grass: base on the pivot, empty rows above for sway. Cat/critters/fish: facing right.
+3. Weeds/grass: base on the pivot, empty rows above for sway. Cat/critters/fish: facing right.
 4. Transparent background, nearest-neighbour friendly: no blurry edges, no anti-aliasing against a colour.
 5. Save over the same file name in the same folder.
 6. In the game press **F6**; look for `Art:` warnings in the Godot output (wrong size, missing file, canvas not a
    power of two).
-7. Press **F3** and check canvas, footprint, sort line and pivots; step through the day, press the cat, water a plant.
+7. Press **F3** and check canvas, footprint, sort line and pivots; step through the day, press the cat, water a weed.
 8. Check at **Window: 3x** and **2x** too.
 
 ## Resetting a placeholder
@@ -378,3 +389,32 @@ wide and tall.
 Open `tools/make_placeholders.tscn` in the Godot editor and press **F6** (Run Current Scene), or run
 `godot --path . res://tools/make_placeholders.tscn` (it needs a window, so not `--headless`). It overwrites **all**
 PNGs, `sprites.json`, the templates and the size table above. Back up art you have drawn first.
+
+## Worksite objects (farm plot, beehive box)
+
+Defined in `content/worksites/worksites.json` (footprint, canvas, pivot, anchor and stand tiles live THERE, never read from the
+PNG). Sheets go in `art/worksites/` and are declared in `art/sprites_custom.json`. All canvases are power-of-two.
+- `worksites.farm_plot.h` (horizontal, footprint 2x1) and `worksites.farm_plot.v` (vertical, 1x2): **32x32**, 1 frame each, the
+  ground plate. Pivot (16, 26) = the footprint's centre on the ground, anchor (16, 32) = the sort line. A 2-tile diamond is
+  only 24x12 px, so the plate fits with room around it. Separate sprites per orientation: the game never rotates art.
+  The plate is drawn with the island tiles, so characters walk in front of it (the plot is walkable).
+- `worksites.farm_plot.crop`: **16x32**, 4 frames (seed, sprout, mature, ripe), pivot (8, 28) at the base, drawn once on each of
+  the plot's two tiles and swaying in the wind like a weed (`Tuning.SWAY["crop"]`).
+- Appear effect: for now the existing sparkle (`effects.sparkle`) at the object's centre.
+Without art, the plate (brown soil, furrows once tilled) and the crops (blades, golden when ripe) are drawn in code.
+
+### Beehive box and beekeeper (placeholders in `art/worksites/`, `art/characters/beekeeper/`, `art/props/`)
+- `worksites.beehive`: **16x16**, 2 frames (0 = normal, 1 = honey ready), pivot (8, 12), anchor (8, 16). Footprint 1x1, walkable.
+  Drawn by `WorksiteBody`, its own y-sorted node (so people walk in front of and behind it).
+- `worksites.beehive.bees`: **16x16**, 4 frames at 6 fps, same pivot as the body. An overlay: hidden at night, a single still
+  frame when Motion is Off, half speed on Calm. Without art, a few code-drawn bees bob.
+- `props.smoker`: **16x16**, 1 frame, pivot (8, 15): held in the beekeeper's hand while tending a hive.
+- `people.beekeeper.*`: one sheet **128x64** (16x16 frames, 8 columns, 26 frames): idle 0-3, walk 4-15, work 16-19, rest 20-21,
+  sleep 22-23, react 24-25 (a click). A look with only idle/walk/other still works: missing slots fall back (work to idle,
+  sleep to rest to other, react to idle). The resident is marked `placeholder` in `residents.json`.
+- Reserved for later (data only, not implemented): `bonus` in the beehive def, a faster fill when flowering weeds are near.
+
+### Gardener, sweeper, litter (no art yet: code-drawn fallbacks)
+- `props.shears`, `props.broom`: **16x16**, 1 frame, pivot (8, 15), held while working (the `prop` of the job).
+- `props.trash`: **16x16**, 1 frame, pivot (8, 12): a bit of litter on one tile (walkable).
+- Gardener look: sheet slots as for the beekeeper (idle/walk/work/rest/sleep/react). "Sorrel" is a placeholder resident.

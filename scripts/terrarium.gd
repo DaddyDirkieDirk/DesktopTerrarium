@@ -3,7 +3,7 @@ extends Node2D
 ## The floating island: isometric grid, auto-spawning flora, tools, species
 ## combinations and (behind a flag) manual placement.
 ##
-## Performance: nothing here runs per frame. Plants, spawning and combinations
+## Performance: nothing here runs per frame. Weeds, spawning and combinations
 ## advance on a slow tick (Tuning.SIM_TICK); the island only repaints when
 ## something visible changes.
 
@@ -21,12 +21,14 @@ signal shop_clicked
 const GRID := Tuning.GRID
 const TILE := Tuning.TILE
 const NO_CELL := Vector2i(-1, -1)
+## The cat's claim on a fishing spot (the other fishers use their instance id).
+const CAT_CLAIM := "cat"
 
 ## "water" or "remove". Ignored while `held` is set.
 var tool := "water"
 ## Species currently being placed (dragged from the palette), or null.
 var held: SpeciesData = null
-## Player-placed plants/critters and the scoop (see Tuning.ALLOW_MANUAL_PLACEMENT).
+## Player-placed weeds/critters and the scoop (see Tuning.ALLOW_MANUAL_PLACEMENT).
 var allow_manual_placement := Tuning.ALLOW_MANUAL_PLACEMENT:
 	set(value):
 		allow_manual_placement = value
@@ -41,8 +43,20 @@ var ui_blocker := Callable()
 var hover := NO_CELL
 
 var island_seed := 0
-var plants := {}  # Vector2i -> Plant
+var weeds := {}  # Vector2i -> Weed
 var decor_nodes: Array[Decor] = []
+var lanterns: Array[Lantern] = []
+## Placement rules for the objects that exist so far (see Occupancy.def and IslandMap.can_place).
+## A weed never displaces another weed and never blocks walking.
+static var TRASH_DEF := Occupancy.def("trash", Occupancy.Occ.TRASH, Vector2i.ONE, {"blocks": false, "displaces_weeds": false})
+## Litter left by visitors (cell -> Trash), capped by trash_cap().
+var trash := {}
+## Weed target override for the debug panel (-1 = the formula).
+var weed_target_override := -1
+var _regrow_in := -1.0
+static var WEED_DEF := Occupancy.def("weed", Occupancy.Occ.WEED, Vector2i.ONE, {"blocks": false, "displaces_weeds": false})
+## A lamp post: walkable (it is a thin post), removes weeds under it.
+static var LANTERN_DEF := Occupancy.def("lantern", Occupancy.Occ.LANTERN, Vector2i.ONE, {"blocks": false})
 ## Land mask, cliff edges, obstacle layer, pathfinding, fishing spots and outline.
 var map := IslandMap.new()
 ## Bumped on every layout change so the window shape knows to recompute.
@@ -82,6 +96,10 @@ func _ready() -> void:
 	Visits.attach(self)
 	Shop.attach(self)
 	Residents.attach(self)
+	TimeSystem.event_fired.connect(_on_time_event)
+	Worksites.attach(self)
+	Worksites.changed.connect(queue_redraw)
+	Worksites.placed.connect(func(ws: Worksite) -> void: spawn_fx("sparkle", ws.center()))
 
 
 # ---------------------------------------------------------------- grid math
@@ -152,16 +170,15 @@ func is_reserved(c: Vector2i) -> bool:
 	return map.is_reserved(c)
 
 
-func is_free_for_plant(c: Vector2i) -> bool:
-	return is_land(c) and not plants.has(c) and not blocked.has(c) and not is_reserved(c) \
-			and not map.is_diagonal(c)
+func is_free_for_weed(c: Vector2i) -> bool:
+	return map.can_place(WEED_DEF, c)["ok"]
 
 
 ## Free cells in row-major order (deterministic).
-func free_plant_cells() -> Array[Vector2i]:
+func free_weed_cells() -> Array[Vector2i]:
 	var out: Array[Vector2i] = []
 	for c in map.land_cells:
-		if is_free_for_plant(c):
+		if is_free_for_weed(c):
 			out.append(c)
 	return out
 
@@ -196,7 +213,7 @@ func would_trigger_combo(sp: SpeciesData, c: Vector2i) -> bool:
 			continue
 		for dx in range(-Tuning.COMBO_RADIUS, Tuning.COMBO_RADIUS + 1):
 			for dy in range(-Tuning.COMBO_RADIUS, Tuning.COMBO_RADIUS + 1):
-				var other: Plant = plants.get(c + Vector2i(dx, dy))
+				var other: Weed = weeds.get(c + Vector2i(dx, dy))
 				if other != null and other.species.id == partner:
 					return true
 	return false
@@ -205,14 +222,18 @@ func would_trigger_combo(sp: SpeciesData, c: Vector2i) -> bool:
 # ---------------------------------------------------------------- entities
 
 func add_entity(sp: SpeciesData, c: Vector2i, state: Dictionary = {}) -> Node2D:
-	if sp.kind == SpeciesData.Kind.PLANT:
-		var p := Plant.new()
+	if sp.kind == SpeciesData.Kind.WEED:
+		var p := Weed.new()
 		p.species = sp
 		p.cell = c
+		p.variant = Weed.variant_for(c)
 		p.position = map.anchor(c)
+		if sp.shape == "tuft" and not map.is_diagonal(c):
+			p.position += Weed.tuft_offset(p.variant)
 		p.set_state(state)
 		_entities.add_child(p)
-		plants[c] = p
+		weeds[c] = p
+		map.occ.set_occupant(c, Occupancy.Occ.WEED, p)
 		return p
 	var cr := Creature.new()
 	cr.species = sp
@@ -229,9 +250,10 @@ func add_decor(kind: String, c: Vector2i, variant: int) -> Decor:
 	d.kind = kind
 	d.variant = variant
 	d.cell = c
-	d.position = map.anchor(c) + (Vector2.ZERO if map.is_diagonal(c) else Decor.offset_for(kind, variant))
+	d.position = map.anchor(c)
 	_entities.add_child(d)
 	decor_nodes.append(d)
+	map.occ.set_occupant(c, Occupancy.Occ.DECOR, d)
 	if Decor.is_blocking(kind):
 		map.set_blocked(c, true)
 	return d
@@ -240,8 +262,8 @@ func add_decor(kind: String, c: Vector2i, variant: int) -> Decor:
 func try_place(sp: SpeciesData, c: Vector2i) -> bool:
 	if not is_land(c):
 		return false
-	if sp.kind == SpeciesData.Kind.PLANT:
-		if plants.has(c) or blocked.has(c):
+	if sp.kind == SpeciesData.Kind.WEED:
+		if not is_free_for_weed(c):
 			toast.emit("That spot is already taken.")
 			return false
 		add_entity(sp, c, {"water": 0.5})
@@ -254,9 +276,150 @@ func try_place(sp: SpeciesData, c: Vector2i) -> bool:
 	return true
 
 
-func remove_plant(p: Plant) -> void:
-	plants.erase(p.cell)
+## Free land tiles (not water, cliff, reserved or built on): the base of the weed target.
+func free_land_count() -> int:
+	var n := 0
+	for c in map.land_cells:
+		if not map.is_reserved(c) and not map.blocked.has(c):
+			n += 1
+	return n
+
+
+## How many weeds the island should have: Tuning.WEED_TARGET_FRAC of the free land tiles, at least WEED_TARGET_MIN.
+func weed_target() -> int:
+	if weed_target_override >= 0:
+		return weed_target_override
+	return maxi(Tuning.WEED_TARGET_MIN, int(free_land_count() * Tuning.WEED_TARGET_FRAC))
+
+
+func trash_cap() -> int:
+	return maxi(Tuning.TRASH_CAP_MIN, int(map.land_cells.size() * Tuning.TRASH_CAP_FRAC))
+
+
+## Drops litter on `c` (or the nearest free walkable tile). False when the cap is reached or nothing fits.
+func add_trash(c: Vector2i) -> bool:
+	if trash.size() >= trash_cap():
+		return false
+	var at := c
+	if not map.can_place(TRASH_DEF, at)["ok"]:
+		at = IslandMap.NO_CELL
+		for dx in range(-1, 2):
+			for dy in range(-1, 2):
+				var n := c + Vector2i(dx, dy)
+				if at == IslandMap.NO_CELL and map.can_place(TRASH_DEF, n)["ok"]:
+					at = n
+		if at == IslandMap.NO_CELL:
+			return false
+	var t := Trash.new()
+	t.cell = at
+	t.position = map.anchor(at)
+	_entities.add_child(t)
+	trash[at] = t
+	map.occ.set_occupant(at, Occupancy.Occ.TRASH, t)
+	return true
+
+
+## Debug: grow one weed now (ignores the timer, still respects the target).
+func debug_regrow() -> void:
+	_spawn_one_weed()
+
+
+## Debug: drop litter on a random walkable tile.
+func debug_add_trash() -> void:
+	var w := map.walkable_cells()
+	if not w.is_empty():
+		add_trash(w[randi() % w.size()])
+
+
+func debug_clear_trash() -> void:
+	for t in trash.values():
+		remove_trash(t)
+
+
+func remove_trash(t: Trash) -> void:
+	trash.erase(t.cell)
+	map.occ.clear_occupant(t.cell)
+	t.queue_free()
+
+
+## A cell a service worker can work on: the nearest weed ("weed") or litter ("trash") nobody else is heading for.
+## It is claimed for `owner_id` (release with release_target). NO_CELL when there is none.
+func pick_target(kind: String, from: Vector2, owner_id) -> Vector2i:
+	var pool: Dictionary = weeds if kind == "weed" else trash
+	var best := NO_CELL
+	var best_d := INF
+	for c in pool:
+		if map.occ.claimed_by(c) != null:
+			continue
+		var d := from.distance_squared_to(map.anchor(c))
+		if d < best_d:
+			best_d = d
+			best = c
+	if best != NO_CELL:
+		map.occ.claim(best, owner_id)
+	return best
+
+
+func release_target(c: Vector2i, owner_id) -> void:
+	map.occ.release(c, owner_id)
+
+
+## Trims the weed or sweeps up the litter on `c` if it is still there. True if something was removed.
+func work_target(kind: String, c: Vector2i) -> bool:
+	if kind == "weed" and weeds.has(c):
+		remove_weed(weeds[c])
+		return true
+	if kind == "trash" and trash.has(c):
+		remove_trash(trash[c])
+		return true
+	return false
+
+
+func remove_weed(p: Weed) -> void:
+	weeds.erase(p.cell)
+	map.occ.clear_occupant(p.cell)
 	p.queue_free()
+
+
+## Puts a lamp post on `c` if the placement rules allow it (a weed there is removed). False if not.
+func add_lantern(c: Vector2i, lit := false) -> bool:
+	var r := map.can_place(LANTERN_DEF, c)
+	if not r["ok"]:
+		return false
+	var w: Weed = weeds.get(c)
+	if w != null:
+		remove_weed(w)
+	var l := Lantern.new()
+	l.cell = c
+	l.position = map.anchor(c)
+	l.lit = lit
+	_entities.add_child(l)
+	lanterns.append(l)
+	map.occ.set_occupant(c, Occupancy.Occ.LANTERN, l)
+	return true
+
+
+## The unlit lantern nearest to `from` that no lamplighter is heading for (or null). Only dusk and night: they go out at dawn.
+func pick_unlit_lantern(from := Vector2.ZERO) -> Lantern:
+	if TimeSystem.period() != TimeSystem.Period.DUSK and TimeSystem.period() != TimeSystem.Period.NIGHT:
+		return null
+	var options: Array[Lantern] = []
+	for l in lanterns:
+		if not l.lit and not l.targeted:
+			options.append(l)
+	var best: Lantern = null
+	for l in options:
+		if best == null or l.position.distance_squared_to(from) < best.position.distance_squared_to(from):
+			best = l
+	return best
+
+
+## Dawn puts every lantern out (one event, no polling).
+func _on_time_event(event: String) -> void:
+	if event != "dawn":
+		return
+	for l in lanterns:
+		l.lit = false
 
 
 func remove_creature(cr: Creature) -> void:
@@ -273,7 +436,7 @@ func creature_at(c: Vector2i) -> Creature:
 
 func entities_of(species_id: String) -> Array:
 	var out := []
-	for p in plants.values():
+	for p in weeds.values():
 		if p.species.id == species_id:
 			out.append(p)
 	for cr in creatures:
@@ -326,14 +489,15 @@ func _ensure_cat(state: Dictionary) -> void:
 			cat.position = at
 	cat.set_state(saved)
 	_entities.add_child(cat)
+	cat.reclaim_fish_spot()
 	Residents.register(cat)
 
 
-## The walkable, plant-free, unreserved cell closest to `c` (or just the nearest walkable one).
+## The walkable, weed-free, unreserved cell closest to `c` (or just the nearest walkable one).
 func open_cell_near(c: Vector2i) -> Vector2i:
 	var best := IslandMap.NO_CELL
 	var best_d := INF
-	for l in free_plant_cells():
+	for l in free_weed_cells():
 		var d := Vector2(l - c).length_squared()
 		if d < best_d:
 			best_d = d
@@ -349,7 +513,7 @@ func cat_wander_cell(from: Vector2i, radius: int) -> Vector2i:
 	for dx in range(-radius, radius + 1):
 		for dy in range(-radius, radius + 1):
 			var c := from + Vector2i(dx, dy)
-			if c != from and is_free_for_plant(c):
+			if c != from and is_free_for_weed(c):
 				options.append(c)
 	options.shuffle()
 	for c in options:
@@ -365,7 +529,7 @@ func cat_edge_spot(from: Vector2i) -> Dictionary:
 	var elsewhere: Array[Dictionary] = []
 	var anywhere: Array[Dictionary] = []
 	for s in map.fish_spots:
-		if not map.is_reachable(from, s["cell"]):
+		if map.occ.claimed_by(s["cell"]) != null or not map.is_reachable(from, s["cell"]):
 			continue
 		anywhere.append(s)
 		var d: Vector2i = (s["cell"] - from).abs()
@@ -375,7 +539,32 @@ func cat_edge_spot(from: Vector2i) -> Dictionary:
 	if pool.is_empty():
 		return {}
 	var s: Dictionary = pool.pick_random()
+	map.occ.claim(s["cell"], CAT_CLAIM)
 	return {"cell": s["cell"], "facing": s["facing"], "offset": s["offset"]}
+
+
+## Picks a free fishing spot (cliff edge or dock) for a resident and CLAIMS it, so nobody else uses it until
+## `release_fishing_spot`. `pref` is "dock", "cliff" or "any": a soft preference, used when such a spot is free,
+## otherwise any free spot will do. Returns the spot ({cell, facing, offset, pos, kind}) or {} if none is free
+## and reachable from `from`.
+func claim_fishing_spot(owner_id, pref: String, from: Vector2i) -> Dictionary:
+	var free: Array[Dictionary] = []
+	for s in map.fishing_spots:
+		if map.occ.claimed_by(s["cell"]) == null:
+			free.append(s)
+	free.shuffle()
+	for want in ([pref, ""] if pref == "dock" or pref == "cliff" else [""]):
+		for s in free:
+			if want != "" and s["kind"] != want:
+				continue
+			if map.is_reachable(from, s["cell"]) and map.occ.claim(s["cell"], owner_id):
+				return s
+	return {}
+
+
+func release_fishing_spot(spot: Dictionary, owner_id) -> void:
+	if not spot.is_empty():
+		map.occ.release(spot["cell"], owner_id)
 
 
 ## A cosy cell on the keep-clear ring around the home building (beside the door) for napping, or an
@@ -396,20 +585,29 @@ func find_path(from: Vector2, to: Vector2) -> PackedVector2Array:
 
 
 func clear_all() -> void:
-	for p in plants.values():
+	for p in weeds.values():
 		p.queue_free()
 	for cr in creatures:
 		cr.queue_free()
 	for d in decor_nodes:
 		d.queue_free()
-	plants.clear()
+	for l in lanterns:
+		l.queue_free()
+	for t in trash.values():
+		t.queue_free()
+	trash.clear()
+	weeds.clear()
 	creatures.clear()
 	decor_nodes.clear()
+	lanterns.clear()
+	map.occ.clear_occupants()
+	Worksites.reset_scene()
 	map.clear_blocked()
 	Visits.reset_scene()
 	Residents.reset_scene()
 	combo_progress.clear()
 	_spawn_timer = 0.0
+	_regrow_in = -1.0
 	_creature_timer = 0.0
 	_spawn_counter = 0
 
@@ -458,9 +656,9 @@ func _update_hover() -> void:
 		new_hover = _cell_at_mouse()
 	if new_hover != hover:
 		# The island is only redrawn if the highlight is (or was) showing: hovering over bare ground draws nothing.
-		var was_shown := hover != NO_CELL and (held != null or plants.has(hover))
+		var was_shown := hover != NO_CELL and (held != null or weeds.has(hover))
 		hover = new_hover
-		if was_shown or (hover != NO_CELL and (held != null or plants.has(hover))):
+		if was_shown or (hover != NO_CELL and (held != null or weeds.has(hover))):
 			queue_redraw()
 		_emit_info()
 
@@ -529,14 +727,14 @@ func _click(c: Vector2i) -> void:
 	if tool == "remove" and allow_manual_placement:
 		if cr != null:
 			remove_creature(cr)
-		elif plants.has(c):
-			remove_plant(plants[c])
+		elif weeds.has(c):
+			remove_weed(weeds[c])
 		queue_redraw()
 		return
 	if cr != null:
 		cr.react()
-	if tool == "water" and plants.has(c):
-		var p: Plant = plants[c]
+	if tool == "water" and weeds.has(c):
+		var p: Weed = weeds[c]
 		p.water_it()
 		spawn_fx("drops", p.position)
 
@@ -557,31 +755,38 @@ func _on_tick() -> void:
 	_emit_info()
 
 
-func _sim_step(dt: float) -> void:
+func _sim_step(dt: float, with_crops := true) -> void:
 	var light := TimeSystem.light_level()
 	var day := TimeSystem.daylight()
 	var boost := 1.0  # growth multiplier: building perks may later
-	for p in plants.values():
+	for p in weeds.values():
 		p.simulate(dt, light, day, boost)
+	if with_crops:
+		Worksites.advance(dt)
 	_spawn_step(dt)
 
 
-## Catch up on time the game was closed (plants and spawning; creatures just stay put).
+## Catch up on time the game was closed (weeds and spawning; creatures just stay put).
 func simulate_offline(seconds: float) -> void:
 	var remaining := seconds
 	while remaining > 0.0:
 		var dt := minf(Tuning.OFFLINE_STEP, remaining)
 		TimeSystem.advance(dt)
-		_sim_step(dt)
+		_sim_step(dt, false)
 		remaining -= dt
+	Worksites.advance(seconds)  # the crops grow in one closed-form step
 	queue_redraw()
 
 
 func _spawn_step(dt: float) -> void:
+	# One regrowth timer for weeds: a random interval each time, toward the target.
 	_spawn_timer += dt
-	while _spawn_timer >= Tuning.SPAWN_INTERVAL:
-		_spawn_timer -= Tuning.SPAWN_INTERVAL
-		_spawn_one_plant()
+	if _regrow_in < 0.0:
+		_regrow_in = _next_rng().randf_range(Tuning.WEED_REGROW_MIN, Tuning.WEED_REGROW_MAX)
+	while _spawn_timer >= _regrow_in:
+		_spawn_timer -= _regrow_in
+		_regrow_in = _next_rng().randf_range(Tuning.WEED_REGROW_MIN, Tuning.WEED_REGROW_MAX)
+		_spawn_one_weed()
 	_creature_timer += dt
 	while _creature_timer >= Tuning.CREATURE_SPAWN_INTERVAL:
 		_creature_timer -= Tuning.CREATURE_SPAWN_INTERVAL
@@ -596,10 +801,10 @@ func _next_rng() -> RandomNumberGenerator:
 	return _rng
 
 
-func _spawn_one_plant() -> void:
-	if plants.size() >= int(map.land_cells.size() * Tuning.MAX_PLANTS_FRAC):
+func _spawn_one_weed() -> void:
+	if weeds.size() >= weed_target():  # seedlings count too
 		return
-	var pool := spawnable_species(SpeciesData.Kind.PLANT)
+	var pool := spawnable_species(SpeciesData.Kind.WEED)
 	if pool.is_empty():
 		return
 	var rng := _next_rng()
@@ -610,24 +815,24 @@ func _spawn_one_plant() -> void:
 
 
 func _pick_spawn_cell(rng: RandomNumberGenerator, sp: SpeciesData) -> Vector2i:
-	var parents: Array[Plant] = []
-	for p in plants.values():
+	var parents: Array[Weed] = []
+	for p in weeds.values():
 		if p.species.id == sp.id and p.stage() >= 2:
 			parents.append(p)
-	parents.sort_custom(func(a: Plant, b: Plant) -> bool:
+	parents.sort_custom(func(a: Weed, b: Weed) -> bool:
 		return a.cell.x * GRID + a.cell.y < b.cell.x * GRID + b.cell.y)
 	if not parents.is_empty() and rng.randf() < Tuning.SPAWN_SPREAD_CHANCE:
-		var parent: Plant = parents[rng.randi_range(0, parents.size() - 1)]
+		var parent: Weed = parents[rng.randi_range(0, parents.size() - 1)]
 		var near: Array[Vector2i] = []
 		var r := Tuning.SPAWN_SPREAD_RADIUS
 		for dx in range(-r, r + 1):
 			for dy in range(-r, r + 1):
 				var c := parent.cell + Vector2i(dx, dy)
-				if is_free_for_plant(c):
+				if is_free_for_weed(c):
 					near.append(c)
 		if not near.is_empty():
 			return near[rng.randi_range(0, near.size() - 1)]
-	var free := free_plant_cells()
+	var free := free_weed_cells()
 	if free.is_empty():
 		return NO_CELL
 	return free[rng.randi_range(0, free.size() - 1)]
@@ -671,12 +876,12 @@ func _info_text() -> String:
 		var cr := creature_at(hover)
 		if cr != null:
 			return "%s - %s. Click to say hi." % [cr.species.display_name, cr.status()]
-		if plants.has(hover):
-			var p: Plant = plants[hover]
+		if weeds.has(hover):
+			var p: Weed = weeds[hover]
 			return p.info_text()
 	if tool == "remove":
-		return "Scoop: click a plant or critter to remove it."
-	return "Watering can: click a plant to water it. Click critters to say hi."
+		return "Scoop: click a weed or critter to remove it."
+	return "Watering can: click a weed to water it. Click critters to say hi."
 
 
 func _update_combos(dt: float, real_dt: float) -> void:
@@ -713,7 +918,7 @@ func _find_pair(comb: CombinationData) -> Array:
 
 
 func _combo_ready(e: Node2D) -> bool:
-	if e is Plant:
+	if e is Weed:
 		return e.stage() >= 1 and e.wilt < 0.5
 	return true
 
@@ -724,7 +929,7 @@ func _unlock(comb: CombinationData, pair: Array) -> void:
 	if sp == null:
 		return
 	Journal.discover(sp.id)
-	var is_plant := sp.kind == SpeciesData.Kind.PLANT
+	var is_plant := sp.kind == SpeciesData.Kind.WEED
 	var spot := _free_cell_near(pair[0].cell, is_plant)
 	var at: Vector2 = (pair[0].position + pair[1].position) * 0.5
 	if spot != NO_CELL:
@@ -742,7 +947,7 @@ func _free_cell_near(c: Vector2i, need_free: bool) -> Vector2i:
 				if maxi(absi(dx), absi(dy)) != r:
 					continue
 				var n := c + Vector2i(dx, dy)
-				if is_land(n) and not blocked.has(n) and not (need_free and not is_free_for_plant(n)):
+				if is_land(n) and not blocked.has(n) and not (need_free and not is_free_for_weed(n)):
 					options.append(n)
 		if not options.is_empty():
 			return options.pick_random()
@@ -753,21 +958,31 @@ func _free_cell_near(c: Vector2i, need_free: bool) -> Vector2i:
 
 func get_state() -> Dictionary:
 	var ents := []
-	for p in plants.values():
+	for p in weeds.values():
 		ents.append({"s": p.species.id, "c": [p.cell.x, p.cell.y], "st": p.get_state()})
 	for cr in creatures:
 		ents.append({"s": cr.species.id, "c": [cr.cell.x, cr.cell.y]})
 	var decor := []
 	for d in decor_nodes:
 		decor.append({"k": d.kind, "c": [d.cell.x, d.cell.y], "v": d.variant})
+	var lanterns_state := []
+	for l in lanterns:
+		lanterns_state.append({"c": [l.cell.x, l.cell.y], "lit": l.lit})
+	var trash_state := []
+	for tc in trash:
+		trash_state.append([tc.x, tc.y])
 	return {
 		"seed": island_seed,
 		"land": IslandShape.encode(map.mask),
 		"spawn_counter": _spawn_counter,
 		"spawn_timer": _spawn_timer,
+		"regrow_in": _regrow_in,
+		"trash": trash_state,
 		"creature_timer": _creature_timer,
 		"entities": ents,
 		"decor": decor,
+		"lanterns": lanterns_state,
+		"worksites": Worksites.get_state(),
 		"combo_progress": combo_progress,
 	}
 
@@ -782,24 +997,35 @@ func set_state(d: Dictionary) -> void:
 	set_land(land)
 	_spawn_counter = int(d.get("spawn_counter", 0))
 	_spawn_timer = float(d.get("spawn_timer", 0.0))
+	_regrow_in = float(d.get("regrow_in", -1.0))
 	_creature_timer = float(d.get("creature_timer", 0.0))
 	for e in d.get("decor", []):
 		var cc: Array = e.get("c", [])
 		if cc.size() == 2:
 			var c := Vector2i(int(cc[0]), int(cc[1]))
-			var kind := str(e.get("k", "tuft"))
-			if is_land(c) and not (Decor.is_blocking(kind) and (is_reserved(c) or map.keep_clear.has(c) or blocked.has(c))):
+			var kind := str(e.get("k", "rock"))
+			if (kind == "rock" or kind == "flower") and is_land(c) and not map.occ.is_occupied(c) \
+					and not (Decor.is_blocking(kind) and (is_reserved(c) or map.keep_clear.has(c) or blocked.has(c))):
 				add_decor(kind, c, int(e.get("v", 0)))
+	for e in d.get("lanterns", []):
+		var lc: Array = e.get("c", [])
+		if lc.size() == 2:
+			var day := TimeSystem.period() == TimeSystem.Period.DAY or TimeSystem.period() == TimeSystem.Period.DAWN
+			add_lantern(Vector2i(int(lc[0]), int(lc[1])), bool(e.get("lit", false)) and not day)
+	Worksites.set_state(d.get("worksites", {}))
 	for e in d.get("entities", []):
 		var sp: SpeciesData = Content.species.get(str(e.get("s", "")))
 		var cc: Array = e.get("c", [])
 		if sp == null or cc.size() != 2:
 			continue
 		var c := Vector2i(int(cc[0]), int(cc[1]))
-		if not is_land(c) or (sp.kind == SpeciesData.Kind.PLANT and (plants.has(c) or is_reserved(c) or blocked.has(c))):
+		if not is_land(c) or (sp.kind == SpeciesData.Kind.WEED and not is_free_for_weed(c)):
 			last_load["dropped"] = int(last_load["dropped"]) + 1
 			continue
 		add_entity(sp, c, e.get("st", {}))
+	for tc in d.get("trash", []):  # after the weeds: occupancy is rebuilt from what was restored
+		if tc is Array and tc.size() == 2:
+			add_trash(Vector2i(int(tc[0]), int(tc[1])))
 	combo_progress = d.get("combo_progress", {})
 	_ensure_cat(d.get("cat", {}))  # saves from before the cat existed just get a new one
 	queue_redraw()
@@ -844,13 +1070,14 @@ func _draw() -> void:
 		IslandPlaceholder.draw_piece(self, piece, p, c.x + c.y, c)
 
 	_draw_plot_placeholders(hx, hy)
+	Worksites.draw_plates(self)
 
 	# Placement / hover highlight.
-	if hover != NO_CELL and (held != null or plants.has(hover)):
+	if hover != NO_CELL and (held != null or weeds.has(hover)):
 		var c := cell_to_pos(hover)
 		var tint := Color(1, 1, 1, 0.22)
 		if held != null:
-			var ok := not (held.kind == SpeciesData.Kind.PLANT and not is_free_for_plant(hover))
+			var ok := not (held.kind == SpeciesData.Kind.WEED and not is_free_for_weed(hover))
 			tint = Color(0.5, 1.0, 0.6, 0.35) if ok else Color(1.0, 0.4, 0.4, 0.35)
 		draw_colored_polygon(PackedVector2Array([
 			c + Vector2(0, -hy), c + Vector2(hx, 0), c + Vector2(0, hy), c + Vector2(-hx, 0)]), tint)
@@ -979,7 +1206,7 @@ func _place_home() -> void:
 
 ## What the building's requirements count (see Home.requirement_status).
 func home_counts() -> Dictionary:
-	return {"plants": plants.size(), "creatures": creatures.size()}
+	return {"weeds": weeds.size(), "creatures": creatures.size()}
 
 
 ## The outline changed without a re-layout (the bus came or left): the window shape must be rebuilt.

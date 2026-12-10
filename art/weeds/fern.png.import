@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cnb3ghagx6kdu"
-path="res://.godot/imported/glowcap.png-69249e2dc81bbab1da8dde68c700ad62.ctex"
+uid="uid://c525w740usphc"
+path="res://.godot/imported/fern.png-f5b84992891fbdf51144bd9ae7766eb6.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://art/plants/glowcap.png"
-dest_files=["res://.godot/imported/glowcap.png-69249e2dc81bbab1da8dde68c700ad62.ctex"]
+source_file="res://art/weeds/fern.png"
+dest_files=["res://.godot/imported/fern.png-f5b84992891fbdf51144bd9ae7766eb6.ctex"]
 
 [params]
 

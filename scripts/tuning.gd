@@ -14,7 +14,7 @@ const TILE_SIZE := 16
 ## number that is a distance or size on screen.
 const TILE_SCALE := TILE_SIZE / 88.0
 ## The same scale the game had with 32 px tiles. Characters, effects, the window and anything else that did NOT
-## shrink when the tiles went from 32 to 16 px keeps its pixel size through this one. (Plants, sway and the
+## shrink when the tiles went from 32 to 16 px keeps its pixel size through this one. (Weeds, sway and the
 ## building follow TILE_SCALE; people, the cat, wind speed and window allowances use FIXED_SCALE.)
 const FIXED_SCALE := 32.0 / 88.0
 
@@ -26,7 +26,7 @@ const IDLE_FPS := 12
 const INTERACTIVE_FPS := 30
 const INTERACTIVE_HOLD := 2.0  # seconds to stay at INTERACTIVE_FPS after input
 const LOW_PROCESSOR_SLEEP_USEC := 33000
-## Real seconds between plant / spawner / combination updates.
+## Real seconds between weed / spawner / combination updates.
 const SIM_TICK := 0.5
 ## Real seconds between day/night tint updates (each one repaints the island).
 const TINT_TICK := 2.0
@@ -53,9 +53,9 @@ const WIND_SWAY_PIXELS := 22.0 * TILE_SCALE
 ## Move foliage in whole canvas pixels (true: crisp pixel-art steps) or smoothly in sub-pixel
 ## amounts (false). Try both: with small 32 px tiles the steps are coarse but never shimmer.
 const WIND_SNAP_PIXELS := true
-## Sway per kind of decor (the key is the decor kind) or plant shape. `amount`
+## Sway per kind of decor (the key is the decor kind) or weed shape. `amount`
 ## scales the sway (0 = still), `height` is the blade height in local px that counts
-## as "full tip": a bigger plant needs a bigger value so it does not whip around.
+## as "full tip": a bigger weed needs a bigger value so it does not whip around.
 ## `push` is how strongly it bends when the cat or a critter walks past (0 = not at all).
 ## Anything not listed does not sway (rocks, buildings).
 const SWAY := {
@@ -65,6 +65,7 @@ const SWAY := {
 	"vine": {"amount": 0.7, "height": 40.0 * TILE_SCALE, "push": 0.3},
 	"fern": {"amount": 0.7, "height": 52.0 * TILE_SCALE, "push": 0.4},
 	"mushroom": {"amount": 0.3, "height": 20.0 * TILE_SCALE, "push": 0.0},
+	"crop": {"amount": 0.8, "height": 14.0 * TILE_SCALE, "push": 0.8},
 }
 
 # ------------------------------------------------------- walk-through reaction
@@ -114,7 +115,7 @@ const DEFAULT_CLOCK_MODE := 1  # the 20-minute day
 const OFFLINE_DAY_MINUTES := 20
 const SPEEDS: Array[float] = [1.0, 4.0, 16.0]
 const START_DAY_FRACTION := 0.3
-## Light the plants get = SUN_WEIGHT * daylight + LAMP_WEIGHT * lamp dial.
+## Light the weeds get = SUN_WEIGHT * daylight + LAMP_WEIGHT * lamp dial.
 const SUN_WEIGHT := 0.4
 const LAMP_WEIGHT := 0.6
 
@@ -163,9 +164,9 @@ const SHAPE_NOISE_AMOUNT := 0.28
 const SHAPE_NOISE_FREQ := 0.11
 const SHAPE_SMOOTH_PASSES := 4
 ## IMPORTANT: on Windows the click-through shape also CLIPS DRAWING, so it must cover
-## everything visible: plants, the cat, the fishing line, the home building and the dock.
+## everything visible: weeds, the cat, the fishing line, the home building and the dock.
 ## The shape is the convex hull of every land cell plus these allowances (island units):
-## headroom above each cell for tall objects (plants; the home building has its own: Home.canvas, from content/building/home.json), ...
+## headroom above each cell for tall objects (weeds; the home building has its own: Home.canvas, from content/building/home.json), ...
 const OBJECT_PAD := 90.0 * FIXED_SCALE
 ## ... room beside a fishing spot for the rod and line, and the cloud under it.
 const MASK_SIDE_PAD := 40.0 * FIXED_SCALE
@@ -187,43 +188,61 @@ const FISH_SPOT_COUNT := 4
 const FISH_SPOT_MIN_GAP := 8
 
 # ----------------------------------------------------------- manual placement
-## Player-placed plants/critters and the scoop. Off for the idle game; the code
+## Player-placed weeds/critters and the scoop. Off for the idle game; the code
 ## stays for later (pots, decorations). M toggles it at runtime for testing.
 const ALLOW_MANUAL_PLACEMENT := false
 const MAX_CREATURES_MANUAL := 12
 
-# -------------------------------------------------------------------- plants
+# -------------------------------------------------------------------- weeds
 const WATER_AMOUNT := 0.45  # one watering-can click
-## Rain/dew keeps plants watered by themselves up to this level (0..1)...
+## Rain/dew keeps weeds watered by themselves up to this level (0..1)...
 const AMBIENT_WATER_CAP := 0.6
 const AMBIENT_WATER_RATE := 0.02  # per second
-## ...and well-watered plants (watering can) grow faster.
+## ...and well-watered weeds (watering can) grow faster.
 const WATER_BONUS_THRESHOLD := 0.7
 const WATER_BONUS := 0.5  # +50% growth speed
 const NUTRIENT_USE := 0.008
 const NUTRIENT_REGEN := 0.004
 const WILT_RATE := 0.01
 const WILT_RECOVER := 0.05
-## How far (in cells) a partner plant may be for a combination: one tile at 32 px, so two at 16 px.
+## How far (in cells) a partner weed may be for a combination: one tile at 32 px, so two at 16 px.
 const COMBO_RADIUS := 2
 const COMBO_DECAY := 0.5  # progress lost per second when the pair is apart
 
 # ----------------------------------------------------------- generation/spawn
 ## Initial content as a fraction of the land tile count.
-const INITIAL_PLANTS_MIN_FRAC := 0.055
-const INITIAL_PLANTS_MAX_FRAC := 0.075
+## (Includes the grass tufts, which used to be separate decor at 5%; the weed TARGET replaces this in a later phase.)
+const INITIAL_WEEDS_MIN_FRAC := 0.10
+const INITIAL_WEEDS_MAX_FRAC := 0.12
 ## Chance of seed / sprout / mature / flowering on a freshly generated island.
 const INITIAL_STAGE_WEIGHTS: Array[float] = [0.15, 0.30, 0.35, 0.20]
 const INITIAL_ROCKS_FRAC := 0.015
 const INITIAL_FLOWER_FRAC := 0.02
-const INITIAL_TUFTS_FRAC := 0.05
+
+## Lanterns: about one per LANTERN_PER_CELLS land cells, at least LANTERN_MIN and at most LANTERN_MAX, at least
+## LANTERN_GAP cells apart (Chebyshev). They line the ring around the home and dock first, then the rest.
+const LANTERN_PER_CELLS := 45
+const LANTERN_MIN := 4
+const LANTERN_MAX := 12
+const LANTERN_GAP := 4
+
+## Worksite placement (see Worksites): a new object sharing an edge with one of its kind is best; otherwise the nearest
+## within this many cells; the first of its kind prefers this many cells of margin from the building, the dock and the cliff edge.
+const PLACE_CLUSTER_RADIUS := 3
+const PLACE_MARGIN := 3
 const INITIAL_CREATURES := 3
 
-## Density cap for plants on the island.
-const MAX_PLANTS_FRAC := 0.14  # of the land tile count
-## Game seconds between new plants.
-const SPAWN_INTERVAL := 60.0
-## Chance a new plant grows near a mature plant of its own species.
+## Weeds: the island aims for this fraction of its free land tiles (at least WEED_TARGET_MIN); one timer grows a new one
+## (seedlings count) after a random number of game seconds in [WEED_REGROW_MIN, WEED_REGROW_MAX] while below the target.
+const WEED_TARGET_FRAC := 0.10
+const WEED_TARGET_MIN := 8
+const WEED_REGROW_MIN := 40.0
+const WEED_REGROW_MAX := 90.0
+## Litter: a leaving visitor drops some with this chance; at most TRASH_CAP_FRAC of the land tiles (at least TRASH_CAP_MIN).
+const TRASH_CHANCE := 0.35
+const TRASH_CAP_FRAC := 0.03
+const TRASH_CAP_MIN := 3
+## Chance a new weed grows near a mature weed of its own species.
 const SPAWN_SPREAD_CHANCE := 0.7
 const SPAWN_SPREAD_RADIUS := 4
 ## Game seconds a critter rests between strolls (walking forces repaints, so keep it calm).
@@ -246,7 +265,7 @@ const OFFLINE_CYCLE_OVERHEAD := 8.0
 const OFFLINE_ACTIVE_SHARE := {"any": 1.0, "day": 0.6, "night": 0.4}
 
 # -------------------------------------------------------------------- saving
-const SAVE_VERSION := 7
+const SAVE_VERSION := 8
 const AUTOSAVE_INTERVAL := 30.0
 
 # ----------------------------------------------------------------------- cat

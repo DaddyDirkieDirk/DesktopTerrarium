@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cdi5axjictto5"
-path="res://.godot/imported/vine.png-a7a523b1351c5c097319ca9ec2fca5d1.ctex"
+uid="uid://xkysra5c7ny0"
+path="res://.godot/imported/weed_template.png-32169e68422963a82c2bf3ad0829dbd2.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://art/plants/vine.png"
-dest_files=["res://.godot/imported/vine.png-a7a523b1351c5c097319ca9ec2fca5d1.ctex"]
+source_file="res://art/templates/weed_template.png"
+dest_files=["res://.godot/imported/weed_template.png-32169e68422963a82c2bf3ad0829dbd2.ctex"]
 
 [params]
 

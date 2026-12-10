@@ -178,6 +178,7 @@ func _build_debug(col: VBoxContainer) -> void:
 	_residents_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_debug_box.add_child(_residents_label)
 	Economy.stock_fill_changed.connect(func(_f: float, _l: int) -> void: _update_economy())
+	_build_weed_debug()
 	var vl := Label.new()
 	vl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	vl.text = "Debug: bus and visitors"
@@ -286,6 +287,70 @@ func _update_appeal() -> void:
 	if _appeal_label != null:
 		_appeal_label.text = "Island appeal %.2f (service workers on duty), buy chance %d%%" \
 			% [Residents.appeal(), roundi(Tuning.purchase_chance(Residents.appeal()) * 100.0)]
+
+
+var _weed_label: Label
+var _weed_timer: Timer
+
+
+## Debug: weeds, litter and worksites (see also the F3 overlay: occupancy colours, tags, can_place reasons on hover).
+func _build_weed_debug() -> void:
+	var t := Label.new()
+	t.text = "Debug: weeds, litter, worksites"
+	_debug_box.add_child(t)
+	_weed_label = Label.new()
+	_weed_label.modulate = Color(1, 1, 1, 0.8)
+	_debug_box.add_child(_weed_label)
+	_weed_timer = Timer.new()
+	_weed_timer.wait_time = 1.0
+	_weed_timer.timeout.connect(_update_weed_label)
+	add_child(_weed_timer)
+	_debug_btn.toggled.connect(func(on: bool) -> void:
+		if on:
+			_weed_timer.start()
+			_update_weed_label()
+		else:
+			_weed_timer.stop())
+	var terr := func() -> Terrarium: return Worksites.terrarium
+	var rows := [
+		[["Force regrowth", func() -> void: terr.call().debug_regrow()],
+		["Target -2", func() -> void: _bump_target(-2)],
+		["Target +2", func() -> void: _bump_target(2)],
+		["Target auto", func() -> void: terr.call().weed_target_override = -1]],
+		[["Add litter", func() -> void: terr.call().debug_add_trash()],
+		["Clear litter", func() -> void: terr.call().debug_clear_trash()],
+		["Gardener/sweeper x10", func() -> void:
+			Person.debug_service_speed = 1.0 if Person.debug_service_speed > 1.0 else 10.0]],
+		[["Place plot", func() -> void: Worksites.debug_place("farm_plot")],
+		["Place hive", func() -> void: Worksites.debug_place("beehive")],
+		["Remove placed", func() -> void: Worksites.debug_remove_all()]],
+		[["+3 farmers", func() -> void: for i in 3: Residents.debug_add("mira")],
+		["+3 beekeepers", func() -> void: for i in 3: Residents.debug_add("bea")],
+		["+gardener", func() -> void: Residents.debug_add("sorrel")],
+		["+sweeper", func() -> void: Residents.debug_add("rue")]],
+	]
+	for r in rows:
+		var hb := HBoxContainer.new()
+		_debug_box.add_child(hb)
+		for entry in r:
+			var b := Button.new()
+			b.text = entry[0]
+			b.pressed.connect(entry[1])
+			b.pressed.connect(_update_weed_label)
+			hb.add_child(b)
+
+
+func _bump_target(delta: int) -> void:
+	var tt: Terrarium = Worksites.terrarium
+	tt.weed_target_override = maxi(0, tt.weed_target() + delta)
+
+
+func _update_weed_label() -> void:
+	var tt: Terrarium = Worksites.terrarium
+	if tt == null or _weed_label == null:
+		return
+	_weed_label.text = "Weeds %d / target %d%s   Litter %d / %d   Worksites %d" % [tt.weeds.size(), tt.weed_target(),
+		" (set)" if tt.weed_target_override >= 0 else "", tt.trash.size(), tt.trash_cap(), Worksites.instances.size()]
 
 
 func _add_each_archetype() -> void:

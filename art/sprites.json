@@ -18,12 +18,12 @@
 		"fish.pop": {"columns": 1, "file": "fish/pop.png", "fps": 0, "frame": [16,16], "frames": 1, "pivot": [8,13]},
 		"grass.flower": {"anchor": [8,16], "columns": 4, "file": "grass/flower.png", "footprint": [1,1], "fps": 0, "frame": [16,16], "frames": 4, "loop": true, "pivot": [8,12]},
 		"grass.rock": {"anchor": [8,16], "columns": 4, "file": "grass/rock.png", "footprint": [1,1], "fps": 0, "frame": [16,16], "frames": 5, "loop": true, "pivot": [8,12]},
-		"grass.tuft": {"anchor": [8,16], "columns": 4, "file": "grass/tuft.png", "footprint": [1,1], "fps": 0, "frame": [16,16], "frames": 4, "loop": true, "pivot": [8,12]},
+		"weeds.tuft": {"anchor": [8,16], "columns": 4, "file": "weeds/tuft.png", "footprint": [1,1], "fps": 0, "frame": [16,16], "frames": 4, "loop": true, "pivot": [8,12]},
 		"icons.fish": {"file": "icons/fish.png", "frame": [16,16], "frames": 1, "pivot": [0,0]},
-		"plants.fern": {"anchor": [8,32], "columns": 4, "file": "plants/fern.png", "footprint": [1,1], "fps": 0, "frame": [16,32], "frames": 4, "loop": true, "names": ["seed","sprout","mature","flowering"], "pivot": [8,28]},
-		"plants.glowcap": {"anchor": [8,32], "columns": 4, "file": "plants/glowcap.png", "footprint": [1,1], "fps": 0, "frame": [16,32], "frames": 4, "loop": true, "names": ["seed","sprout","mature","flowering"], "pivot": [8,28]},
-		"plants.moss": {"anchor": [8,16], "columns": 4, "file": "plants/moss.png", "footprint": [1,1], "fps": 0, "frame": [16,16], "frames": 4, "loop": true, "names": ["seed","sprout","mature","flowering"], "pivot": [8,12]},
-		"plants.vine": {"anchor": [8,32], "columns": 4, "file": "plants/vine.png", "footprint": [1,1], "fps": 0, "frame": [16,32], "frames": 4, "loop": true, "names": ["seed","sprout","mature","flowering"], "pivot": [8,28]},
+		"weeds.fern": {"anchor": [8,32], "columns": 4, "file": "weeds/fern.png", "footprint": [1,1], "fps": 0, "frame": [16,32], "frames": 4, "loop": true, "names": ["seed","sprout","mature","flowering"], "pivot": [8,28]},
+		"weeds.glowcap": {"anchor": [8,32], "columns": 4, "file": "weeds/glowcap.png", "footprint": [1,1], "fps": 0, "frame": [16,32], "frames": 4, "loop": true, "names": ["seed","sprout","mature","flowering"], "pivot": [8,28]},
+		"weeds.moss": {"anchor": [8,16], "columns": 4, "file": "weeds/moss.png", "footprint": [1,1], "fps": 0, "frame": [16,16], "frames": 4, "loop": true, "names": ["seed","sprout","mature","flowering"], "pivot": [8,12]},
+		"weeds.vine": {"anchor": [8,32], "columns": 4, "file": "weeds/vine.png", "footprint": [1,1], "fps": 0, "frame": [16,32], "frames": 4, "loop": true, "names": ["seed","sprout","mature","flowering"], "pivot": [8,28]},
 		"tiles.atlas": {"anchor": [8,8], "columns": 8, "file": "tiles/tiles_atlas.png", "footprint": [1,1], "frame": [16,16], "frames": 30, "names": ["interior_0","interior_1","interior_2","edge_se","edge_sw","edge_nw","edge_ne","corner_s","corner_e","corner_w","corner_n","strip_a","strip_b","peninsula_se","peninsula_sw","peninsula_nw","peninsula_ne","islet","inner_s","inner_e","inner_w","inner_n","diag_s","diag_n","diag_e","diag_w","spare_0","spare_1","spare_2","spare_3"], "pivot": [8,4]},
 		"ui.panel": {"file": "ui/panel.png", "frame": [32,32], "frames": 1, "margin": 12, "pivot": [0,0]}
 	}

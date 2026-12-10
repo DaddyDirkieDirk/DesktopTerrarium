@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cucuksllcd7yj"
-path="res://.godot/imported/tuft.png-785c40fcfc0c38874aba93f3824b7258.ctex"
+uid="uid://dw5e8a5qm8xm1"
+path="res://.godot/imported/beehive_bees.png-d28871e8b24a20344e6ffaf8648679f1.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://art/grass/tuft.png"
-dest_files=["res://.godot/imported/tuft.png-785c40fcfc0c38874aba93f3824b7258.ctex"]
+source_file="res://art/worksites/beehive_bees.png"
+dest_files=["res://.godot/imported/beehive_bees.png-d28871e8b24a20344e6ffaf8648679f1.ctex"]
 
 [params]
 

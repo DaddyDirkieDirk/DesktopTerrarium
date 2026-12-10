@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://xkysra5c7ny0"
-path="res://.godot/imported/plant_template.png-4595f48a11fa8d67673cbc561e3ab91e.ctex"
+uid="uid://cv4hrcqwgangc"
+path="res://.godot/imported/smoker.png-6f796686e902e532038216c5cd6cb390.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://art/templates/plant_template.png"
-dest_files=["res://.godot/imported/plant_template.png-4595f48a11fa8d67673cbc561e3ab91e.ctex"]
+source_file="res://art/props/smoker.png"
+dest_files=["res://.godot/imported/smoker.png-6f796686e902e532038216c5cd6cb390.ctex"]
 
 [params]
 

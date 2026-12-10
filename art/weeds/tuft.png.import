@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dnlxcouq6gwf6"
-path="res://.godot/imported/moss.png-b88831b812bf62131e560e005d634e49.ctex"
+uid="uid://cucuksllcd7yj"
+path="res://.godot/imported/tuft.png-03ab8942f6e97c95cc2212accd285871.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://art/plants/moss.png"
-dest_files=["res://.godot/imported/moss.png-b88831b812bf62131e560e005d634e49.ctex"]
+source_file="res://art/weeds/tuft.png"
+dest_files=["res://.godot/imported/tuft.png-03ab8942f6e97c95cc2212accd285871.ctex"]
 
 [params]
 

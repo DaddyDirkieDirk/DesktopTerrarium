@@ -1,0 +1,363 @@
+extends Node
+## Places, removes, grows and saves the worksite objects (farm plot, later beehive ...).
+##
+## Data: content/worksites/worksites.json; a job lists the ones it needs ('worksites' in jobs.json). Rules: every
+## placement goes through IslandMap.can_place; a new object prefers tiles next to objects of the same kind
+## (clustering), the first of its kind prefers a margin from the building, the dock and the cliff edge. The
+## seeded generator breaks ties, so the same island and the same order of arrivals give the same layout.
+## Lifecycle: placed when a resident with the job moves in (or a save loads without one); removed when they
+## move out, and the spot is remembered so a replacement with the same job gets it back.
+## Nothing here runs per frame: growth is advanced from the island tick (and in one closed-form call offline).
+
+signal changed  # a plate or crop changed: the island repaints
+signal placed(ws: Worksite)
+signal removed(ws: Worksite)
+
+const PATH := "res://content/worksites/worksites.json"
+
+var defs := {}  # def id -> the JSON entry
+var instances: Array[Worksite] = []
+## Why the last placements failed (for the debug panel and the log), newest last.
+var warnings: Array[String] = []
+
+var terrarium: Terrarium
+var _vacant := {}  # def id -> {"tile": Vector2i, "o": int}: where the last one stood
+var _placements := 0  # counts placements, so the seeded choice differs every time
+
+
+func _ready() -> void:
+	var f := FileAccess.get_file_as_string(PATH) if FileAccess.file_exists(PATH) else ""
+	var json := JSON.new()
+	if f == "" or json.parse(f) != OK or not json.data is Dictionary:
+		push_warning("Worksites: %s missing or not valid JSON." % PATH)
+		return
+	defs = (json.data as Dictionary).get("worksites", {})
+
+
+func attach(t: Terrarium) -> void:
+	terrarium = t
+
+
+## The Occupancy def (for can_place) of a worksite def id.
+func place_def(def_id: String) -> Dictionary:
+	var d: Dictionary = defs[def_id]
+	var fp: Array = d.get("footprint", [1, 1])
+	var stand: Array[Vector2i] = []
+	for s in d.get("stand", []):
+		stand.append(Vector2i(int(s[0]), int(s[1])))
+	var os: Array = []
+	for o in d.get("orientations", [0]):
+		os.append(int(o))
+	return Occupancy.def(def_id, Occupancy.Occ.WORKSITE, Vector2i(int(fp[0]), int(fp[1])),
+		{"orientations": os, "stand": stand, "blocks": bool(d.get("blocks", true))})
+
+
+# ------------------------------------------------------------------ queries
+
+func for_owner(owner: String) -> Worksite:
+	for ws in instances:
+		if ws.owner == owner:
+			return ws
+	return null
+
+
+func count_of(def_id: String, owner := "") -> int:
+	var n := 0
+	for ws in instances:
+		if ws.id == def_id and (owner == "" or ws.owner == owner):
+			n += 1
+	return n
+
+
+func is_live(ws: Worksite) -> bool:
+	return instances.has(ws)
+
+
+## What a resident's job needs: {def id: count}.
+func needs_of(archetype: String) -> Dictionary:
+	return Residents.job_for(archetype).get("worksites", {})
+
+
+## "" if the island has room for everything this person's job needs, otherwise a sentence for the invite card.
+func no_space_note(archetype: String) -> String:
+	if terrarium == null:
+		return ""
+	for def_id in needs_of(archetype):
+		if not defs.has(def_id):
+			continue
+		var missing := int(needs_of(archetype)[def_id]) - count_of(def_id, archetype)
+		if missing > 0 and _candidates(def_id).is_empty():
+			return "There is no room on the island for their %s. They would do activities instead." % \
+				str(defs[def_id].get("name", def_id)).to_lower()
+	return ""
+
+
+# ------------------------------------------------------------------ lifecycle
+
+## Places whatever this resident's job needs and does not have yet. Called when they move in or a save loads.
+func ensure_for(archetype: String) -> void:
+	if terrarium == null:
+		return
+	var needs := needs_of(archetype)
+	for def_id in needs:
+		if not defs.has(def_id):
+			push_warning("Worksites: job needs unknown worksite '%s'." % def_id)
+			continue
+		for i in int(needs[def_id]) - count_of(def_id, archetype):
+			if place(def_id, archetype) == null:
+				_warn("No room for %s's %s: the island has no valid position. They will do activities instead."
+					% [Residents.entry_name(archetype), str(defs[def_id].get("name", def_id)).to_lower()])
+
+
+## Places one object for `owner`. Null (and nothing placed) if no valid position exists.
+func place(def_id: String, owner: String) -> Worksite:
+	var cands := _candidates(def_id)
+	if cands.is_empty():
+		return null
+	var pick: Dictionary = _choose(def_id, cands)
+	return _create(def_id, owner, pick["tile"], int(pick["o"]), pick["stand"], pick["cells"])
+
+
+var _debug_n := 0
+
+## Debug: place one of `def_id` for a made-up owner (to test clustering and the no-room case). Null if there is no room.
+func debug_place(def_id: String) -> Worksite:
+	_debug_n += 1
+	return place(def_id, "debug%d" % _debug_n)
+
+
+func debug_remove_all() -> void:
+	for ws in instances.duplicate():
+		if ws.owner.begins_with("debug"):
+			_remove(ws)
+
+
+## A resident moved out: their objects go (with the weeds free to grow back) and the spot is remembered.
+func remove_owner(owner: String) -> void:
+	for ws in instances.duplicate():
+		if ws.owner == owner:
+			_remove(ws)
+
+
+func remove_all_of(def_id: String) -> void:
+	for ws in instances.duplicate():
+		if ws.id == def_id:
+			_remove(ws)
+
+
+## Objects whose owner no longer lives here (after debug_clear, for instance).
+func prune_orphans() -> void:
+	for ws in instances.duplicate():
+		var alive := false
+		for p in Residents.people():
+			if p.archetype == ws.owner:
+				alive = true
+				break
+		if not alive:
+			_remove(ws)
+
+
+func reset_scene() -> void:
+	for ws in instances:
+		_free_views(ws)
+		if terrarium != null:
+			for c in ws.cells:
+				terrarium.map.occ.clear_occupant(c)
+			terrarium.map.occ.remove_tag(ws.stand, Occupancy.Tag.STAND)
+	instances.clear()
+	_vacant.clear()
+	_placements = 0
+
+
+func _remove(ws: Worksite) -> void:
+	instances.erase(ws)
+	for c in ws.cells:
+		terrarium.map.occ.clear_occupant(c)
+	terrarium.map.occ.remove_tag(ws.stand, Occupancy.Tag.STAND)
+	_free_views(ws)
+	_vacant[ws.id] = {"tile": ws.tile, "o": ws.orientation}
+	removed.emit(ws)
+	changed.emit()
+
+
+func _free_views(ws: Worksite) -> void:
+	for v in ws.views:
+		if is_instance_valid(v):
+			v.queue_free()
+	ws.views.clear()
+
+
+func _warn(text: String) -> void:
+	push_warning("Worksites: " + text)
+	warnings.append(text)
+	if warnings.size() > 20:
+		warnings.pop_front()
+
+
+# ------------------------------------------------------------------ placement
+
+## Every valid {tile, o, stand, cells} for a def on the current island.
+func _candidates(def_id: String) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	if terrarium == null or not defs.has(def_id):
+		return out
+	var pd := place_def(def_id)
+	for c in terrarium.map.land_cells:
+		for o in pd["orientations"]:
+			var r := terrarium.map.can_place(pd, c, int(o))
+			if r["ok"]:
+				out.append({"tile": c, "o": int(o), "stand": r["stand"], "cells": r["cells"]})
+	return out
+
+
+## Scores candidates (lower is better) and picks the best, breaking ties with the seeded generator.
+## 1. the remembered spot of a previous owner, if it is still valid;
+## 2. next to objects of the same kind: sharing an edge is best, then the nearest within PLACE_CLUSTER_RADIUS;
+## 3. the first of its kind: as far as PLACE_MARGIN from the building, the dock and the cliff edge if possible.
+func _choose(def_id: String, cands: Array[Dictionary]) -> Dictionary:
+	if _vacant.has(def_id):
+		var v: Dictionary = _vacant[def_id]
+		for c in cands:
+			if c["tile"] == v["tile"] and c["o"] == v["o"]:
+				return c
+	var same: Array[Worksite] = []
+	for ws in instances:
+		if ws.id == def_id:
+			same.append(ws)
+	var best := 1000000
+	var tied: Array[Dictionary] = []
+	for c in cands:
+		var s := _cluster_score(c["cells"], same) if not same.is_empty() else _margin_score(c["cells"])
+		if s < best:
+			best = s
+			tied = [c]
+		elif s == best:
+			tied.append(c)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = terrarium.island_seed * 7919 + _placements
+	return tied[rng.randi_range(0, tied.size() - 1)]
+
+
+func _cluster_score(cells: Array[Vector2i], same: Array[Worksite]) -> int:
+	var nearest := 1000
+	for ws in same:
+		for a in cells:
+			for b in ws.cells:
+				var d := (a - b).abs()
+				if d.x + d.y == 1:
+					return 0  # shares an edge
+				nearest = mini(nearest, maxi(d.x, d.y))
+	return nearest if nearest <= Tuning.PLACE_CLUSTER_RADIUS + 1 else 100 + nearest
+
+
+## 0 if every tile is at least PLACE_MARGIN from the building, the dock and open sky, more the closer it is.
+func _margin_score(cells: Array[Vector2i]) -> int:
+	var m := Tuning.PLACE_MARGIN
+	var worst := m
+	var map := terrarium.map
+	for c in cells:
+		for dx in range(-m, m + 1):
+			for dy in range(-m, m + 1):
+				var n := c + Vector2i(dx, dy)
+				if not map.is_land(n) or map.occ.has_ground(n, Occupancy.F_FOOTPRINT) or map.occ.has_ground(n, Occupancy.F_DOCK) \
+						or map.occ.has_ground(n, Occupancy.F_PLOT):
+					worst = mini(worst, maxi(absi(dx), absi(dy)) - 1)
+	return m - maxi(worst, 0)
+
+
+func _create(def_id: String, owner: String, tile: Vector2i, o: int, stand: Vector2i, cells: Array[Vector2i]) -> Worksite:
+	var map := terrarium.map
+	var ws := Worksite.new()
+	ws.id = def_id
+	ws.def = defs[def_id]
+	ws.owner = owner
+	ws.tile = tile
+	ws.orientation = o
+	ws.cells = cells
+	ws.stand = stand
+	ws.blank_crops()
+	for c in cells:
+		var w: Weed = terrarium.weeds.get(c)
+		if w != null:
+			terrarium.remove_weed(w)  # weeds under the object are cleared
+		map.occ.set_occupant(c, Occupancy.Occ.WORKSITE, null)
+	if stand != Vector2i(-1, -1):
+		var sw: Weed = terrarium.weeds.get(stand)
+		if sw != null:
+			terrarium.remove_weed(sw)
+		map.occ.add_tag(stand, Occupancy.Tag.STAND)
+	instances.append(ws)
+	_placements += 1
+	_vacant.erase(def_id)
+	_spawn_views(ws)
+	placed.emit(ws)
+	changed.emit()
+	return ws
+
+
+func _spawn_views(ws: Worksite) -> void:
+	if ws.layer() == "object":
+		var b := WorksiteBody.new()
+		b.ws = ws
+		b.position = terrarium.map.anchor(ws.cells[0])
+		terrarium._entities.add_child(b)
+		ws.views.append(b)
+		return
+	for i in ws.cells.size():
+		var v := CropView.new()
+		v.ws = ws
+		v.index = i
+		v.cell = ws.cells[i]
+		v.position = terrarium.map.anchor(ws.cells[i])
+		terrarium._entities.add_child(v)
+		ws.views.append(v)
+
+
+# ------------------------------------------------------------------ growth and drawing
+
+## Island tick (and one bulk call after time away).
+func advance(dt: float) -> void:
+	for ws in instances:
+		ws.advance(dt)
+
+
+func draw_plates(ci: CanvasItem) -> void:
+	for ws in instances:
+		ws.draw_plate(ci, terrarium.map)
+
+
+# ------------------------------------------------------------------ saving
+
+func get_state() -> Dictionary:
+	var list := []
+	for ws in instances:
+		list.append(ws.get_state())
+	var vac := {}
+	for k in _vacant:
+		vac[k] = {"tile": [_vacant[k]["tile"].x, _vacant[k]["tile"].y], "o": _vacant[k]["o"]}
+	return {"list": list, "vacant": vac, "placements": _placements}
+
+
+## Restores the objects (after the island and its land are set). An object that no longer fits is dropped; its
+## owner gets a new one when they register.
+func set_state(d: Dictionary) -> void:
+	reset_scene()
+	_placements = int(d.get("placements", 0))
+	var vac: Dictionary = d.get("vacant", {})
+	for k in vac:
+		var t: Array = vac[k].get("tile", [0, 0])
+		_vacant[str(k)] = {"tile": Vector2i(int(t[0]), int(t[1])), "o": int(vac[k].get("o", 0))}
+	for e in d.get("list", []):
+		var def_id := str(e.get("id", ""))
+		if not defs.has(def_id):
+			continue
+		var t: Array = e.get("tile", [0, 0])
+		var tile := Vector2i(int(t[0]), int(t[1]))
+		var o := int(e.get("o", 0))
+		var r := terrarium.map.can_place(place_def(def_id), tile, o)
+		if not r["ok"]:
+			_warn("A saved %s no longer fits (%s); it will be placed again." % [def_id, r["reason"]])
+			continue
+		var ws := _create(def_id, str(e.get("owner", "")), tile, o, r["stand"], r["cells"])
+		ws.restore(e)
+		ws.refresh_views()

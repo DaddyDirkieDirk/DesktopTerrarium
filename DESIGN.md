@@ -12,8 +12,8 @@ species unlocked by pairings), charm (everything reacts to touch, light and time
 | Tunables | `scripts/tuning.gd` - every global number (timers, densities, rates, costs, FPS). Per-species numbers live in the species `.tres` files. |
 | Data | `scripts/data/` (`SpeciesData`, `CombinationData`) and `content/species/*.tres`, `content/combinations/*.tres`. Add content by adding files; no code changes. |
 | Autoloads | `Content` (loads data), `Settings` (preferences), `TimeSystem` (day/night clock, events, speed, light dial), `Home` (home building), `Residents`, `Visits` (bus), `Journal` (discovered species), `SaveSystem` (versioned JSON save). |
-| Island | `scripts/terrarium.gd` (`Terrarium`): drawing (cliff edges, hanging rock), slow simulation tick, spawner, combinations, input, save state. `island_shape.gd` generates the land mask from a seed; `island_map.gd` (`IslandMap`) holds everything derived from it: land queries, edge pieces, the obstacle layer, pathfinding, fishing spots, the two plots and the window outline; `island_generator.gd` fills a new island with plants and decor. |
-| Things on the island | `plant.gd`, `creature.gd`, `decor.gd`, `fx.gd`. |
+| Island | `scripts/terrarium.gd` (`Terrarium`): drawing (cliff edges, hanging rock), slow simulation tick, spawner, combinations, input, save state. `island_shape.gd` generates the land mask from a seed; `island_map.gd` (`IslandMap`) holds everything derived from it: land queries, edge pieces, the obstacle layer, pathfinding, fishing spots, the two plots and the window outline; `island_generator.gd` fills a new island with weeds and decor. |
+| Things on the island | `weed.gd`, `creature.gd`, `decor.gd`, `fx.gd`. |
 | Art | `scripts/autoload/art.gd` (`Art`) loads every sprite by name from `art/sprites.json`; `island_placeholder.gd` is the code-drawn tile look; `debug_overlay.gd` is the F3 overlay; `tools/make_placeholders.gd` renders the placeholders to PNG. See `ART_GUIDE.md` and "Art pipeline" below. |
 | UI | `scripts/ui/hud.gd` - one dock under the island, plus the journal overlay. |
 | Window | `scripts/desktop_mode.gd` - transparent/borderless/always-on-top window, click-through mask, move and quit, remembered position; drag the island with the right or middle mouse button (or Alt + left) to move it. F9 toggles a normal window. |
@@ -21,19 +21,19 @@ species unlocked by pairings), charm (everything reacts to touch, light and time
 ## How the island runs
 
 - **Slow tick, not per-frame.** `Terrarium` runs a `Timer` every `Tuning.SIM_TICK` seconds that
-  advances plants, spawning and combinations. Plants only repaint when something visible changed;
+  advances weeds, spawning and combinations. Weeds only repaint when something visible changed;
   creatures only run per frame while walking; the "watered" wobble runs for under a second.
 - **Seeded island.** A new save picks a seed, stored in the save file. `IslandGenerator` uses it for the
-  starting plants (mixed growth stages), rocks, flower patches and tufts. Later spawns use one RNG
+  starting weeds (mixed growth stages), rocks, flower patches and tufts. Later spawns use one RNG
   stream per spawn event (seed + spawn counter), so they do not depend on frame timing.
-- **Spawning.** Every `SPAWN_INTERVAL` game seconds a plant of a discovered species appears
-  (usually near a mature plant of its own kind) until `MAX_PLANTS`. Species opt in via `spawn_weight`.
-- **Water.** Plants are topped up by ambient rain to `AMBIENT_WATER_CAP`; watering by hand gives a
+- **Spawning.** Every `SPAWN_INTERVAL` game seconds a weed of a discovered species appears
+  (usually near a mature weed of its own kind) until `MAX_WEEDS`. Species opt in via `spawn_weight`.
+- **Water.** Weeds are topped up by ambient rain to `AMBIENT_WATER_CAP`; watering by hand gives a
   growth bonus while above `WATER_BONUS_THRESHOLD`.
 - **Manual placement** (drag from a palette, scoop tool) is kept behind
   `Tuning.ALLOW_MANUAL_PLACEMENT` / `Terrarium.allow_manual_placement` (M toggles it for testing).
 - **Offline progress.** On launch the island simulates `min(time away, 8h) * OFFLINE_EFFICIENCY`
-  in `OFFLINE_STEP` chunks (plant growth, spawning, day/night). Critters just stay put.
+  in `OFFLINE_STEP` chunks (weed growth, spawning, day/night). Critters just stay put.
   Production is added on top (see "Offline production" below). Sales, buses and construction do not run while the game is closed.
 
 ## The cat
@@ -48,7 +48,7 @@ or reacting. All its numbers are in `Tuning` (`CAT_*`).
 - **Sound hooks:** `Sfx.play("id")` plays `res://audio/sfx/<id>.ogg|wav|mp3` if present, else nothing (`audio/sfx/README.md`).
 - **Spots:** fishing happens at cliff-edge cells chosen per island (`IslandMap.fish_spots`): land cells with open sky on the side
   she faces, where the whole line hangs over empty cells, reachable by path. Napping happens in an open cell near the middle of the island.
-  Fishing spots and the two plots are reserved from plant spawning.
+  Fishing spots and the two plots are reserved from weed spawning.
 - **Walking:** the cat and the critters follow grid paths (`AStarGrid2D`, `IslandMap.find_path`) that treat sky and obstacle-layer cells as solid.
 
 ## Idle CPU
@@ -65,15 +65,28 @@ stored in `user://settings.cfg` (not the save). **Off** stops the wind clock and
 the game goes back to `IDLE_FPS` with redraws only on change. A minimised window pauses the wind and
 caps frames at `HIDDEN_FPS`.
 
+## Placement, occupancy and interaction tags
+
+One authoritative layer (`Occupancy`, `IslandMap.occ`) records, per tile: ground flags (home footprint, dock, reserved
+plot), permanent **interaction tags** (fishing spot, serving, waiting, door, delivery, bus stop, dock approach,
+activity spot, worker stand) and at most **one occupant** (weed, decoration, crop, worksite object, lantern, other).
+Walking is separate: `IslandMap.blocked` + the A* grid. `IslandMap.can_place(def, tile, orientation)` is the only
+placement rule: it returns `{ok, reason, cells, stand}`. A tile is valid if it is land (not a diagonal cliff cell), off
+the building, the dock and the reserved plots, has no interaction tag, holds no occupant (a weed is displaced unless the
+object says otherwise) and is not claimed by a character; objects with stand tiles need one free walkable stand tile, and
+an object that blocks walking must keep the island connected. Tags: every qualifying cliff tile (and every open dock
+edge tile) is tagged FISHING_SPOT forever; the few spread-out spots the cat and edge activities use are also tagged
+ACTIVITY. `tools/check_occupancy.tscn` tests all of this.
+
 ## Wind and foliage reaction
 
 - `Wind` (autoload) publishes the wind as global shader parameters (`wind_dir`, `wind_time`,
-  `wind_base`, `wind_gust`, ...), all from `Tuning`. The gust wave and per-plant phase are computed in
-  `shaders/sway.gdshader`, so no script runs per plant.
+  `wind_base`, `wind_gust`, ...), all from `Tuning`. The gust wave and per-weed phase are computed in
+  `shaders/sway.gdshader`, so no script runs per weed.
 - The shader weights each vertex by its height above the node origin (`-VERTEX.y`); vertices with
-  alpha under 0.5 (shadows) stay put. Real sprites need their origin at the plant's base.
+  alpha under 0.5 (shadows) stay put. Real sprites need their origin at the weed's base.
 - Which kinds sway, how much, and how much they react to walkers: `Tuning.SWAY` (key = decor kind or
-  plant shape). `Wind.material_for(key)` shares one material per distinct setting, so batching holds.
+  weed shape). `Wind.material_for(key)` shares one material per distinct setting, so batching holds.
 - Walk-through reaction: 2D has no per-instance shader parameters (tested on 4.7.2), so movers call
   `Wind.touch()` when they enter a tile or walk `PUSH_STEP_DISTANCE`. That writes a 64x32 float data
   texture (`push_map`) for the 3x3 tiles around them; the shader reads its tile's touch time, direction
@@ -155,10 +168,10 @@ Later obstacles (plant pots, decorations) go through `IslandMap.can_block` and `
 (`scripts/ui/home_panel.gd`) is the panel opened by clicking the building.
 
 - **Stages** form a graph: each stage lists `next` (what it can grow into, so the tree branches; the player picks one), `requires`
-  (counts the island must have: `plants`, `creatures`, `residents`), `cost` (money, spent when construction starts),
+  (counts the island must have: `weeds`, `creatures`, `residents`), `cost` (money, spent when construction starts),
   `build_hours` and `layers`. `Home.start` pays and starts; `Home.can_start` checks everything.
 - **Upgrades cost money and have requirements** (all must hold, all shown in the home panel as [x]/[ ] lines; a disabled Build button's
-  tooltip lists what is missing, `Home.blockers`): counts (`plants`, `creatures`, `residents`), `hours_since_upgrade` (play time since the
+  tooltip lists what is missing, `Home.blockers`): counts (`weeds`, `creatures`, `residents`), `hours_since_upgrade` (play time since the
   last construction finished, `Home.since_upgrade`) and `flags` (special flags set by events: `first_sale` on the first sale,
   `busy_shop` after `Tuning.BUSY_SHOP_UNITS` units sold; labels in the top-level `flags` of `home.json`; `Home.set_flag`). Flags,
   `since_upgrade` and `Economy.units_sold` are saved.
@@ -194,7 +207,7 @@ and nothing runs while the game is closed (the first tick after launch only note
   visitor. Click them for the **candidate card** (portrait, job, three favourite activities, description, headcount):
   **Invite**, **Decline**, **Keep waiting**.
 - **Who is offered**: the pool entries who do not live here, are not waiting, are not on cooldown and whose `arrival` requirements the island
-  meets (same keys as a stage's `requires`: plants, creatures, residents, flags, hours_since_upgrade). The pick is weighted by the entry's
+  meets (same keys as a stage's `requires`: weeds, creatures, residents, flags, hours_since_upgrade). The pick is weighted by the entry's
   `weight` (default 1), doubled when nobody on the island has their job yet, and uses a generator seeded by island seed + bus count
   (`Visits.bus_count`, saved; only morning buses count), so the same island gives the same offers.
 - **Resident cap**: each home stage has `resident_cap` (tent 2, cabin 4, fishing hut 4, cottage 6, workshop 6, lighthouse 6; never more than
@@ -233,7 +246,7 @@ the queue and the totals, and "Visitors always buy" forces every visitor to buy.
 
 - **Length**: the HUD clock button cycles 10-minute, **20-minute (default)**, 40-minute and 1-hour days (real minutes at 1x speed), or
   **Real clock**, where the day fraction follows the computer's local time (the speed button then only speeds up growth). The choice is a
-  preference (`Settings.clock_mode`, in `settings.cfg`), not part of the save. Plant growth and spawning run on game seconds, so day
+  preference (`Settings.clock_mode`, in `settings.cfg`), not part of the save. Weed growth and spawning run on game seconds, so day
   length does not change how fast the island grows.
 - **Periods and events**: `period()` is night / dawn / daytime / dusk (derived from the same daylight curve as `is_night()`). Signals:
   `period_changed(period)` and `event_fired("midnight" | "dawn" | "noon" | "dusk")`, checked twice a second, also after a jump (debug or
@@ -241,7 +254,7 @@ the queue and the totals, and "Visitors always buy" forces every visitor to buy.
   period changes (night owls get up at dusk, others go to rest), the home building's night layers, the clock label.
 - **Light**: `Main.SKY` is a table of colour stops along the day (island tint and window background): rosy dawn, white noon, orange dusk,
   purple twilight, blue night; colours blend smoothly and the tint refreshes every `TINT_TICK` seconds. The player's lamp dial still lifts
-  the island's tint towards white. Plants, creatures and fish keep using `daylight()` / `is_night()`.
+  the island's tint towards white. Weeds, creatures and fish keep using `daylight()` / `is_night()`.
 - **Debug** (F10 panel): Dawn / Noon / Dusk / Midnight, +1 hour, +6 hours, freeze the clock.
 
 ## Drawing order
@@ -285,10 +298,10 @@ Everything asks `Terrarium.is_land(c)` (or `map.is_walkable(c)`: land and not bl
 **Tile size (16 px).** A tile is a 16x8 px diamond (`Tuning.TILE_SIZE`; it was 32 before). The grid is 32x32 and the land count 320-520
 cells, so the island keeps the same size on screen as with 32 px tiles and has four times the cells; the window grid doubled
 (25 x 21 tiles, still 400x336 px). People, the cat, effects, wind speed and the window allowances keep their pixel size and use
-`Tuning.FIXED_SCALE`; plants, sway, the building and the cliff band follow the tile (`Tuning.TILE_SCALE`). Distances counted in cells doubled
-(plot gap 6, dock 3x5 (3 wide, 5 long), fishing spot gap 8, cat wander radius 6, plant spread radius 4, combination radius 2, `Wind.TOUCH_REACH` 3). The home building is
-still a 4x4-tile footprint, so it is half its old size on screen (canvas 64x64). Plants: the initial and maximum counts are the same numbers as before (the per-tile fractions are a quarter, since there are four times the tiles),
-each plant half the size, so the island is sparser; raise `MAX_PLANTS_FRAC` and the `INITIAL_*_FRAC` values to taste (it costs drawing time).
+`Tuning.FIXED_SCALE`; weeds, sway, the building and the cliff band follow the tile (`Tuning.TILE_SCALE`). Distances counted in cells doubled
+(plot gap 6, dock 3x5 (3 wide, 5 long), fishing spot gap 8, cat wander radius 6, weed spread radius 4, combination radius 2, `Wind.TOUCH_REACH` 3). The home building is
+still a 4x4-tile footprint, so it is half its old size on screen (canvas 64x64). Weeds: the initial and maximum counts are the same numbers as before (the per-tile fractions are a quarter, since there are four times the tiles),
+each weed half the size, so the island is sparser; raise `MAX_WEEDS_FRAC` and the `INITIAL_*_FRAC` values to taste (it costs drawing time).
 The code-drawn home building is written for 32 px tiles and drawn scaled by `TILE_SIZE / 32`. The save version went to 7 (a 16 px island's
 mask does not fit an old save).
 `IslandMap.blocked` is the shared obstacle layer (rocks use it; the home building, pots and decorations can too) via `set_blocked`.
@@ -315,8 +328,8 @@ straight vertical edge seen edge-on (`diag_e`, `diag_w`).
 - **Movement rule:** `IslandMap.land_at(p)` / `walkable_at(p)` test an exact screen point, with the
   cut-away half of a diagonal cell counted as sky. Path waypoints use `anchor(c)` (the middle of the
   land half), line-of-sight smoothing (`segment_clear`) checks the real shape with a small margin,
-  and spawning, wandering and fishing all use the same two functions. New plants and obstacles are
-  not put on diagonal cells (`is_free_for_plant`, `can_block`); plants already saved there are drawn
+  and spawning, wandering and fishing all use the same two functions. New weeds and obstacles are
+  not put on diagonal cells (`is_free_for_weed`, `can_block`); weeds already saved there are drawn
   at the anchor.
 - **Fishing:** a vertical diagonal cliff is fishable facing outward (diag_e faces right, diag_w
   left). A flat diagonal is tried too, but the line test usually rejects it (neighbouring land is in
@@ -334,11 +347,11 @@ site does `if not Art.draw(...): <placeholder code>`, so a missing file, a wrong
 or an unlisted sheet falls back to the built-in drawing for that asset only. `Art` reads the PNG straight from disk
 when it can (F6 reloads manifest and images while the game runs) and through the importer otherwise (exports).
 
-- Sheets: `tiles.atlas`, `plants.<species>`, `grass.tuft|flower|rock`, `cat.<anim>`, `creatures.<species>`,
+- Sheets: `tiles.atlas`, `weeds.<species>`, `grass.tuft|flower|rock`, `cat.<anim>`, `creatures.<species>`,
   `effects.heart|sparkle|drop|cloud`, `fish.pop`, `icons.*` (not shown yet), `ui.panel` (nine-patch). `tiles.underside` is optional.
 - Placeholders are the old code drawing, rendered by `tools/make_placeholders.gd` (frame size and pivot are measured from the drawing).
-  `Plant.bare`, `Creature.bare` and `Cat.bare` exist only for that tool (no night glow, no ground shadow, no brain).
-- What stays in code even with art: plant wilt tint and the watered lean, mushroom/firefly night glow, creature hop, shadow and "z z",
+  `Weed.bare`, `Creature.bare` and `Cat.bare` exist only for that tool (no night glow, no ground shadow, no brain).
+- What stays in code even with art: weed wilt tint and the watered lean, mushroom/firefly night glow, creature hop, shadow and "z z",
   the fishing line, effect fade and motion, the cat's react timing (frame follows progress).
 - Sway: the wind shader works on any art. The vertex origin is the node origin, so the pivot must be the base. A sprite
   is a 4-vertex quad, so it leans as one piece (the code-drawn placeholders bend at more points).
@@ -351,7 +364,7 @@ when it can (F6 reloads manifest and images while the game runs) and through the
 ## Save file
 
 `user://terrarium_save.json`, `version` = `Tuning.SAVE_VERSION` (currently 5). It stores:
-- `terrarium`: the island seed **and land mask**, spawn counters, plants/critters, decorations, combination progress;
+- `terrarium`: the island seed **and land mask**, spawn counters, weeds/critters, decorations, combination progress;
 - `residents`: the people who live here (id, name, hue, archetype, position), `next_id`, and the **cat's state** (`residents.cat`);
 - `home`: the home building (`stage`, `building`, construction `progress` in play seconds);
 - `visits`: the bus count and the waiting candidate (name, hue, archetype);
@@ -385,9 +398,9 @@ repaint while they move; `Visits` and `Home` run a few lines of arithmetic on th
 Four times the cells made these things cost more, and each has been bounded (nothing measured, I could not run Godot):
 - **Path smoothing** (`IslandMap.find_path`) tried every later waypoint, so a long walk was quadratic and its straight-line test samples twice as often.
   It now looks at most `SMOOTH_LOOKAHEAD` (14) waypoints ahead and samples every 6 px. This was the likeliest cause of hitches when someone sets off.
-- **Plant and decoration counts** were returned to the old absolute numbers (every plant is an extra canvas item, drawn on every frame the window updates).
+- **Weed and decoration counts** were returned to the old absolute numbers (every weed is an extra canvas item, drawn on every frame the window updates).
 - **The island's back-to-front order** is sorted once per layout, not on every repaint; hovering over bare ground no longer repaints the island.
-- A bug fixed on the way: plants that count as a pair for a discovery now use the same radius (`Tuning.COMBO_RADIUS`) as the placement check.
+- A bug fixed on the way: weeds that count as a pair for a discovery now use the same radius (`Tuning.COMBO_RADIUS`) as the placement check.
 What still costs more than at 32 px: about 400 terrain tile draws and about twice as many cliff facets are re-submitted on every frame the window draws
 (they are a single canvas item, so only the command count grows). If idle CPU is still too high, the next step is to bake the terrain into one texture.
 ### Cost of the island/economy phases (analysis; not measured)
@@ -418,3 +431,27 @@ and after (see above) to get real ones. Everything added is event driven; nothin
    framework (cat included), the day/night cycle with events, save version 5 - written; waiting for real art and playtesting.
 6. Ideas not started: building perks (a growth multiplier hook exists in `Terrarium._sim_step`), more archetypes and activities,
    bus schedule tied to the time of day, dawn/dusk events driving more of the island.
+
+## Profiling: before vs after the production-jobs work
+`tools/benchmark.tscn`, seed 4242, 20 s per mode, rendered window, nobody invited, no bus. Before = commit d935b56.
+
+| mode | | frames drawn/s | process ms | draw calls | objects | nodes | static MB | video MB |
+|---|---|---|---|---|---|---|---|---|
+| normal | before | 24.0 | 4.41 | 185 | 791 | 304 | 84.7 | 11.9 |
+| normal | after | 24.0 | 4.42 | 234 | 831 | 344 | 88.7 | 11.9 |
+| reduce-motion | before | 12.0 | 4.69 | 191 | 772 | 308 | 84.7 | 11.9 |
+| reduce-motion | after | 9.3 | 4.35 | 240 | 824 | 346 | 89.1 | 12.2 |
+
+Idle cost is unchanged: the redraw rate is the same (reduce-motion draws even less often), and everything new is event-driven
+(one weed timer, bee timers that stop when hidden or Motion is Off). The extra ~50 draw calls and 40 nodes are the lanterns,
+the denser weed target and the new objects. Worksites and their bees are only added when a resident needs them.
+
+## Saves and debug tools (production jobs)
+- Save version 8 (7 before). No migration: an older save shows "cannot be loaded" and a fresh game starts. Saved: worksites
+  (crops, hive fill), weeds (stage, age), litter, lanterns, the regrowth timer. Occupancy is rebuilt on load, never saved.
+  Gardener and sweeper claims are not saved (they pick a new target).
+- F3 overlay: occupancy colours (weed green, decor grey, crop yellow, worksite orange, lantern gold, litter brown), tag
+  letters, and under the mouse the tile's occupant, tags and `can_place` reason for every worksite object; also weeds vs target.
+- F10 home panel, Debug section: force regrowth, set the weed target (-2/+2/auto), add/clear litter, place/remove test plots and hives,
+  add three farmers/beekeepers (clustering and no-room tests), add a gardener or sweeper, run gardener and sweeper x10.
+- F11 starts a brand-new game (deletes the save and restarts). `tools/delete_save.ps1` deletes it from outside.

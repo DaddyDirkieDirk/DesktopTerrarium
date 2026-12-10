@@ -1,15 +1,22 @@
 {
-	"_readme": "JOBS: each resident has exactly one (residents.json 'job', with optional 'job_overrides'). kind 'resource': produces units each cycle (for now they go to the fish count; Phase 2 turns that into the one pooled stock). kind 'service': produces nothing but adds its 'appeal' to the hidden island appeal while the resident is on duty (see Tuning.APPEAL_FULL). A cycle is: walk to the spot, work for 'cycle' [min, max] game seconds, then (resource jobs) hand in 'yield' units. Between cycles the resident chooses job or activity (Tuning.WORK_SHARE_*). Fields: name, title (what the resident is called in lists), kind, spot (plant, dock, edge, door, anywhere), anim ('idle' or 'other'), cycle, yield (resource), appeal (service), status, driver ('cat' = the cat's own code runs this job; used only by fishing). See JOBS_GUIDE.md.",
+	"_readme": "JOBS: each resident has exactly one (residents.json 'job', with optional 'job_overrides'). kind 'resource': produces units each cycle (for now they go to the fish count; Phase 2 turns that into the one pooled stock). kind 'service': produces nothing but adds its 'appeal' to the hidden island appeal while the resident is on duty (see Tuning.APPEAL_FULL). A cycle is: walk to the spot, work for 'cycle' [min, max] game seconds, then (resource jobs) hand in 'yield' units. Between cycles the resident chooses job or activity (Tuning.WORK_SHARE_*). Worksite jobs (spot 'worksite') need an object on the island: 'worksites' lists them and how many (like farm_plot: 1, see content/worksites/worksites.json); their steps and yields come from that object, 'cycle' and 'yield' then describe one full round (till, plant, water, wait, harvest) for the offline estimate and the rest rule. Fields: name, title (what the resident is called in lists), kind, spot (fishing, worksite, edge, door, lantern, anywhere), anim ('idle' or 'other'), cycle, yield (resource), appeal (service), status, by_spot (optional: cycle, yield and status per kind of spot, 'cliff' or 'dock'; used by fishing, whose spot 'fishing' means any fishing-spot tile; residents.json 'spot_preference': dock, cliff or any). The cat runs her own fishing cycle but is a fisher like the rest (cliff numbers). See JOBS_GUIDE.md.",
 	"jobs": {
-		"fishing": {"name": "Fishing", "title": "Cat", "kind": "resource", "driver": "cat", "spot": "edge", "anim": "other",
-			"cycle": [5, 14], "yield": 1, "status": "Fishing"},
-		"dock_fishing": {"name": "Dock fishing", "title": "Angler", "kind": "resource", "spot": "dock", "anim": "other",
-			"cycle": [20, 45], "yield": 2, "status": "Fishing off the dock"},
-		"farming": {"name": "Farming", "title": "Farmer", "kind": "resource", "spot": "plant", "anim": "other",
-			"cycle": [10, 22], "yield": 1, "status": "Tending the crops"},
-		"sweeping": {"name": "Sweeping", "title": "Sweeper", "kind": "service", "spot": "anywhere", "anim": "idle",
-			"cycle": [6, 14], "appeal": 1.0, "status": "Sweeping the paths"},
-		"lamplighting": {"name": "Lamplighting", "title": "Lamplighter", "kind": "service", "spot": "anywhere", "anim": "idle",
-			"cycle": [8, 16], "appeal": 1.0, "status": "Tending the lamps"}
+		"fishing": {"name": "Fishing", "title": "Fisher", "kind": "resource", "spot": "fishing", "anim": "other",
+			"cycle": [20, 45], "yield": 2, "status": "Fishing",
+			"by_spot": {
+				"cliff": {"cycle": [5, 14], "yield": 1, "status": "Fishing"},
+				"dock": {"cycle": [20, 45], "yield": 2, "status": "Fishing off the dock"}}},
+		"farming": {"name": "Farming", "title": "Farmer", "kind": "resource", "spot": "worksite", "anim": "other",
+			"worksites": {"farm_plot": 1},
+			"cycle": [90, 120], "yield": 4, "status": "Tending the crops"},
+		"beekeeping": {"name": "Beekeeping", "title": "Beekeeper", "kind": "resource", "spot": "worksite", "anim": "other",
+			"worksites": {"beehive": 1},
+			"cycle": [190, 200], "yield": 3, "status": "Tending the hive"},
+		"sweeping": {"name": "Sweeping", "title": "Sweeper", "kind": "service", "spot": "trash", "anim": "work", "prop": "broom",
+			"cycle": [6, 14], "appeal": 1.5, "status": "Sweeping up litter"},
+		"gardening": {"name": "Gardening", "title": "Gardener", "kind": "service", "spot": "weed", "anim": "work", "prop": "shears",
+			"cycle": [60, 100], "appeal": 0.5, "status": "Trimming the weeds"},
+		"lamplighting": {"name": "Lamplighting", "title": "Lamplighter", "kind": "service", "spot": "lantern", "anim": "idle",
+			"cycle": [3, 6], "appeal": 1.0, "status": "Tending the lamps"}
 	}
 }

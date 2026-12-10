@@ -1,18 +1,21 @@
 class_name SpeciesData
 extends Resource
-## One plant or creature species. Create new ones as .tres files in
+## One weed or creature species. Create new ones as .tres files in
 ## res://content/species/ - no code changes needed.
 
-enum Kind { PLANT, CREATURE }
+enum Kind { WEED, CREATURE }
 
 @export var id := ""
 @export var display_name := ""
 @export_multiline var description := ""
 ## Shown in the journal while the species is still undiscovered.
 @export_multiline var hint := ""
-@export var kind := Kind.PLANT
-## Placeholder art style: fern, moss, vine, mushroom, beetle, frog, firefly
+@export var kind := Kind.WEED
+## Placeholder art style: fern, moss, vine, mushroom, tuft, beetle, frog, firefly
 @export var shape := ""
+## Frames in the art sheet that are different LOOKS of the same plant (picked per tile), not growth
+## stages. 1 = the sheet has one frame per growth stage (4 frames).
+@export var art_variants := 1
 @export var color := Color.WHITE
 @export var accent := Color.WHITE
 ## Starters are available (and in the journal) from the beginning.
@@ -22,7 +25,7 @@ enum Kind { PLANT, CREATURE }
 ## Starters appear on new islands; others spawn only after being discovered.
 @export var spawn_weight := 1.0
 
-@export_group("Plant needs")
+@export_group("Weed needs")
 ## Water lost per second (water runs 0..1).
 @export var water_use := 0.01
 ## Comfortable light range (0..1). See TimeSystem.light_level().

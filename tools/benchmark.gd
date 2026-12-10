@@ -34,7 +34,7 @@ func _ready() -> void:
 	_rows.append("|---|---|---|---|---|---|---|---|---|")
 	for m in MODES:
 		await _run_mode(str(m[0]), int(m[1]))
-	var text := "Benchmark '%s' (seed %d, %gs per mode, godot %s)\n\n%s\n" % [
+	var text := "Benchmark '%s' (seed %d, %s s per mode, godot %s)\n\n%s\n" % [
 		_label, SEED, MEASURE, Engine.get_version_info()["string"], "\n".join(_rows)]
 	print(text)
 	var f := FileAccess.open("user://benchmark_%s.txt" % _label, FileAccess.WRITE)

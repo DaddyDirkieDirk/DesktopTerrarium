@@ -1,6 +1,6 @@
 class_name Creature
 extends Node2D
-## A critter that wanders the terrarium, is drawn to certain plants,
+## A critter that wanders the terrarium, is drawn to certain weeds,
 ## sleeps through the part of the day it doesn't like, and reacts to clicks.
 
 var species: SpeciesData
