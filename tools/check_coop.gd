@@ -70,7 +70,7 @@ func _check(t: Terrarium) -> void:
 	ws.lay_eggs(3)
 	_expect(ws.coop_look() == Worksite.CoopLook.DAY_EGGS_READY, "day with eggs: DAY_EGGS_READY")
 	# Offline: one day's laying per game day, independent of the work fraction.
-	var r: Resident = Residents.people()[0]
+	var r: Resident = Residents.people()[-1]
 	var per_sec := Residents.offline_rate(r)
 	_expect(is_equal_approx(per_sec * Settings.day_minutes() * 60.0, float(ws.daily_units())), "offline: daily units per game day")
 	# Save round trip: eggs and chickens survive.
@@ -135,7 +135,7 @@ func _walk(t: Terrarium) -> void:
 	Animals.debug_wake_all()
 	# A real collector: with eggs waiting she walks to the coop, takes them and carries them (at most her capacity).
 	ws.lay_eggs(3)
-	var p: Person = Residents.people()[0]
+	var p: Person = Residents.people()[-1]
 	var before := Economy.stock
 	waited = 0.0
 	while waited < 90.0 and ws.eggs() > 0:

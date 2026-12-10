@@ -304,6 +304,22 @@ func _build_debug(col: VBoxContainer) -> void:
 	_debug_box.add_child(srow)
 	_sleep_pick = OptionButton.new()
 	srow.add_child(_sleep_pick)
+	var lrow := HBoxContainer.new()
+	_debug_box.add_child(lrow)
+	for entry in [["Force leisure now (hops)", false], ["Everyone: leisure now", true]]:
+		var lb := Button.new()
+		lb.text = entry[0]
+		lb.tooltip_text = "Ends the current work at once and starts a leisure activity, with the work-done hop (the picked resident, or everyone)."
+		var all_of_them: bool = entry[1]
+		lb.pressed.connect(func() -> void:
+			if all_of_them:
+				for pp in Residents.people():
+					pp.debug_force_leisure()
+			elif _sleep_pick.selected >= 0:
+				var who := _sleep_pick.get_item_metadata(_sleep_pick.selected) as Person
+				if who != null and is_instance_valid(who):
+					who.debug_force_leisure())
+		lrow.add_child(lb)
 	for entry in [["Bed", false, false], ["Wake", false, true], ["All to bed", true, false], ["All wake", true, true]]:
 		var sb := Button.new()
 		sb.text = entry[0]
@@ -322,6 +338,7 @@ func _build_debug(col: VBoxContainer) -> void:
 			else:
 				Residents.debug_bed(who))
 		srow.add_child(sb)
+	_debug_box.add_child(AnimationViewer.new())
 	var note := Label.new()
 	note.text = "(With the real clock on, the time snaps back to your computer's within a second.)"
 	note.modulate = Color(1, 1, 1, 0.6)

@@ -57,7 +57,7 @@ func _flow(t: Terrarium) -> void:
 	TimeSystem.frozen = true  # the clock stays where the check puts it
 	TimeSystem.debug_set_hour(12.0)
 	Residents.debug_add("mira")
-	var p: Person = Residents.people()[0]
+	var p: Person = Residents.people()[-1]
 	var ob := p.bed_offset
 	var ow := p.wake_offset
 	_expect(absf(ob) <= Tuning.SLEEP_BED_OFFSET and absf(ow) <= Tuning.SLEEP_WAKE_OFFSET, "offsets within their ranges")
@@ -85,7 +85,7 @@ func _flow(t: Terrarium) -> void:
 	# On launch the clock decides: a new resident at midnight is simply in bed, with no walk there.
 	TimeSystem.debug_set_hour(0.0)
 	Residents.debug_add("bram")
-	var q: Person = Residents.people()[1]
+	var q: Person = Residents.people()[-1]
 	q.place_by_clock()
 	_expect(q.sleep_state_name() == "ASLEEP_INSIDE" and not q.visible, "placed in bed on launch at midnight")
 	TimeSystem.debug_set_hour(12.0)

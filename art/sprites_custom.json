@@ -2,12 +2,6 @@
 	"_readme": "Hand-drawn art. Same format as sprites.json (see ART_GUIDE.md) and it wins over it for any sheet id listed here. The placeholder generator rewrites sprites.json but never touches this file. Extra keys: 'start' = the first frame of this animation inside the PNG (counted left to right, then down, 'columns' per row), 'scale' = draw it this many times bigger than the PNG pixels. Press F6 in the game to reload after editing.",
 	"version": 1,
 	"sheets": {
-		"cat.idle": {"file": "characters/cat/spr_cat.png", "frame": [16, 16], "columns": 8, "start": 0, "frames": 4, "fps": 4, "loop": true, "pivot": [8, 15], "scale": 1, "footprint": [1, 1]},
-		"cat.walk": {"file": "characters/cat/spr_cat.png", "frame": [16, 16], "columns": 8, "start": 4, "frames": 12, "fps": 12, "loop": true, "pivot": [8, 15], "scale": 1, "footprint": [1, 1]},
-		"cat.sit": {"file": "characters/cat/spr_cat.png", "frame": [16, 16], "columns": 8, "start": 16, "frames": 1, "fps": 0, "loop": true, "pivot": [8, 15], "scale": 1, "footprint": [1, 1]},
-		"cat.fish": {"file": "characters/cat/spr_cat.png", "frame": [16, 16], "columns": 8, "start": 16, "frames": 1, "fps": 0, "loop": true, "pivot": [8, 15], "scale": 1, "footprint": [1, 1]},
-		"cat.nap": {"file": "characters/cat/spr_cat.png", "frame": [16, 16], "columns": 8, "start": 16, "frames": 1, "fps": 0, "loop": true, "pivot": [8, 15], "scale": 1, "footprint": [1, 1]},
-		"cat.react": {"file": "characters/cat/spr_cat.png", "frame": [16, 16], "columns": 8, "start": 16, "frames": 1, "fps": 0, "loop": true, "pivot": [8, 15], "scale": 1, "footprint": [1, 1]},
 	"people.borglar.idle": {"file": "characters/borglar/spr_Borglar.png", "frame": [16, 16], "columns": 8, "start": 0, "frames": 4, "fps": 4, "loop": true, "pivot": [8, 15], "scale": 1, "footprint": [1, 1]},
 	"people.borglar.walk": {"file": "characters/borglar/spr_Borglar.png", "frame": [16, 16], "columns": 8, "start": 4, "frames": 12, "fps": 12, "loop": true, "pivot": [8, 15], "scale": 1, "footprint": [1, 1]},
 	"people.borglar.other": {"file": "characters/borglar/spr_Borglar.png", "frame": [16, 16], "columns": 8, "start": 16, "frames": 1, "fps": 0, "loop": true, "pivot": [8, 15], "scale": 1, "footprint": [1, 1]},

@@ -82,6 +82,6 @@ func _check(t: Terrarium) -> void:
 	_expect(_cyc(pip_cliff, 5, 14) and int(pip_cliff["yield"]) == 1, "pip at a cliff: cliff numbers")
 	var odo := Residents.job_for("odo", "cliff")
 	_expect(_cyc(odo, 30, 60) and int(odo["yield"]) == 3, "odo: own overrides win on either spot")
-	var miso := Residents.job_for("cat")
-	_expect(int(miso["yield"]) == 1 and _cyc(miso, 5, 14), "cat: cliff numbers")
+	var miso := Residents.job_for("miso")
+	_expect(int(miso["yield"]) == 1 and _cyc(miso, 5, 14), "miso: cliff numbers")
 	_expect(not Residents.jobs.has("dock_fishing"), "dock_fishing is gone")

@@ -88,8 +88,6 @@ func _draw() -> void:
 		marks.append(["objects.lantern", terrarium.to_local(l.global_position)])
 	for cr in terrarium.creatures:
 		marks.append(["creatures." + cr.species.id, terrarium.to_local(cr.global_position)])
-	if terrarium.cat != null:
-		marks.append(["cat." + terrarium.cat._anim, terrarium.to_local(terrarium.cat.global_position)])
 	for m in marks:
 		_draw_sheet_marks(str(m[0]), m[1])
 	var font := ThemeDB.fallback_font

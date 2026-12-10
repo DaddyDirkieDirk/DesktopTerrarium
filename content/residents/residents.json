@@ -1,8 +1,12 @@
 {
-	"_readme": "The cat and the POOL of people who can move in. Each pool entry is one person: name, title (optional; the job's title otherwise), look (a sprite look, see Residents.looks()), job (jobs.json), job_overrides (optional per-resident changes to that job: speed, yield, cycle, spot), chronotype (day, night or any: when they work and play; outside it they rest by the door), carry_capacity (optional: how many units they carry before handing in at the door; default Tuning.CARRY_CAPACITY_DEFAULT), speed (walking px per game second), activities (activity id -> preference weight; only these are ever chosen; see activities.json), tags (personality, free text for now), description, arrival (optional: requirements the island must meet before they can be offered, same keys as a stage requires in home.json, e.g. residents 3, written as a dictionary like in home.json), weight (optional, default 1: how likely they are to be offered). Add an entry and that person can arrive on the bus; no code changes. See JOBS_GUIDE.md.",
-	"cat": {
-		"name": "Miso", "title": "Cat", "job": "fishing", "spot_preference": "cliff", "chronotype": "any",
-		"tags": ["curious", "sleepy"], "description": "The island's first resident. Fishes, naps and judges you."
+	"_readme": "The STARTING resident (Miso: on every island from the start, never offered, cannot be asked to leave) and the POOL of people who can move in. Each entry is one person: name, sheet (a character sheet in res://art/characters, see content/characters/animations.json for the shared frame map), faces_right (which way the art faces, so it can be mirrored), title (optional; the job's title otherwise), look (a sprite look, see Residents.looks()), job (jobs.json), job_overrides (optional per-resident changes to that job: speed, yield, cycle, spot), chronotype (day, night or any: when they work and play; outside it they rest by the door), carry_capacity (optional: how many units they carry before handing in at the door; default Tuning.CARRY_CAPACITY_DEFAULT), speed (walking px per game second), activities (activity id -> preference weight; only these are ever chosen; EMPTY = every activity, all equally likely; see activities.json), tags (personality, free text for now), description, arrival (optional: requirements the island must meet before they can be offered, same keys as a stage requires in home.json, e.g. residents 3, written as a dictionary like in home.json), weight (optional, default 1: how likely they are to be offered). Add an entry and that person can arrive on the bus; no code changes. See JOBS_GUIDE.md.",
+	"starting": {
+		"miso": {
+			"_note": "The starting resident: lives on every island from the start, is never offered as a candidate and cannot be asked to leave. An empty activities list means every activity is equally likely (see _readme).",
+			"name": "Miso", "sheet": "res://art/characters/spr_Miso.png", "faces_right": true,
+			"job": "fishing", "spot_preference": "cliff", "chronotype": "any", "speed": 18,
+			"activities": {}, "tags": [], "description": ""
+		}
 	},
 	"pool": {
 		"mira": {"name": "Mira", "look": "ginger", "job": "farming", "chronotype": "day", "speed": 20,

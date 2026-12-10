@@ -100,11 +100,9 @@ func load_game() -> bool:
 	Home.set_state(parsed.get("home", {}))
 	Economy.set_state(parsed.get("economy", {}))  # after Home: the building's stage sets the store's cap
 	var island: Dictionary = parsed.get("terrarium", {})
-	var cat_state := Residents.saved_cat(parsed)
-	if not cat_state.is_empty():
-		island["cat"] = cat_state
 	terrarium.set_state(island)
 	Residents.set_state(parsed.get("residents", {}))
+	Residents.ensure_starter()
 	Animals.set_state(parsed.get("animals", {}))
 	Visits.set_state(parsed.get("visits", {}))
 	return true

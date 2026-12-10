@@ -21,8 +21,6 @@ signal shop_clicked
 const GRID := Tuning.GRID
 const TILE := Tuning.TILE
 const NO_CELL := Vector2i(-1, -1)
-## The cat's claim on a fishing spot (the other fishers use their instance id).
-const CAT_CLAIM := "cat"
 
 ## "water" or "remove". Ignored while `held` is set.
 var tool := "water"
@@ -67,7 +65,6 @@ var blocked: Dictionary:
 		return map.blocked
 var creatures: Array[Creature] = []
 var combo_progress := {}  # combination id -> seconds
-var cat: Cat
 
 var _drag := false
 var _entities: Node2D
@@ -463,34 +460,10 @@ func new_island(seed_value: int) -> void:
 	IslandGenerator.generate(seed_value, self)
 	Visits.reset_all()
 	Residents.reset_all()
-	_ensure_cat({})
+	Residents.spawn_starter()
 	queue_redraw()
 
 
-## The cat lives on every island. `state` is its saved state, or empty for a new cat.
-func _ensure_cat(state: Dictionary) -> void:
-	if cat != null:
-		Residents.unregister(cat)
-		cat.queue_free()
-	cat = Cat.new()
-	cat.terrarium = self
-	cat.position = cell_to_pos(open_cell_near(Vector2i(roundi(map.centroid_cell.x), roundi(map.centroid_cell.y))))
-	var saved := state.duplicate()
-	if saved.has("x") and saved.has("y"):
-		var at := Vector2(float(saved["x"]), float(saved["y"]))
-		if not map.walkable_at(at):
-			# The island changed shape (or an obstacle appeared): stand somewhere sensible.
-			saved.erase("x")
-			saved.erase("y")
-			saved.erase("state")
-		elif int(saved.get("state", -1)) == Cat.State.FISH and not map.is_fish_pos(at):
-			saved.erase("state")  # a fishing session at a spot that no longer exists
-		else:
-			cat.position = at
-	cat.set_state(saved)
-	_entities.add_child(cat)
-	cat.reclaim_fish_spot()
-	Residents.register(cat)
 
 
 ## The walkable, weed-free, unreserved cell closest to `c` (or just the nearest walkable one).
@@ -505,43 +478,7 @@ func open_cell_near(c: Vector2i) -> Vector2i:
 	return best if best != IslandMap.NO_CELL else map.nearest_walkable(c)
 
 
-# ---------------------------------------------------------------- cat spots
-
-## A random free, reachable cell near `from` for the cat to stroll to ({from} if none).
-func cat_wander_cell(from: Vector2i, radius: int) -> Vector2i:
-	var options: Array[Vector2i] = []
-	for dx in range(-radius, radius + 1):
-		for dy in range(-radius, radius + 1):
-			var c := from + Vector2i(dx, dy)
-			if c != from and is_free_for_weed(c):
-				options.append(c)
-	options.shuffle()
-	for c in options:
-		if map.is_reachable(from, c):
-			return c
-	return from
-
-
-## Where the cat sits to fish: one of the island's cliff-edge fishing spots, with open sky
-## on the side she faces. Prefers a spot away from where she is, so she actually goes
-## somewhere. Empty if none can be reached.
-func cat_edge_spot(from: Vector2i) -> Dictionary:
-	var elsewhere: Array[Dictionary] = []
-	var anywhere: Array[Dictionary] = []
-	for s in map.fish_spots:
-		if map.occ.claimed_by(s["cell"]) != null or not map.is_reachable(from, s["cell"]):
-			continue
-		anywhere.append(s)
-		var d: Vector2i = (s["cell"] - from).abs()
-		if maxi(d.x, d.y) > 2:
-			elsewhere.append(s)
-	var pool := elsewhere if not elsewhere.is_empty() else anywhere
-	if pool.is_empty():
-		return {}
-	var s: Dictionary = pool.pick_random()
-	map.occ.claim(s["cell"], CAT_CLAIM)
-	return {"cell": s["cell"], "facing": s["facing"], "offset": s["offset"]}
-
+# ---------------------------------------------------------------- fishing spots
 
 ## Picks a free fishing spot (cliff edge or dock) for a resident and CLAIMS it, so nobody else uses it until
 ## `release_fishing_spot`. `pref` is "dock", "cliff" or "any": a soft preference, used when such a spot is free,
@@ -567,16 +504,6 @@ func release_fishing_spot(spot: Dictionary, owner_id) -> void:
 		map.occ.release(spot["cell"], owner_id)
 
 
-## A cosy cell on the keep-clear ring around the home building (beside the door) for napping, or an
-## open cell near the middle of the island if there is no ring.
-func cat_nap_spot() -> Dictionary:
-	var ring := map.ring_cells()
-	if not ring.is_empty():
-		return {"cell": ring.pick_random(), "facing": [-1.0, 1.0].pick_random(), "offset": Vector2.ZERO}
-	var c := open_cell_near(Vector2i(roundi(map.centroid_cell.x), roundi(map.centroid_cell.y)))
-	if c == IslandMap.NO_CELL:
-		return {}
-	return {"cell": c, "facing": [-1.0, 1.0].pick_random(), "offset": Vector2.ZERO}
 
 
 ## Waypoints for walking from `from` to `to` around cliffs and obstacles ([] if unreachable).
@@ -695,7 +622,7 @@ func _input(event: InputEvent) -> void:
 		if animal != null:
 			animal.clicked()
 			return
-		# The cat is taller than a tile, so test its body before looking at the cell.
+		# Residents are taller than a tile, so test their body before looking at the cell.
 		var resident: Resident = Residents.hit(get_local_mouse_position()) if held == null else null
 		if resident != null:
 			resident.clicked()
@@ -872,8 +799,6 @@ func _info_text() -> String:
 		return critter.status_text()
 	var res: Resident = Residents.hit(get_local_mouse_position()) if not _over_ui(get_viewport().get_mouse_position()) else null
 	if res != null:
-		if res is Cat:
-			return "%s - %s. Click to say hi." % [res.display_name, res.status_text()]
 		return res.status_text()
 	var who: Person = Visits.hit_visitor(get_local_mouse_position()) if not _over_ui(get_viewport().get_mouse_position()) else null
 	if who != null:
@@ -1035,7 +960,6 @@ func set_state(d: Dictionary) -> void:
 		if tc is Array and tc.size() == 2:
 			add_trash(Vector2i(int(tc[0]), int(tc[1])))
 	combo_progress = d.get("combo_progress", {})
-	_ensure_cat(d.get("cat", {}))  # saves from before the cat existed just get a new one
 	queue_redraw()
 
 

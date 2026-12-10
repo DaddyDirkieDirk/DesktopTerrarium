@@ -1,14 +1,13 @@
 extends Node
-## Everyone who lives on the island: the cat and the people who moved in.
+## Everyone who lives on the island: Miso (the starting resident) and the people who moved in.
 ##
-## The data comes from res://content/residents/: residents.json (the cat and the POOL of people who can
+## The data comes from res://content/residents/: residents.json (the starting resident and the POOL of people who can
 ## move in), jobs.json (what each resident does for a living) and activities.json (what anyone does in
 ## their free time). See JOBS_GUIDE.md. The registry here is what the rest of the game asks: who lives
-## here, who was clicked, what to save, how attractive the island is. The cat registers herself when she
-## is created; people are created by `adopt` (a welcomed candidate), `spawn_person` (loading a save,
-## debug).
+## here, who was clicked, what to save, how attractive the island is. People are created by `adopt` (a welcomed
+## candidate), `spawn_person` (loading a save, debug) and `spawn_starter` (Miso, on every new island).
 ##
-## `Resident.archetype` is the id of the resident's pool entry ("cat" for the cat).
+## `Resident.archetype` is the id of the resident's entry (the starting resident's or a pool entry).
 
 signal changed
 ## The hidden island appeal changed (a service worker went on or off duty).
@@ -23,12 +22,13 @@ const PERIODS := ["night", "dawn", "day", "dusk"]
 
 ## pool entry id -> Dictionary (the JSON entry): everyone who can arrive on the bus.
 var pool := {}
-## The cat's entry (name, job, ...).
-var cat_entry := {}
+## The starting resident (Miso): not in the pool, so never offered, and never asked to leave.
+var starting := {}
+const STARTER := "miso"
 ## job id -> Dictionary, activity id -> Dictionary (the JSON entries).
 var jobs := {}
 var activities := {}
-## Every resident node (the cat first), in the order they arrived.
+## Every resident node, in the order they arrived.
 var members: Array[Resident] = []
 
 var terrarium: Terrarium
@@ -63,7 +63,7 @@ func _load() -> void:
 	jobs.clear()
 	activities.clear()
 	var d := _read_json(PATH)
-	cat_entry = d.get("cat", {"name": Tuning.CAT_NAME, "title": "Cat", "job": "fishing"})
+	starting = d.get("starting", {})
 	var p: Dictionary = d.get("pool", {})
 	for id in p:
 		pool[str(id)] = p[id]
@@ -75,8 +75,10 @@ func _load() -> void:
 		activities[str(id)] = a[id]
 	if activities.is_empty():
 		activities["idle"] = {"name": "Idle", "status": "Relaxing", "place": "outdoor", "spot": "here", "duration": [6, 14]}
-	for id in pool:
-		var e: Dictionary = pool[id]
+	var entries := pool.duplicate()
+	entries.merge(starting)
+	for id in entries:
+		var e: Dictionary = entries[id]
 		if not jobs.has(str(e.get("job", ""))):
 			push_warning("Residents: '%s' has job '%s', which is not in jobs.json." % [id, e.get("job", "")])
 		for act in e.get("activities", {}):
@@ -84,12 +86,12 @@ func _load() -> void:
 				push_warning("Residents: '%s' prefers activity '%s', which is not in activities.json." % [id, act])
 
 
-## The pool entry (or the cat's) for an archetype id; empty for visitors and unknown ids.
+## The entry (the starting resident's or a pool entry) for an archetype id; empty for visitors and unknown ids.
 func archetype(id: String) -> Dictionary:
-	return cat_entry if id == "cat" else pool.get(id, {})
+	return starting[id] if starting.has(id) else pool.get(id, {})
 
 
-## "Farmer", "Cat", ...: what the resident is, for lists and tooltips.
+## "Farmer", "Fisher", ...: what the resident is, for lists and tooltips.
 func archetype_name(id: String) -> String:
 	if id == "":
 		return "Visitor"
@@ -203,14 +205,19 @@ func pick_candidate(rng: RandomNumberGenerator) -> String:
 	return str(ids[ids.size() - 1])
 
 
-## Marks a resident to move out on the next bus (or now, if `now`). The cat cannot be asked to leave.
+## Marks a resident to move out on the next bus (or now, if `now`). The starting resident cannot be asked to leave (see can_leave).
 func ask_to_leave(p: Person, now := false) -> void:
-	if p == null or p.role != Person.Role.RESIDENT:
+	if p == null or p.role != Person.Role.RESIDENT or not can_leave(p):
 		return
 	p.asked_to_leave = true
 	changed.emit()
 	if now:
 		release(p)
+
+
+## Whether this resident can be asked to move out (everyone but the starting resident).
+func can_leave(p: Person) -> bool:
+	return not starting.has(p.archetype)
 
 
 func cancel_leave(p: Person) -> void:
@@ -282,7 +289,7 @@ func resource_jobs_paused() -> bool:
 	return Economy.jobs_paused()
 
 
-## A resident or the cat finished a resource cycle worth `units`: it goes into their hands. They hand it in
+## A resident finished a resource cycle worth `units`: it goes into their hands. They hand it in
 ## at the door (Resident.hand_over) before resting or doing anything but more of the same job.
 ## Returns how many they could take.
 func produce(p: Resident, units: int) -> int:
@@ -318,12 +325,8 @@ func offline_rate(r: Resident) -> float:
 	for ws in Worksites.instances:
 		if ws.owner == r.archetype and ws.behaviour() == "coop":
 			return float(ws.daily_units()) / maxf(Settings.day_minutes() * 60.0, 1.0)
-	var cycle: float
-	if r is Cat:
-		cycle = (Tuning.FISH_WAIT_MIN + Tuning.FISH_WAIT_MAX) * 0.5 + Tuning.FISH_BITE_SECONDS
-	else:
-		var c: Array = job.get("cycle", [20, 40])
-		cycle = (float(c[0]) + float(c[1])) * 0.5 + Tuning.OFFLINE_CYCLE_OVERHEAD
+	var c: Array = job.get("cycle", [20, 40])
+	var cycle := (float(c[0]) + float(c[1])) * 0.5 + Tuning.OFFLINE_CYCLE_OVERHEAD
 	var active := Schedule.active_share(str(archetype(r.archetype).get("chronotype", "any")))
 	return float(job.get("yield", 1)) / maxf(cycle, 1.0) * Tuning.OFFLINE_WORK_FRACTION * active
 
@@ -418,7 +421,7 @@ func people_count() -> int:
 	return people().size()
 
 
-## The resident under a point (island-local), cat included; the nearest to the viewer wins.
+## The resident under a point (island-local); the nearest to the viewer wins.
 func hit(local_pos: Vector2) -> Resident:
 	var best: Resident = null
 	for m in members:
@@ -465,7 +468,7 @@ func spawn_person(vname: String, hue: float, arch: String, pos: Vector2, id := "
 	p.display_name = vname
 	p.hue = hue
 	p.look = look if look != "" else look_for_name(vname)
-	p.archetype = arch if pool.has(arch) else random_archetype(_rng)
+	p.archetype = arch if pool.has(arch) or starting.has(arch) else random_archetype(_rng)
 	p.role = Person.Role.RESIDENT
 	p.resident_id = id if id != "" else _new_id()
 	p.position = pos
@@ -492,22 +495,38 @@ func debug_add(arch := "") -> void:
 		look if look != "" else pick_look(_rng))
 
 
+## The starting resident (Miso) on a new island: near the middle, as a normal resident. Does nothing if they are already here.
+func spawn_starter() -> void:
+	if terrarium == null or not starting.has(STARTER):
+		return
+	for p in people():
+		if p.archetype == STARTER:
+			return
+	var c := terrarium.open_cell_near(Vector2i(roundi(terrarium.map.centroid_cell.x), roundi(terrarium.map.centroid_cell.y)))
+	if c == IslandMap.NO_CELL:
+		return
+	var e := archetype(STARTER)
+	spawn_person(str(e.get("name", "Miso")), 0.5, STARTER, terrarium.map.anchor(c), STARTER)
+
+
+## After loading a save: the starting resident is always on the island (a save without them gets them back).
+func ensure_starter() -> void:
+	spawn_starter()
+
+
 func debug_clear() -> void:
 	reset_scene()
 	Worksites.prune_orphans()
+	spawn_starter()
 
 
 # ------------------------------------------------------------------ scene reset, saving
 
-## The island is being cleared or replaced: remove every person (the cat is rebuilt by the terrarium).
+## The island is being cleared or replaced: remove every person (the starting resident is made again by spawn_starter).
 func reset_scene() -> void:
 	for p in people():
 		p.queue_free()
-	var keep: Array[Resident] = []
-	for m in members:
-		if not (m is Person):
-			keep.append(m)
-	members = keep
+	members.clear()
 	changed.emit()
 
 
@@ -521,10 +540,7 @@ func get_state() -> Dictionary:
 	var list := []
 	for p in people():
 		list.append(p.get_state())
-	var cat_state := {}
-	if terrarium != null and terrarium.cat != null:
-		cat_state = terrarium.cat.get_state()
-	return {"people": list, "next_id": _next_id, "cat": cat_state, "declined": declined}
+	return {"people": list, "next_id": _next_id, "declined": declined}
 
 
 func set_state(d: Dictionary) -> void:
@@ -549,11 +565,6 @@ func set_state(d: Dictionary) -> void:
 	Worksites.prune_orphans()
 
 
-## The cat's saved state from a whole save dictionary (`residents.cat`), or empty.
-func saved_cat(save: Dictionary) -> Dictionary:
-	var res: Dictionary = save.get("residents", {})
-	var c: Variant = res.get("cat", {})
-	return c if c is Dictionary else {}
 
 
 # ------------------------------------------------------------------ looks

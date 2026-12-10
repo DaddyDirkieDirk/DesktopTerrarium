@@ -86,8 +86,7 @@ const PUSH_RADIUS := 75.0 * FIXED_SCALE
 const PUSH_WIND_BEND := 0.35
 ## A mover touches the grass on entering a tile, or after walking this far (island px).
 const PUSH_STEP_DISTANCE := 28.0 * FIXED_SCALE
-## Push weight of the cat; critters use CREATURE_PUSH scaled by speed / PUSH_SPEED_REF.
-const CAT_PUSH := 1.0
+## Push weight of a critter, scaled by speed / PUSH_SPEED_REF.
 const CREATURE_PUSH := 0.6
 const PUSH_SPEED_REF := 40.0 * FIXED_SCALE
 ## "Reduce motion" levels, cycled by the Motion button. `amount` scales wind sway and the
@@ -292,38 +291,22 @@ const CANDIDATE_STAY_DAYS := 3.0
 
 # -------------------------------------------------------------------- saving
 const MASK_PAD := 4.0  # px added around each upright object's canvas in the click-through window shape
-const SAVE_VERSION := 9  # 9: animals (chickens), sleep offsets, coop/campfire/mushroom worksite state, candidate arrival time
+const SAVE_VERSION := 10  # 10: Miso is a normal resident (no cat block); characters have sheet paths; 9: animals, sleep offsets, worksite state
 const AUTOSAVE_INTERVAL := 30.0
 
-# ----------------------------------------------------------------------- cat
-const CAT_NAME := "Miso"
-const CAT_SPEED := 48.0 * FIXED_SCALE  # pixels per game second
-## Game seconds spent in each state (CAT_SIT is one fishing session).
-const CAT_IDLE_MIN := 4.0
-const CAT_IDLE_MAX := 10.0
-const CAT_SIT_MIN := 20.0
-const CAT_SIT_MAX := 50.0
-const CAT_NAP_MIN := 40.0
-const CAT_NAP_MAX := 90.0
-const CAT_WANDER_RADIUS := 6
-## Relative odds of what the cat does after idling.
-const CAT_WEIGHT_WANDER := 0.45
-const CAT_WEIGHT_FISH := 0.30
-const CAT_WEIGHT_NAP := 0.15
-const CAT_WEIGHT_IDLE := 0.10
-const CAT_NIGHT_NAP_BOOST := 3.0  # nap odds multiplier at night
-## Stamina runs 0..1: walking tires the cat, napping restores it.
-const CAT_STAMINA_WALK_DRAIN := 0.004  # per game second walking
-const CAT_STAMINA_REST_DRAIN := 0.0005  # per game second sitting or idling
-const CAT_STAMINA_NAP_RESTORE := 0.01  # per game second napping
-const CAT_TIRED_BELOW := 0.25  # a tired cat goes to nap
-## Mood runs 0..1 and drifts back to 0.5; clicks cheer the cat up.
-const CAT_MOOD_PER_CLICK := 0.2
-const CAT_MOOD_DRIFT := 0.0015  # per game second
-const CAT_REACT_SECONDS := 1.2  # real seconds
-## Where the rod tip is, relative to the cat's feet (facing right; mirrored for left).
-## Phase 3 hangs the fishing line from here.
-const CAT_ROD_TIP := Vector2(40, -50) * FIXED_SCALE
+# ----------------------------------------------------------------------- characters: fishing rod and the hop
+## Where the rod tip is, relative to the feet of a seated character (facing right; mirrored for left). The fishing line hangs from
+## here, and the cliff-edge fishing spots (IslandMap) are placed so this point is over open sky. 16x16 characters.
+const ROD_TIP := Vector2(13, -12)
+## THE HOP: one little jump when a resident finishes work and moves on to a leisure activity (jump_up frame, then fall_down).
+const HOP_HEIGHT := 4.0  # px the sprite rises (a purely visual offset; the logical position never moves)
+const HOP_SECONDS := 0.36  # total duration
+const HOP_PEAK := 0.5  # fraction of the duration at which the sprite switches from jump_up to fall_down
+const HOP_VARIATION := 0.12  # +- fraction of random variation in the duration, per hop
+## Skip the hop when Motion is Off ("reduce motion"). Set to true to keep it there too.
+const HOP_IN_REDUCE_MOTION := false
+## A click makes the character hop this many times (the react animation).
+const REACT_HOPS := 2
 
 # ------------------------------------------------------------------- fishing
 const FISHING_ENABLED := true

@@ -50,7 +50,7 @@ func _ready() -> void:
 	_vp.disable_3d = true
 	_vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	add_child(_vp)
-	for d in ["tiles", "weeds", "grass", "cat", "creatures", "fish", "ui", "effects", "icons", "templates"]:
+	for d in ["tiles", "weeds", "grass", "creatures", "fish", "ui", "effects", "icons", "templates"]:
 		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(ROOT + d))
 
 	print("placeholders: _tiles ...")
@@ -60,8 +60,6 @@ func _ready() -> void:
 	print("placeholders: _weeds ...")
 	await _weeds()
 	_scale = Tuning.FIXED_SCALE
-	print("placeholders: _cat ...")
-	await _cat()
 	_scale = Tuning.TILE_SCALE
 	print("placeholders: _creatures ...")
 	await _creatures()
@@ -282,40 +280,6 @@ func _weeds() -> void:
 			{"columns": 4, "fps": 0, "loop": true, "names": ["seed", "sprout", "mature", "flowering"]}, SWAY_HEADROOM, Rect2i(), ORIGIN, Vector2i(1, 1))
 
 
-# ------------------------------------------------------------------------ cat
-
-func _cat() -> void:
-	# Every cat sheet shares one frame size and pivot, so the artist can swap poses freely.
-	var plan := [
-		["idle", [[0.0, 1.0]], 0.0, true],
-		["walk", [[0.0, 1.0], [0.1745, 1.0], [0.349, 1.0], [0.5236, 1.0]], 6.0, true],
-		["sit", [[0.0, 1.0]], 0.0, true],
-		["fish", [[0.0, 1.0]], 0.0, true],
-		["nap", [[0.0, 1.0]], 0.0, true],
-		["react", [[0.0, 0.88], [0.0, 0.62], [0.0, 0.38], [0.0, 0.12]], 4.0 / Tuning.CAT_REACT_SECONDS, false],
-	]
-	var all := {}
-	var union := Rect2i()
-	var first := true
-	for entry in plan:
-		var shots := []
-		for fr in entry[1]:
-			var c := Cat.new()
-			c.bare = true
-			c._anim = entry[0]
-			c._t = fr[0]
-			c._react_t = fr[1]
-			c.facing = 1.0
-			shots.append(await _snap(c))
-		all[entry[0]] = shots
-		var u := _union(shots)
-		union = u if first else union.merge(u)
-		first = false
-	for entry in plan:
-		_sheet("cat." + entry[0], "cat/%s.png" % entry[0], all[entry[0]],
-			{"fps": entry[2], "loop": entry[3]}, 0, union, ORIGIN, Vector2i(1, 1))
-
-
 # ------------------------------------------------------------------ creatures
 
 func _creatures() -> void:
@@ -429,7 +393,6 @@ func _templates() -> void:
 	await _tile_template()
 	await _object_template("weed", sheets["weeds.fern"], true)
 	await _object_template("grass", sheets["weeds.tuft"], true)
-	await _object_template("cat", sheets["cat.idle"], false)
 	await _object_template("creature", sheets["creatures.frog"], false)
 	# The home building: one shared canvas for every stage (size from content/building/home.json).
 	var hc := Home.canvas

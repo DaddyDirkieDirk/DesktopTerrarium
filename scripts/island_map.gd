@@ -669,7 +669,7 @@ func nearest_land(c: Vector2i) -> Vector2i:
 
 # ---------------------------------------------------------------- fishing spots
 
-## Cat sits this far to the side of the cell centre, facing the cliff.
+## The fisher sits this far to the side of the cell centre, facing the cliff.
 const SPOT_SIDE := 30.0 * Tuning.TILE_SIZE / 32.0  # tuned at 32 px tiles; stays a fixed fraction of a tile
 
 
@@ -704,7 +704,7 @@ func _find_fish_spots(seed_value: int) -> void:
 				continue
 			var clear := true
 			for d in [-16.0, 0.0, 16.0, 32.0, 48.0]:
-				if solid_at(pos + Vector2(f * Tuning.CAT_ROD_TIP.x, d)):
+				if solid_at(pos + Vector2(f * Tuning.ROD_TIP.x, d)):
 					clear = false
 					break
 			if clear and (from == NO_CELL or is_reachable(from, c)):
@@ -804,10 +804,10 @@ func _compute_hull() -> void:
 	for s in fish_spots:
 		var pos: Vector2 = s["pos"]
 		var f: float = s["facing"]
-		var out := f * (Tuning.CAT_ROD_TIP.x + Tuning.MASK_SIDE_PAD)
-		pts.append(pos + Vector2(out, Tuning.CAT_ROD_TIP.y - 30.0))
+		var out := f * (Tuning.ROD_TIP.x + Tuning.MASK_SIDE_PAD)
+		pts.append(pos + Vector2(out, Tuning.ROD_TIP.y - 30.0))
 		pts.append(pos + Vector2(out, Tuning.MASK_LINE_DEPTH))
-		pts.append(pos + Vector2(f * Tuning.CAT_ROD_TIP.x * 0.3, Tuning.MASK_LINE_DEPTH))
+		pts.append(pos + Vector2(f * Tuning.ROD_TIP.x * 0.3, Tuning.MASK_LINE_DEPTH))
 	hull = Geometry2D.convex_hull(pts)
 	if hull.size() > 1 and hull[0] == hull[hull.size() - 1]:
 		hull.remove_at(hull.size() - 1)
@@ -821,7 +821,7 @@ func _compute_hull() -> void:
 
 ## Cloud centre under a fishing spot (where the line ends).
 static func cloud_pos(spot: Dictionary) -> Vector2:
-	return (spot["pos"] as Vector2) + Vector2(float(spot["facing"]) * (Tuning.CAT_ROD_TIP.x + 4.0), 50.0)
+	return (spot["pos"] as Vector2) + Vector2(float(spot["facing"]) * (Tuning.ROD_TIP.x + 4.0), 50.0)
 
 
 ## True if the point is over land or the dock platform (something the fishing line cannot hang through).

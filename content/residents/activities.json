@@ -13,7 +13,7 @@
 			"duration": [15, 35], "suitability": {"night": 0.0, "dawn": 0.5, "day": 2.0, "dusk": 0.5}, "energy": 1.0, "prop": "kite", "window_pose": null},
 		"stargazing": {"name": "Stargazing", "status": "Stargazing", "place": "outdoor", "spot": "edge", "anim": "other",
 			"duration": [20, 50], "suitability": {"night": 3.0, "dawn": 0.2, "day": 0.0, "dusk": 1.0}, "energy": 0.3, "prop": null, "window_pose": null},
-		"napping": {"name": "Nap", "status": "Having a nap", "place": "outdoor", "spot": "door", "anim": "other",
+		"napping": {"name": "Nap", "status": "Having a nap", "place": "outdoor", "spot": "door", "anim": "lie",
 			"duration": [30, 60], "suitability": {"night": 2.0, "dawn": 0.5, "day": 0.6, "dusk": 0.8}, "energy": 0.0, "prop": null, "window_pose": null},
 		"reading": {"name": "Reading", "status": "Reading indoors", "place": "indoor", "spot": "door", "anim": "idle",
 			"duration": [30, 70], "suitability": {"night": 0.8, "dawn": 0.5, "day": 1.0, "dusk": 1.2}, "energy": 0.1, "prop": "book", "window_pose": "reading"}

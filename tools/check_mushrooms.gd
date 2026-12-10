@@ -91,7 +91,7 @@ func _cycle(t: Terrarium) -> void:
 	TimeSystem.speed_index = 2
 	t.new_island(4242)
 	Residents.debug_add("morel")
-	var p: Person = Residents.people()[0]
+	var p: Person = Residents.people()[-1]
 	var ws := Worksites.for_owner("morel")
 	ws.debug_set_stage(3)
 	var got := 0.0

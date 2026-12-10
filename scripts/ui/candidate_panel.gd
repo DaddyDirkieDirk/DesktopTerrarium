@@ -129,7 +129,7 @@ func _invite() -> void:
 	for c in _replace_box.get_children():
 		c.queue_free()
 	var l := Label.new()
-	l.text = "Who should move out? (%s cannot be asked.)" % Residents.cat_entry.get("name", "The cat")
+	l.text = "Who should move out? (%s cannot be asked.)" % Residents.archetype(Residents.STARTER).get("name", "The first resident")
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_replace_box.add_child(l)
 	for p in Residents.people():

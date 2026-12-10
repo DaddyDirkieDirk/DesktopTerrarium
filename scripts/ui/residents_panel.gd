@@ -69,7 +69,7 @@ func _refresh() -> void:
 		name_l.custom_minimum_size = Vector2(170, 0)
 		row.add_child(name_l)
 		var st := Label.new()
-		st.text = m.status_text() if m is Cat else (m as Person).status_text().get_slice(": ", 1)
+		st.text = (m as Person).status_text().get_slice(": ", 1)
 		st.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		st.modulate = Color(1, 1, 1, 0.75)
 		st.clip_text = true
@@ -80,7 +80,7 @@ func _refresh() -> void:
 			if is_instance_valid(m):
 				m.react())
 		row.add_child(find)
-		if m is Person:
+		if m is Person and Residents.can_leave(m as Person):
 			var p := m as Person
 			var leave_btn := Button.new()
 			if p.asked_to_leave:

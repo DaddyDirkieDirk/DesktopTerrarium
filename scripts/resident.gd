@@ -1,17 +1,16 @@
 class_name Resident
 extends Node2D
-## Anything that lives on the island for good: the cat, and every person who has moved in.
+## Anything that lives on the island for good: Miso (the starting resident) and every person who has moved in.
 ## This is the shared interface (identity, clicks, status, saving) the rest of the game talks to;
-## each kind brings its own behaviour: Cat (scripts/cat.gd) has her fishing state machine, Person
-## (scripts/person.gd) follows its pool entry in content/residents/residents.json.
+## Person (scripts/person.gd) follows its entry in content/residents/residents.json.
 ## Residents register themselves with the Residents autoload.
 
 var terrarium: Terrarium
 var display_name := ""
 var cell := Vector2i.ZERO
-## Stable id: "cat" for the cat, "r1", "r2"... for people.
+## Stable id: "r1", "r2"...
 var resident_id := ""
-## Id of the pool entry in residents.json ("cat" for the cat).
+## Id of the entry in residents.json (the pool, or the starting resident).
 var archetype := ""
 
 
@@ -57,19 +56,24 @@ func carry_text() -> String:
 	return " (carrying %d)" % carry if carry > 0 else ""
 
 
+## Where a prop is held, relative to the feet, mirrored by `face` (Person overrides it with the per-animation hand anchors).
+func hand_offset(face: float) -> Vector2:
+	return Vector2(Tuning.CARRY_PROP_OFFSET.x * face, Tuning.CARRY_PROP_OFFSET.y)
+
+
 ## The sack in their hands while they carry something. Call from _draw. Art id "props.sack" (pivot at the
 ## sack's bottom centre) if drawn, else a small placeholder.
 func _draw_carry_prop(face: float) -> void:
 	if carry <= 0:
 		return
-	var at := Vector2(Tuning.CARRY_PROP_OFFSET.x * face, Tuning.CARRY_PROP_OFFSET.y)
+	var at := hand_offset(face)
 	if Art.draw(self, "props.sack", 0, at, face < 0.0):
 		return
 	draw_rect(Rect2(at + Vector2(-2, -4), Vector2(4, 4)), Color(0.72, 0.55, 0.32))
 	draw_rect(Rect2(at + Vector2(-1, -5), Vector2(2, 1)), Color(0.45, 0.32, 0.18))
 
 
-## "Farmer", "Cat", ...: what the resident is, for lists and tooltips.
+## "Farmer", "Angler", ...: what the resident is, for lists and tooltips.
 func kind_label() -> String:
 	return Residents.archetype_name(archetype)
 
@@ -83,7 +87,7 @@ func react() -> void:
 	pass
 
 
-## What a click does (the cat reacts, a person waves).
+## What a click does (they react).
 func clicked() -> void:
 	react()
 
