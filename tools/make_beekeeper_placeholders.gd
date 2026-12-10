@@ -19,7 +19,6 @@ const BEE := Color(1.0, 0.85, 0.15)
 
 
 func _ready() -> void:
-	_character()
 	_hive()
 	_bees()
 	_smoker()
@@ -49,77 +48,6 @@ func _r(img: Image, x: int, y: int, w: int, h: int, c: Color) -> void:
 
 # ------------------------------------------------------------------ the character: 128x64, 8 columns of 16x16
 # frames: idle 0-3, walk 4-15, work 16-19, rest 20-21, sleep 22-23, react 24-25 (pivot (8, 15) = the feet)
-
-func _character() -> void:
-	var img := _new(128, 64)
-	var poses := [["idle", 4], ["walk", 12], ["work", 4], ["rest", 2], ["sleep", 2], ["react", 2]]
-	var n := 0
-	for pose in poses:
-		for f in int(pose[1]):
-			_person(img, (n % 8) * 16, (n / 8) * 16, str(pose[0]), f)
-			n += 1
-	_save(img, "art/characters/beekeeper/beekeeper_placeholder.png")
-
-
-func _person(img: Image, ox: int, oy: int, pose: String, f: int) -> void:
-	var dy := 0  # whole-body lift
-	var lean := 0
-	match pose:
-		"idle":
-			dy = 1 if f % 2 == 1 else 0
-		"walk":
-			dy = 1 if f % 2 == 1 else 0
-		"react":
-			dy = -2 if f == 1 else 0
-	if pose == "sleep":
-		# Lying down: body along the ground, a small "z" above the head.
-		_r(img, ox + 2, oy + 12, 10, 3, SUIT)
-		_r(img, ox + 2, oy + 14, 10, 1, SUIT_D)
-		_r(img, ox + 11, oy + 11, 3, 4, SKIN)
-		_r(img, ox + 10, oy + 10, 5, 2, HAT)
-		_r(img, ox + 1, oy + 12, 2, 3, LEG)
-		var zy := 7 - f * 2
-		_r(img, ox + 12, oy + zy, 2, 1, Color.WHITE)
-		_r(img, ox + 13, oy + zy + 1, 1, 1, Color.WHITE)
-		_r(img, ox + 12, oy + zy + 2, 2, 1, Color.WHITE)
-		return
-	var sit := 3 if pose == "rest" else 0
-	var top := 2 + dy + sit
-	# legs
-	if pose == "rest":
-		_r(img, ox + 4, oy + 13, 8, 2, LEG)  # legs stretched forward
-	else:
-		var a := 0
-		if pose == "walk":
-			a = [0, 1, 2, 1, 0, -1, -2, -1, 0, 1, 2, 1][f] if f < 12 else 0
-		_r(img, ox + 6 - a, oy + 12 + dy, 2, 3 - dy, LEG)
-		_r(img, ox + 8 + a, oy + 12 + dy, 2, 3 - dy, LEG)
-	# body and arms
-	_r(img, ox + 5, oy + top + 6, 6, 5, SUIT)
-	_r(img, ox + 5, oy + top + 10, 6, 1, SUIT_D)
-	var arm_l := 3
-	var arm_r := 3
-	if pose == "react":
-		arm_l = -2
-		arm_r = -2
-	if pose == "work":
-		arm_r = -3 + (f % 2)  # the smoker hand goes up and down
-	_r(img, ox + 4, oy + top + 6 + (0 if arm_l > 0 else arm_l), 1, 4 if arm_l > 0 else 3, SUIT_D)
-	_r(img, ox + 11, oy + top + 6 + (0 if arm_r > 0 else arm_r), 1, 4 if arm_r > 0 else 3, SUIT_D)
-	# head, veil and hat
-	_r(img, ox + 6, oy + top + 2, 4, 4, SKIN)
-	_r(img, ox + 5, oy + top + 2, 6, 4, VEIL)
-	_r(img, ox + 7, oy + top + 3, 1, 1, OUT)
-	_r(img, ox + 9, oy + top + 3, 1, 1, OUT)
-	_r(img, ox + 3, oy + top + 1, 10, 1, HAT)  # brim
-	_r(img, ox + 5, oy + top - 1, 6, 2, HAT)  # crown
-	if pose == "work":
-		# A puff of smoke from the smoker held up on the right.
-		_r(img, ox + 12, oy + top + 2 - f, 2, 2, Color(0.85, 0.85, 0.85, 0.7))
-
-
-# ------------------------------------------------------------------ hive: 32x16 = 2 frames of 16x16 (normal, honey ready)
-# pivot (8, 12) = the box's foot on the ground
 
 func _hive() -> void:
 	var img := _new(32, 16)

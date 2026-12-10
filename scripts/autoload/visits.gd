@@ -34,7 +34,7 @@ var phase := Phase.IDLE
 ## Visitors and the waiting candidate currently on the island (residents live in Residents).
 var visitors: Array[Person] = []
 var candidate_node: Person
-var candidate_record := {}  # {name, hue, archetype, look, arrived} while someone waits (saved)
+var candidate_record := {}  # {name, hue, archetype, arrived} while someone waits (saved)
 ## When the waiting candidate arrived, in days (TimeSystem.day_count + day_fraction). They give up on the first evening bus
 ## Tuning.CANDIDATE_STAY_DAYS later.
 var candidate_arrived := 0.0
@@ -193,22 +193,26 @@ func _unload_one(as_candidate: bool) -> void:
 	var v := _spawn(Residents.entry_name(arch) if as_candidate else _new_name(), _rng.randf(),
 		terrarium.map.anchor(door_cell()), Person.Role.CANDIDATE if as_candidate else Person.Role.VISITOR)
 	v.archetype = arch
-	var own_look := Residents.look_of(arch)
-	v.look = "" if Residents.has_sheet(arch) else (own_look if own_look != "" else Residents.pick_look(_rng))
 	v.modulate.a = 0.0
 	create_tween().tween_property(v, "modulate:a", 1.0, 0.4)
 	if as_candidate:
 		candidate_node = v
 		candidate_arrived = _now_days()
-		candidate_record = {"name": v.display_name, "hue": v.hue, "archetype": arch, "look": v.look, "arrived": candidate_arrived}
+		candidate_record = {"name": v.display_name, "hue": v.hue, "archetype": arch, "arrived": candidate_arrived}
 		v.wait_at_door()
 	else:
-		Shop.roll_visitor(v, _rng)
-		if v.shopper:
-			Shop.join(v)
-		else:
-			v.start_wandering()
+		give_visitor_sheet(v)
+		_start_visitor(v)
 	changed.emit()
+
+
+## A new visitor starts their visit: maybe heads for the shop window, else wanders (behaviour unchanged by the new sheets).
+func _start_visitor(v: Person) -> void:
+	Shop.roll_visitor(v, _rng)
+	if v.shopper:
+		Shop.join(v)
+	else:
+		v.start_wandering()
 
 
 func _check_departure() -> void:
@@ -388,12 +392,10 @@ func set_state(d: Dictionary) -> void:
 	if not cand.is_empty() and terrarium.map.entrance != IslandMap.NO_CELL:
 		candidate_arrived = float(cand.get("arrived", _now_days()))
 		candidate_record = {"name": str(cand.get("name", "Person")), "hue": float(cand.get("hue", 0.5)),
-			"archetype": str(cand.get("archetype", "")), "look": str(cand.get("look", "")), "arrived": candidate_arrived}
+			"archetype": str(cand.get("archetype", "")), "arrived": candidate_arrived}
 		candidate_node = _spawn(candidate_record["name"], candidate_record["hue"],
 			terrarium.map.anchor(terrarium.map.entrance), Person.Role.CANDIDATE)
 		candidate_node.archetype = candidate_record["archetype"]
-		if not Residents.has_sheet(candidate_node.archetype):
-			candidate_node.look = candidate_record["look"] if candidate_record["look"] != "" else Residents.look_for_name(candidate_record["name"])
 		candidate_node.wait_at_door()
 	changed.emit()
 
@@ -416,3 +418,128 @@ func debug_clear_people() -> void:
 
 func debug_skip_to_next_bus() -> void:
 	TimeSystem.debug_set_hour(next_bus_hour())
+
+
+# ------------------------------------------------------------------ which character sheet a visitor wears
+
+## Visitors wear the same character sheets as the residents (but are not those characters: random visitor names, no job, no home, no
+## hop). Which sheet is a RULE, not a coincidence: only characters with `visitor_allowed` (residents.json, default true) are used,
+## and among them the sheet least used on the island wins, in the order of animations.json `visitor_sheet_priority`: first not worn
+## by a resident, then not by the waiting candidate, then not by another visitor. Ties are broken by a generator seeded from the
+## island seed, the bus count and how many visitors came before, so the same island gives the same crowd.
+var _sheet_serial := 0
+var last_visitor_sheet := ""  # debug: what the last visitor was given and why
+
+
+## Character ids a visitor may wear.
+func visitor_sheet_ids() -> Array:
+	var ids: Array = []
+	for src in [Residents.starting, Residents.pool]:
+		for id in src:
+			if bool((src[id] as Dictionary).get("visitor_allowed", true)) and Residents.has_sheet(str(id)):
+				ids.append(str(id))
+	ids.sort()
+	return ids
+
+
+## Who wears which sheet right now: group ("residents", "candidate", "visitors") -> {character id: true}.
+func _sheet_usage(except: Person = null) -> Dictionary:
+	var u := {"residents": {}, "candidate": {}, "visitors": {}}
+	for p in Residents.people():
+		u["residents"][p._char_id()] = true
+	if candidate_node != null and is_instance_valid(candidate_node):
+		u["candidate"][candidate_node._char_id()] = true
+	for v in visitors:
+		if v != except and is_instance_valid(v) and v.role == Person.Role.VISITOR and v.sheet_char != "":
+			u["visitors"][v.sheet_char] = true
+	return u
+
+
+func _priority() -> Array:
+	return CharacterSheets.data().get("visitor_sheet_priority", ["residents", "candidate", "visitors"])
+
+
+## How many allowed sheets nobody wears at all.
+func free_sheet_count() -> int:
+	var u := _sheet_usage()
+	var n := 0
+	for id in visitor_sheet_ids():
+		if _usage_flags(id, u).count(true) == 0:
+			n += 1
+	return n
+
+
+func _usage_flags(id: String, u: Dictionary) -> Array:
+	var flags: Array = []
+	for g in _priority():
+		flags.append((u.get(g, {}) as Dictionary).has(id))
+	return flags
+
+
+## The sheet for the next visitor: {"id", "why"}. `forced` (a character id) is used as it is (debug), with the reason noted.
+func choose_visitor_sheet(forced := "", except: Person = null) -> Dictionary:
+	var ids := visitor_sheet_ids()
+	if ids.is_empty():
+		return {"id": "", "why": "no sheet allowed for visitors"}
+	var u := _sheet_usage(except)
+	_sheet_serial += 1
+	if forced != "":
+		return {"id": forced, "why": "chosen by hand; " + _why(_usage_flags(forced, u))}
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([terrarium.island_seed if terrarium != null else 0, bus_count, _sheet_serial])
+	var best: Array = []
+	var best_flags: Array = []
+	for id in ids:
+		var flags := _usage_flags(id, u)
+		if best.is_empty() or _flags_less(flags, best_flags):
+			best = [id]
+			best_flags = flags
+		elif flags == best_flags:
+			best.append(id)
+	return {"id": str(best[rng.randi() % best.size()]), "why": _why(best_flags)}
+
+
+## Lexicographic: the first priority that differs decides, an unused sheet before a used one.
+func _flags_less(a: Array, b: Array) -> bool:
+	for i in a.size():
+		if a[i] != b[i]:
+			return not a[i]
+	return false
+
+
+func _why(flags: Array) -> String:
+	var worn: Array = []
+	var pr := _priority()
+	for i in flags.size():
+		if flags[i]:
+			worn.append("a " + str(pr[i]).trim_suffix("s") if str(pr[i]) != "candidate" else "the candidate")
+	return "free: nobody wears it" if worn.is_empty() else "reused (none free): also worn by " + " and ".join(worn)
+
+
+func give_visitor_sheet(v: Person, forced := "") -> void:
+	var pick := choose_visitor_sheet(forced, v)
+	v.sheet_char = str(pick["id"])
+	v.sheet_why = str(pick["why"])
+	last_visitor_sheet = "%s wears %s (%s)" % [v.display_name, Residents.archetype(v.sheet_char).get("name", v.sheet_char), v.sheet_why]
+	v.queue_redraw()
+
+
+## Debug: a visitor at the door right now (`char_id` "" = by the rule).
+func debug_spawn_visitor(char_id := "") -> void:
+	if terrarium == null:
+		return
+	var v := _spawn(_new_name(), _rng.randf(), terrarium.map.anchor(door_cell()), Person.Role.VISITOR)
+	give_visitor_sheet(v, char_id)
+	_start_visitor(v)
+	changed.emit()
+
+
+## Debug text: free sheets, the last pick, and what every visitor on the island wears.
+func debug_sheet_text() -> String:
+	var lines := PackedStringArray()
+	lines.append("Visitor sheets: %d of %d free (priority: %s)" % [free_sheet_count(), visitor_sheet_ids().size(), " > ".join(_priority())])
+	lines.append("Last: " + (last_visitor_sheet if last_visitor_sheet != "" else "none yet"))
+	for v in visitors:
+		if is_instance_valid(v) and v.role == Person.Role.VISITOR:
+			lines.append("  %s: %s (%s)" % [v.display_name, Residents.archetype(v.sheet_char).get("name", "?"), v.sheet_why])
+	return "\n".join(lines)

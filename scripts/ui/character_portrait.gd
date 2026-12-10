@@ -5,7 +5,6 @@ extends Control
 
 var zoom := 4
 var _archetype := ""
-var _look := ""  # an old-style look (entries without a sheet)
 
 
 func _init(z := 4) -> void:
@@ -15,10 +14,9 @@ func _init(z := 4) -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 
-## Show this person: a pool / starting entry id, or (no sheet) an old look.
-func show_person(archetype: String, look := "") -> void:
+## Show this person: a pool / starting entry id.
+func show_person(archetype: String) -> void:
 	_archetype = archetype
-	_look = look
 	queue_redraw()
 
 
@@ -29,6 +27,3 @@ func _draw() -> void:
 		var idle := CharacterSheets.anim("idle", ch)
 		draw_set_transform(Vector2(size.x * 0.5, size.y), 0.0, Vector2(zoom, zoom))
 		CharacterSheets.draw(self, path, int(idle.get("first", 0)), Vector2.ZERO, false, ch)
-	elif _look != "":
-		draw_set_transform(Vector2(size.x * 0.5, size.y), 0.0, Vector2(3, 3))
-		Art.draw(self, "people.%s.idle" % _look, 0)

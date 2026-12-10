@@ -254,15 +254,9 @@ func release_asked() -> void:
 			release(p)
 
 
-## True if this entry wears a character sheet (res://art/characters), not an old look.
+## True if this entry has a character sheet (res://art/characters).
 func has_sheet(id: String) -> bool:
 	return str(archetype(id).get("sheet", "")) != ""
-
-
-## The look a pool entry wears, or "" if it has none (or that art is missing).
-func look_of(id: String) -> String:
-	var l := str(archetype(id).get("look", ""))
-	return l if looks().has(l) else ""
 
 
 # ------------------------------------------------------------------ appeal
@@ -467,15 +461,12 @@ func roll_sleep_offsets(p: Person) -> void:
 
 
 ## A new resident standing at `pos` (island-local). `offsets` = the saved [bed, wake] sleep offsets, if any.
-func spawn_person(vname: String, hue: float, arch: String, pos: Vector2, id := "", look := "", carried := 0, leaving := false, offsets := []) -> Person:
+func spawn_person(vname: String, hue: float, arch: String, pos: Vector2, id := "", carried := 0, leaving := false, offsets := []) -> Person:
 	var p := Person.new()
 	p.terrarium = terrarium
 	p.display_name = vname
 	p.hue = hue
-	p.look = ""
 	p.archetype = arch if pool.has(arch) or starting.has(arch) else random_archetype(_rng)
-	if not has_sheet(p.archetype):  # an old-style look (visitors, entries without a sheet)
-		p.look = look if look != "" else look_for_name(vname)
 	p.role = Person.Role.RESIDENT
 	p.resident_id = id if id != "" else _new_id()
 	p.position = pos
@@ -497,9 +488,7 @@ func debug_add(arch := "") -> void:
 	if terrarium == null or terrarium.map.entrance == IslandMap.NO_CELL:
 		return
 	var a := arch if arch != "" else random_archetype(_rng)
-	var look := look_of(a)
-	spawn_person(entry_name(a), _rng.randf(), a, terrarium.map.anchor(terrarium.map.entrance), "",
-		look if look != "" else pick_look(_rng))
+	spawn_person(entry_name(a), _rng.randf(), a, terrarium.map.anchor(terrarium.map.entrance))
 
 
 ## The starting resident (Miso) on a new island: near the middle, as a normal resident. Does nothing if they are already here.
@@ -566,46 +555,12 @@ func set_state(d: Dictionary) -> void:
 			at = terrarium.map.anchor(c)
 		var offs: Array = [float(r["bed_offset"]), float(r["wake_offset"])] if r.has("bed_offset") and r.has("wake_offset") else []
 		var person := spawn_person(str(r.get("name", "Resident")), float(r.get("hue", 0.5)), str(r.get("archetype", "")), at,
-			str(r.get("id", "")), str(r.get("look", "")), int(r.get("carry", 0)), bool(r.get("leaving", false)), offs)
+			str(r.get("id", "")), int(r.get("carry", 0)), bool(r.get("leaving", false)), offs)
 		person.place_by_clock()  # whoever's bedtime it is starts in bed (no walk there is simulated)
 	changed.emit()
 	Worksites.prune_orphans()
 
 
-
-
-# ------------------------------------------------------------------ looks
-
-## The looks people can have: every `people.<look>.idle` sheet declared in the art lists. Empty means no
-## character art (people are then drawn with the code placeholder).
-func looks() -> Array:
-	var out: Array = []
-	for id in Art.ids("people."):
-		var parts := str(id).split(".")
-		if parts.size() == 3 and parts[2] == "idle":
-			out.append(parts[1])
-	return out
-
-
-## A look for a new person, preferring one nobody on the island (resident, candidate) has yet.
-func pick_look(rng: RandomNumberGenerator) -> String:
-	var all := looks()
-	if all.is_empty():
-		return ""
-	var used := {}
-	for p in people():
-		used[p.look] = true
-	if Visits.candidate_node != null:
-		used[Visits.candidate_node.look] = true
-	var free: Array = all.filter(func(l: String) -> bool: return not used.has(l))
-	var choices: Array = free if not free.is_empty() else all
-	return str(choices[rng.randi() % choices.size()])
-
-
-## The same look every time for a given name (saves from before looks existed).
-func look_for_name(vname: String) -> String:
-	var all := looks()
-	return "" if all.is_empty() else str(all[absi(vname.hash()) % all.size()])
 
 
 # ------------------------------------------------------------------ sleep and the windows

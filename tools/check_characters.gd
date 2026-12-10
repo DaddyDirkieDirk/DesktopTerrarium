@@ -26,6 +26,7 @@ func _ready() -> void:
 	await get_tree().process_frame
 	_check_map()
 	_check_pool()
+	_check_visitors(t)
 	var miso := _miso()
 	_expect(miso != null, "Miso is on a new island")
 	if miso != null:
@@ -157,8 +158,43 @@ func _check_pool() -> void:
 		var c := Residents.pick_candidate(rng)
 		seen[c] = true
 	_expect(not seen.has("miso") and seen.size() >= 3, "candidates come from the pool only")
-	# Residents of the new sheets carry no old look.
 	for id in ["barry", "pinky"]:
 		Residents.debug_add(id)
+
+
+## Phase 3: visitors wear the same sheets by a seeded rule; no hop, no job, no character name.
+func _check_visitors(t: Terrarium) -> void:
+	var allowed := Visits.visitor_sheet_ids()
+	_expect(allowed.size() == 24, "all 24 sheets are allowed for visitors by default (%d)" % allowed.size())
+	var residents_wear := {}
 	for p in Residents.people():
-		_expect(p.look == "", "%s: look is empty (sheet only)" % p.display_name)
+		residents_wear[p._char_id()] = true
+	_expect(Visits.free_sheet_count() == 24 - residents_wear.size(), "free sheets = 24 minus what residents wear")
+	# The first visitors never wear a resident's sheet, nor each other's, while free sheets remain.
+	var seen := {}
+	for i in 10:
+		Visits.debug_spawn_visitor("")
+		var v: Person = Visits.visitors[-1]
+		_expect(v.sheet_char != "" and Residents.has_sheet(v.sheet_char), "visitor %d has a sheet" % i)
+		_expect(not residents_wear.has(v.sheet_char), "visitor %d does not wear a resident's sheet" % i)
+		_expect(not seen.has(v.sheet_char), "visitor %d does not wear another visitor's sheet" % i)
+		seen[v.sheet_char] = true
+		_expect(v.archetype == "" and v.role == Person.Role.VISITOR and Residents.job_for(v.archetype).is_empty(), "visitor has no job")
+		_expect(not (Residents.archetype(v.sheet_char).get("name", "") as String) == v.display_name, "visitor does not use the character's name")
+		_expect(not v._can_hop(), "visitors never hop")
+		_expect(v._sheet_path() != "" and v._anim_name() in ["idle", "walk"], "visitor draws from the shared frame map")
+	# The same seed gives the same pick.
+	Visits._sheet_serial = 100
+	var a := Visits.choose_visitor_sheet()
+	Visits._sheet_serial = 100
+	var b := Visits.choose_visitor_sheet()
+	_expect(a["id"] == b["id"], "the sheet rule is seeded (same state, same pick)")
+	# A forced sheet is used, and the reason says so.
+	Visits.debug_spawn_visitor("pinky")
+	_expect(Visits.visitors[-1].sheet_char == "pinky", "a chosen sheet is worn")
+	# When every sheet is taken the rule still picks one (and says it is reused).
+	for i in 30:
+		Visits.debug_spawn_visitor("")
+	_expect(Visits.free_sheet_count() == 0 or Visits.visitors.size() < 40, "visitor spawning keeps working when sheets run out")
+	_expect("reused" in Visits.last_visitor_sheet or Visits.free_sheet_count() > 0, "reuse is explained")
+	Visits.debug_clear_people()

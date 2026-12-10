@@ -12,8 +12,10 @@ enum Role { VISITOR, CANDIDATE, RESIDENT }
 
 var role := Role.VISITOR
 var hue := 0.5
-## Which character sheet this person uses ("" = the code-drawn placeholder). See Residents.looks().
-var look := ""
+## A VISITOR wears the sheet of this character (an id in residents.json; chosen by Visits.choose_visitor_sheet, with `sheet_why` saying why).
+## Residents and candidates wear their own entry's sheet (`archetype`) and ignore this.
+var sheet_char := ""
+var sheet_why := ""
 ## No longer counted down: visitors stay until the evening bus (kept for the code that sends someone away at once).
 var stay_left := 60.0
 ## A resident the player asked to move out; they go when the next bus arrives (Residents.release_asked).
@@ -766,28 +768,24 @@ func _process(delta: float) -> void:
 func hit_test(local_pos: Vector2) -> bool:
 	if _inside:
 		return false
-	var sh: Art.Sheet = Art.sheet("people.%s.idle" % look) if look != "" and not _has_character_sheet() else null
-	var body := Rect2(position + Vector2(-8, -30), Vector2(16, 34))
+	var body := Rect2(position + Vector2(-8, -30), Vector2(16, 34))  # no sheet at all: the code placeholder
 	if _has_character_sheet():
 		# One 16x16 frame, plus the height of the hop so a jumping resident can still be clicked.
-		var pv := CharacterSheets.pivot(_data())
+		var pv := CharacterSheets.pivot(_char())
 		var fs := CharacterSheets.frame_size()
 		body = Rect2(position - pv - Vector2(0, Tuning.HOP_HEIGHT), Vector2(fs) + Vector2(0, Tuning.HOP_HEIGHT))
-	elif sh != null:
-		var k := float(sh.scale)
-		body = Rect2(position - sh.pivot * k, Vector2(sh.frame) * k)
 	if role == Role.CANDIDATE:
 		# The "!" bubble above the head is part of him: clicking it counts, and so does the gap between it and the head.
-		var top := _bubble_top(sh)
+		var top := _bubble_top()
 		body = body.merge(Rect2(position + Vector2(-8, top - 8.0), Vector2(16, 16)))
 	return body.has_point(local_pos)
 
 
 ## Height of the "!" bubble / the sleeping "z" above the feet.
-func _bubble_top(sh: Art.Sheet) -> float:
+func _bubble_top() -> float:
 	if _has_character_sheet():
 		return -float(CharacterSheets.frame_size().y) - 8.0 - Tuning.HOP_HEIGHT
-	return (-float(sh.frame.y) * float(sh.scale) - 8.0) if sh != null else -36.0
+	return -36.0
 
 
 func clicked() -> void:
@@ -805,9 +803,6 @@ func react() -> void:
 		if not _hop_active and _can_hop():
 			_play_hop(Tuning.REACT_HOPS)
 		return
-	_react_until = Time.get_ticks_msec() + 1200
-	queue_redraw()
-	get_tree().create_timer(1.25).timeout.connect(queue_redraw)
 	mood = minf(1.0, _current_mood() + Tuning.PERSON_MOOD_PER_CLICK)
 	terrarium.spawn_fx("heart", position + Vector2(0, -20))
 
@@ -824,40 +819,15 @@ func status_text() -> String:
 
 
 func get_state() -> Dictionary:
-	return {"id": resident_id, "name": display_name, "hue": hue, "archetype": archetype, "look": look,
+	return {"id": resident_id, "name": display_name, "hue": hue, "archetype": archetype,
 		"x": position.x, "y": position.y, "carry": carry, "leaving": asked_to_leave,
 		"bed_offset": bed_offset, "wake_offset": wake_offset}
 
 
 # ------------------------------------------------------------------ drawing
 
-## Art sheet id for what the person is doing now ("" = no art for this look): walking, standing about,
-## or (resting, tending a weed, sitting at the dock) the single "other" frame.
-func _sheet_id() -> String:
-	if look == "":
-		return ""
-	var kind := "idle"
-	if _moving:
-		kind = "walk"
-	elif Time.get_ticks_msec() < _react_until:
-		kind = _slot_or("react", "idle")
-	elif _resting and role == Role.RESIDENT:
-		kind = _slot_or("sleep", _slot_or("rest", "other"))
-	elif _force_other or (role == Role.RESIDENT and _anim_slot in ["other", "lie"]):
-		kind = _slot_or("rest", "other") if _anim_slot in ["other", "lie"] and not _force_other else "other"
-	elif role == Role.RESIDENT and _anim_slot == "work":
-		kind = _slot_or("work", "idle")
-	return "people.%s.%s" % [look, kind]
-
-
-## `slot` if this look has a sheet for it, else `fallback` (so a look with only idle/walk/other still works).
-func _slot_or(slot: String, fallback: String) -> String:
-	return slot if Art.sheet("people.%s.%s" % [look, slot]) != null else fallback
-
-
 ## What they hold while doing a worksite task (a props.<name> sheet, e.g. the smoker), "" = nothing.
 var _work_prop := ""
-var _react_until := 0
 
 
 ## A standing person with an animated idle repaints only when the frame actually changes (and never
@@ -870,16 +840,26 @@ func _on_anim_tick() -> void:
 		if int(a.get("count", 1)) > 1 and CharacterSheets.frame_at(a, Time.get_ticks_msec() * 0.001) != _shown_frame:
 			queue_redraw()
 		return
-	var sh: Art.Sheet = Art.sheet(_sheet_id()) if look != "" else null
-	if sh != null and sh.count > 1 and sh.fps > 0.0 and sh.frame_at(Time.get_ticks_msec() * 0.001) != _shown_frame:
-		queue_redraw()
 
 
 # ------------------------------------------------------------------ character sheets (art/characters, content/characters/animations.json)
 
-## The sheet this person wears ("" = the old look system / the code placeholder). Set in their residents.json entry.
+## The character whose sheet this person wears: their own entry (residents, candidates, and residents who moved out), else the sheet a
+## visitor was given.
+func _char_id() -> String:
+	if archetype != "" and Residents.has_sheet(archetype):
+		return archetype
+	return sheet_char
+
+
+## That character's data entry (sheet, faces_right, per-character overrides of animations, hands and pivot).
+func _char() -> Dictionary:
+	return Residents.archetype(_char_id())
+
+
+## The sheet file this person wears ("" = none: the code placeholder).
 func _sheet_path() -> String:
-	return str(_data().get("sheet", ""))
+	return str(_char().get("sheet", ""))
 
 
 func _has_character_sheet() -> bool:
@@ -909,7 +889,7 @@ func _anim_name() -> String:
 
 ## What this resident does while working: their own `work_animation` (residents.json), else the job's (jobs.json), else "job_idle".
 func _work_anim() -> String:
-	var ch := _data()
+	var ch := _char()
 	if ch.has("work_animation"):
 		return str(ch["work_animation"])
 	return str(Residents.job_for(archetype).get("work_animation", "job_idle"))
@@ -918,25 +898,25 @@ func _work_anim() -> String:
 ## The animation actually drawn: the wanted one, or "idle" (warning once per character) if this sheet does not have it.
 func _current_anim_name() -> String:
 	var n := _anim_name()
-	if CharacterSheets.supports(_sheet_path(), n, _data()):
+	if CharacterSheets.supports(_sheet_path(), n, _char()):
 		return n
-	CharacterSheets.warn_once("anim:%s:%s" % [archetype, n], "%s has no '%s' animation on %s; showing idle." % [display_name, n, _sheet_path()])
+	CharacterSheets.warn_once("anim:%s:%s" % [_char_id(), n], "%s has no '%s' animation on %s; showing idle." % [display_name, n, _sheet_path()])
 	return "idle"
 
 
 func _current_anim() -> Dictionary:
-	return CharacterSheets.anim(_current_anim_name(), _data())
+	return CharacterSheets.anim(_current_anim_name(), _char())
 
 
 ## Mirror the frame? The frame map says which way the art faces (`faces_right`, per character).
 func _flip_for(face: float) -> bool:
-	return (face < 0.0) if bool(_data().get("faces_right", true)) else (face > 0.0)
+	return (face < 0.0) if bool(_char().get("faces_right", true)) else (face > 0.0)
 
 
 ## Where a prop attaches to the current animation (relative to the feet, mirrored by `face`).
 func hand_offset(face: float) -> Vector2:
 	if _has_character_sheet():
-		return CharacterSheets.hand(_current_anim_name(), _data(), face)
+		return CharacterSheets.hand(_current_anim_name(), _char(), face)
 	return super.hand_offset(face)
 
 
@@ -946,21 +926,21 @@ func _draw_character(face: float) -> void:
 	if not _hop_active and not (Settings.motion >= 2 and not _moving):
 		frame = CharacterSheets.frame_at(a, Time.get_ticks_msec() * 0.001)
 	_shown_frame = frame
-	CharacterSheets.draw(self, _sheet_path(), frame, Vector2.ZERO, _flip_for(face), _data())
+	CharacterSheets.draw(self, _sheet_path(), frame, Vector2.ZERO, _flip_for(face), _char())
 
 
 # ---- the hop
 
 ## Whether a hop can play: Motion is not Off (unless Tuning.HOP_IN_REDUCE_MOTION) and the sheet has the jump frames.
 func _can_hop() -> bool:
-	if not _has_character_sheet() or _inside:
+	if not _has_character_sheet() or _inside or role == Role.VISITOR:  # visitors never hop (not even when clicked)
 		return false
 	if Settings.motion >= 2 and not Tuning.HOP_IN_REDUCE_MOTION:
 		return false
-	var ch := _data()
+	var ch := _char()
 	if CharacterSheets.supports(_sheet_path(), "jump_up", ch) and CharacterSheets.supports(_sheet_path(), "fall_down", ch):
 		return true
-	CharacterSheets.warn_once("hop:" + archetype, "%s has no jump_up / fall_down frames on %s; no hop." % [display_name, _sheet_path()])
+	CharacterSheets.warn_once("hop:" + _char_id(), "%s has no jump_up / fall_down frames on %s; no hop." % [display_name, _sheet_path()])
 	return false
 
 
@@ -1072,30 +1052,23 @@ func _draw() -> void:
 		_draw_work_prop(f)
 		_draw_bag(f)
 		if role == Role.CANDIDATE:
-			var ctop := _bubble_top(null) + Tuning.HOP_HEIGHT
+			var ctop := _bubble_top() + Tuning.HOP_HEIGHT
 			draw_circle(Vector2(0, ctop), 5.5, Color.WHITE)
 			draw_line(Vector2(0, ctop - 3), Vector2(0, ctop), Color(0.85, 0.2, 0.2), 2.0)
 			draw_line(Vector2(0, ctop + 2), Vector2(0, ctop + 3), Color(0.85, 0.2, 0.2), 2.0)
 		return
-	var id := _sheet_id()
-	var sh: Art.Sheet = Art.sheet(id) if id != "" else null
-	if sh != null:
-		var frame := 0 if (Settings.motion >= 2 and not _moving) else sh.frame_at(Time.get_ticks_msec() * 0.001)
-		_shown_frame = frame
-		Art.draw(self, id, frame, Vector2.ZERO, f < 0.0)
-	else:
-		_placeholder(step, f)
+	_placeholder(step, f)
 	_draw_carry_prop(f)
 	_draw_work_prop(f)
 	_draw_bag(f)
 	if role == Role.CANDIDATE:
 		# A speech bubble with "!" so the one waiting person is easy to spot.
-		var top := (-float(sh.frame.y) * float(sh.scale) - 8.0) if sh != null else -36.0
+		var top := -36.0
 		draw_circle(Vector2(0, top), 5.5, Color.WHITE)
 		draw_line(Vector2(0, top - 3), Vector2(0, top), Color(0.85, 0.2, 0.2), 2.0)
 		draw_line(Vector2(0, top + 2), Vector2(0, top + 3), Color(0.85, 0.2, 0.2), 2.0)
 	elif _resting and not _moving:
-		draw_string(ThemeDB.fallback_font, Vector2(6, (-float(sh.frame.y) * float(sh.scale) - 2.0) if sh != null else -30.0), "z",
+		draw_string(ThemeDB.fallback_font, Vector2(6, -30.0), "z",
 			HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color(1, 1, 1, 0.9))
 
 

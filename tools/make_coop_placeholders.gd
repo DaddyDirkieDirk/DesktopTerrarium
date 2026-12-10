@@ -27,7 +27,6 @@ const BEAK := Color(0.95, 0.70, 0.20)
 
 
 func _ready() -> void:
-	_character()
 	_coop()
 	_eggs()
 	_chicken()
@@ -56,56 +55,6 @@ func _r(img: Image, x: int, y: int, w: int, h: int, c: Color) -> void:
 
 # ------------------------------------------------------------------ the collector: 128x64, 8 columns of 16x16
 # frames: idle 0-3, walk 4-15, work 16-19, rest 20-21, sleep 22-23, react 24-25 (pivot (8, 15) = the feet)
-
-func _character() -> void:
-	var img := _new(128, 64)
-	var n := 0
-	for pose in [["idle", 4], ["walk", 12], ["work", 4], ["rest", 2], ["sleep", 2], ["react", 2]]:
-		for f in int(pose[1]):
-			_person(img, (n % 8) * 16, (n / 8) * 16, str(pose[0]), f)
-			n += 1
-	_save(img, "art/characters/eggcollector/eggcollector_placeholder.png")
-
-
-func _person(img: Image, ox: int, oy: int, pose: String, f: int) -> void:
-	var dy := 1 if (pose == "idle" or pose == "walk") and f % 2 == 1 else 0
-	if pose == "react" and f == 1:
-		dy = -2
-	if pose == "sleep":
-		_r(img, ox + 2, oy + 12, 10, 3, SHIRT)
-		_r(img, ox + 2, oy + 14, 10, 1, SHIRT_D)
-		_r(img, ox + 11, oy + 11, 3, 4, SKIN)
-		_r(img, ox + 10, oy + 9, 4, 2, HAT)
-		var zy := 7 - f * 2
-		_r(img, ox + 12, oy + zy, 2, 1, Color.WHITE)
-		_r(img, ox + 13, oy + zy + 1, 1, 1, Color.WHITE)
-		_r(img, ox + 12, oy + zy + 2, 2, 1, Color.WHITE)
-		return
-	var sit := 3 if pose == "rest" else 0
-	var top := 2 + dy + sit
-	if pose == "rest":
-		_r(img, ox + 4, oy + 13, 8, 2, LEG)
-	else:
-		var a := 0
-		if pose == "walk":
-			a = [0, 1, 2, 1, 0, -1, -2, -1, 0, 1, 2, 1][f]
-		_r(img, ox + 6 - a, oy + 12 + dy, 2, 3 - dy, LEG)
-		_r(img, ox + 8 + a, oy + 12 + dy, 2, 3 - dy, LEG)
-	_r(img, ox + 5, oy + top + 6, 6, 5, SHIRT)
-	var up := pose == "react" or pose == "work"
-	var arm := -3 + (f % 2) if pose == "work" else (-2 if pose == "react" else 3)  # reaches into the nest and back
-	_r(img, ox + 4, oy + top + 6 + (0 if not up else arm), 1, 3 if up else 4, SHIRT_D)
-	_r(img, ox + 11, oy + top + 6 + (0 if not up else arm), 1, 3 if up else 4, SHIRT_D)
-	_r(img, ox + 6, oy + top + 3, 4, 3, SKIN)
-	_r(img, ox + 7, oy + top + 4, 1, 1, OUT)
-	_r(img, ox + 9, oy + top + 4, 1, 1, OUT)
-	# A straw hat with a wide brim.
-	_r(img, ox + 4, oy + top + 2, 8, 1, HAT)
-	_r(img, ox + 6, oy + top, 4, 2, HAT)
-
-
-# ------------------------------------------------------------------ coop: 96x32 = 3 frames of 32x32, pivot (16, 24), anchor (16, 32)
-# frame 0 NIGHT (door shut), 1 DAY_EMPTY (door open), 2 DAY_EGGS_READY (door open, a flag/straw sticks out)
 
 func _coop() -> void:
 	var img := _new(96, 32)

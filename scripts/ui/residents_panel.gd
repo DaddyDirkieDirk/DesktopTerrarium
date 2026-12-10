@@ -63,7 +63,7 @@ func _refresh() -> void:
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 10)
 		var portrait := CharacterPortrait.new(2)
-		portrait.show_person(m.archetype, (m as Person).look)
+		portrait.show_person(m.archetype)
 		row.add_child(portrait)
 		var name_l := Label.new()
 		name_l.text = "%s the %s" % [m.display_name, m.kind_label().to_lower()]

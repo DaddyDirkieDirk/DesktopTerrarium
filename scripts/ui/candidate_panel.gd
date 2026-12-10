@@ -73,7 +73,7 @@ func _open(v: Person) -> void:
 	_candidate = v
 	var e := Residents.archetype(v.archetype)
 	_title.text = "%s, %s" % [v.display_name, v.kind_label()]
-	_portrait.show_person(v.archetype, v.look)
+	_portrait.show_person(v.archetype)
 	var likes := PackedStringArray()
 	var acts: Dictionary = e.get("activities", {})
 	var ids: Array = acts.keys()

@@ -17,6 +17,8 @@ var _appeal_label: Label
 var _economy_label: Label
 var _shop_label: Label
 var _residents_label: Label
+var _visitor_pick: OptionButton
+var _visitor_label: Label
 var _sleep_pick: OptionButton
 var _sleep_pick_key := ""
 
@@ -206,6 +208,26 @@ func _build_debug(col: VBoxContainer) -> void:
 	always.tooltip_text = "Every visitor feels like buying (otherwise Tuning.purchase_chance of the island appeal)."
 	always.toggled.connect(func(on: bool) -> void: Shop.debug_always_buy = on)
 	vrow.add_child(always)
+	# Visitor sheets: spawn a visitor wearing a chosen character's sheet (or by the rule), and see who wears what.
+	var vsrow := HBoxContainer.new()
+	_debug_box.add_child(vsrow)
+	_visitor_pick = OptionButton.new()
+	vsrow.add_child(_visitor_pick)
+	var vs_btn := Button.new()
+	vs_btn.text = "Spawn visitor with this sheet"
+	vs_btn.pressed.connect(func() -> void:
+		if _visitor_pick.selected >= 0:
+			Visits.debug_spawn_visitor(str(_visitor_pick.get_item_metadata(_visitor_pick.selected))))
+	vsrow.add_child(vs_btn)
+	var vr_btn := Button.new()
+	vr_btn.text = "Spawn visitor (by the rule)"
+	vr_btn.pressed.connect(func() -> void: Visits.debug_spawn_visitor(""))
+	vsrow.add_child(vr_btn)
+	_visitor_label = Label.new()
+	_visitor_label.modulate = Color(1, 1, 1, 0.8)
+	_visitor_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_visitor_label.custom_minimum_size = Vector2.ZERO
+	_debug_box.add_child(_visitor_label)
 	_shop_label = Label.new()
 	_shop_label.modulate = Color(1, 1, 1, 0.8)
 	_shop_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -492,6 +514,7 @@ func _refresh() -> void:
 	if _residents_label != null:
 		_residents_label.text = Residents.debug_text() + "\nLast offer - " + Visits.last_offer
 	_update_sleep_pick()
+	_update_visitor_sheets()
 	_update_shop()
 	var cur := Home.current()
 	_title.text = str(cur.get("name", "Home"))
@@ -543,3 +566,14 @@ func _option_row(id: String) -> Control:
 	btn.pressed.connect(func() -> void: Home.start(id))
 	box.add_child(btn)
 	return box
+
+
+## The visitor-sheet drop-down (filled once from residents.json) and the free-sheet text.
+func _update_visitor_sheets() -> void:
+	if _visitor_pick == null:
+		return
+	if _visitor_pick.item_count == 0:
+		for id in Visits.visitor_sheet_ids():
+			_visitor_pick.add_item(str(Residents.archetype(id).get("name", id)))
+			_visitor_pick.set_item_metadata(_visitor_pick.item_count - 1, id)
+	_visitor_label.text = Visits.debug_sheet_text()

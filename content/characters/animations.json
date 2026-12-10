@@ -1,5 +1,5 @@
 {
-	"_readme": "THE shared frame map for every character sheet in res://art/characters (spr_<Name>.png). One sheet = 16x16 frames numbered in reading order (left to right, then down; 8 per row on a 128-wide sheet). Every character uses these animations unless its own data entry (content/residents/residents.json) overrides one under \"animations\": {\"sit\": {\"first\": 20, \"count\": 2}} (any key of an animation may be overridden). first = first frame number, count = frames, fps = frame rate (0 = a still frame), loop = repeat. frame / pivot: frame size in px and the feet (bottom centre) that sits on the character's position and is the y-sort line; a character may override \"pivot\". hands: where props attach, px from the pivot, FACING RIGHT (x is mirrored for the other direction, y up is negative); a character may override any of them under \"hands\". hop_on: the state transitions that make a resident hop (only \"job_cycle_finished\" so far: a finished job cycle followed by a leisure activity). Facing: the walk frames face right in the art; \"faces_right\": false on a character flips that. See ART_GUIDE.md, CHARACTER SHEETS.",
+	"_readme": "THE shared frame map for every character sheet in res://art/characters (spr_<Name>.png). One sheet = 16x16 frames numbered in reading order (left to right, then down; 8 per row on a 128-wide sheet). Every character uses these animations unless its own data entry (content/residents/residents.json) overrides one under \"animations\": {\"sit\": {\"first\": 20, \"count\": 2}} (any key of an animation may be overridden). first = first frame number, count = frames, fps = frame rate (0 = a still frame), loop = repeat. frame / pivot: frame size in px and the feet (bottom centre) that sits on the character's position and is the y-sort line; a character may override \"pivot\". hands: where props attach, px from the pivot, FACING RIGHT (x is mirrored for the other direction, y up is negative); a character may override any of them under \"hands\". visitor_sheet_priority: which sheets a visitor avoids, most important first (not worn by a resident, then not by the waiting candidate, then not by another visitor); a character can opt out with visitor_allowed false in residents.json. hop_on: the state transitions that make a resident hop (only \"job_cycle_finished\" so far: a finished job cycle followed by a leisure activity). Facing: the walk frames face right in the art; \"faces_right\": false on a character flips that. See ART_GUIDE.md, CHARACTER SHEETS.",
 	"frame": [16, 16],
 	"pivot": [8, 16],
 	"animations": {
@@ -12,6 +12,7 @@
 		"job_idle": {"first": 19, "count": 5, "fps": 6, "loop": true}
 	},
 	"hop_on": ["job_cycle_finished"],
+	"visitor_sheet_priority": ["residents", "candidate", "visitors"],
 	"hands": {
 		"idle": [6, -5],
 		"walk": [6, -5],
