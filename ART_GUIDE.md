@@ -546,3 +546,6 @@ The signs sit at `art.overlays[].at` (offset from the anchor; change it in the d
 Shopkeeper: Dirk, a BUILDING RESIDENT (`building_residents` in `content/residents/residents.json`): sheet `art/characters/spr_Dirk.png` (placeholder = a copy of spr_Barry.png; same 16x16 frame map as every sheet), description and tags are placeholder text.
 
 Bubbles: ONE atlas `art/ui/bubble_icons.png`, 16x16 frames in this order: purchase (0), closed (1), sold out (2), back soon (3). At most `Tuning.BUBBLE_CAP` exist at once (pooled). The stall's bookmark icon is `art/ui/book_icon_market_stall.png` (16x16).
+
+
+Work-object bubble icons (Phase 6): `art/ui/bubble_icons.png` is now 160x16: frames 4-8 are the icons a resident shows while their object is not placed yet (farm plot, beehive, mushroom log, campfire, coop) and frame 9 is the generic "needs an object". The ghost of a work object is only an outline (footprint, stand tiles) for now.

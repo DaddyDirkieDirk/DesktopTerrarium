@@ -16,6 +16,7 @@ func _expect(cond: bool, what: String) -> void:
 func _ready() -> void:
 	SaveSystem.path = TEST_SAVE
 	Visits.enabled = false
+	Worksites.auto_place_on_move_in = true  # these checks cover the worksite logic: residents get their objects placed on arrival
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(TEST_SAVE))
 	var main: Node = load("res://scenes/main.tscn").instantiate()
 	add_child(main)
@@ -61,7 +62,9 @@ func _check(t: Terrarium) -> void:
 	Worksites.set_state(Worksites.get_state())
 	_expect(not Worksites.for_owner("julien").is_cooking(), "a loaded campfire is IDLE (derived)")
 	Residents.debug_clear()
-	_expect(not m.blocked.has(ws.cells[0]), "moving out frees the tile")
+	_expect(Worksites.count_of("campfire") == 1 and m.blocked.has(ws.cells[0]), "moving out leaves the campfire standing (a spare)")
+	Worksites.remove_all_of("campfire")
+	_expect(not m.blocked.has(ws.cells[0]), "removing the campfire frees the tile")
 
 
 ## A real cook walks to the stand tile, the fire lights for the cycle, then goes out and the units are carried.

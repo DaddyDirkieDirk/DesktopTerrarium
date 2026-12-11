@@ -1449,10 +1449,26 @@ func _finish_fishing(job: Dictionary) -> void:
 	_finish_cycle(job)
 
 
+## No work object yet: now and then a bubble with its icon says what this resident is waiting for (pooled, rate limited).
+var _owed_next_ms := 0
+
+
+func _owed_bubble() -> void:
+	var now := Time.get_ticks_msec()
+	if now < _owed_next_ms or terrarium.bubbles == null:
+		return
+	var o := Worksites.owed(archetype)
+	if o.is_empty():
+		return
+	_owed_next_ms = now + int(Tuning.OWED_BUBBLE_REPEAT * 1000.0)
+	terrarium.bubbles.show_bubble(self, o[0])
+
 ## A worksite job (the farmer): do the next step the object needs (till, plant, water, harvest) at its stand tile.
 ## Nothing to do right now (the crops are growing), or no object (the island had no room): an activity instead.
 func _start_worksite_cycle() -> void:
 	var ws := Worksites.for_owner(archetype)
+	if ws == null:
+		_owed_bubble()
 	var task := ws.next_task() if ws != null else {}
 	if task.is_empty():
 		_start_activity(_pick_activity())

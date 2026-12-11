@@ -16,6 +16,7 @@ func _expect(cond: bool, what: String) -> void:
 func _ready() -> void:
 	SaveSystem.path = TEST_SAVE
 	Visits.enabled = false
+	Worksites.auto_place_on_move_in = true  # these checks cover the worksite logic: residents get their objects placed on arrival
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(TEST_SAVE))
 	var main: Node = load("res://scenes/main.tscn").instantiate()
 	add_child(main)
@@ -57,7 +58,7 @@ func _check(t: Terrarium) -> void:
 	Residents.debug_add("debby")
 	var b := Worksites.for_owner("debby")
 	_expect(b != null and _adjacent(a, b), "second plot shares an edge with the first")
-	# Moving out removes the plot (tiles free again) and the next farmer gets that spot back.
+	# Moving out leaves the plot standing, unowned (a spare); the next farmer takes it over.
 	var gone_tile := b.tile if b != null else Vector2i.ZERO
 	var gone_o := b.orientation if b != null else 0
 	var debby: Person = null
@@ -65,11 +66,12 @@ func _check(t: Terrarium) -> void:
 		if p.archetype == "debby":
 			debby = p
 	Residents.release(debby)
-	_expect(Worksites.for_owner("debby") == null, "debby's plot is gone")
-	_expect(m.occ.occupant_type(gone_tile) == Occupancy.Occ.NONE, "its tile is free again")
+	_expect(Worksites.for_owner("debby") == null, "debby no longer owns the plot")
+	_expect(Worksites.spares().size() == 1 and m.occ.occupant_type(gone_tile) == Occupancy.Occ.WORKSITE, "the plot stays as a spare")
 	Residents.debug_add("ronald")
 	var c := Worksites.for_owner("ronald")
-	_expect(c != null and c.tile == gone_tile and c.orientation == gone_o, "the replacement reuses the spot")
+	_expect(c != null and c.tile == gone_tile and c.orientation == gone_o, "the replacement takes over the spare plot")
+	_expect(Worksites.spares().is_empty(), "no spare left")
 	# The farm steps: till, plant, water, wait (nothing), then harvest after the crops ripen.
 	var order := []
 	for i in 6:
@@ -117,8 +119,8 @@ func _check(t: Terrarium) -> void:
 		var hs := Worksites.get_state()
 		Worksites.set_state(hs)
 		_expect(Worksites.for_owner("bill") != null, "hive restored")
-		Worksites.remove_owner("bill")
-		_expect(Worksites.for_owner("bill") == null, "hive removed with its owner")
+		Worksites.release_owner("bill")
+		_expect(Worksites.for_owner("bill") == null and Worksites.count_of("beehive", "") == 1, "hive left standing, unowned")
 	# No room: place until the island is full. No crash, nothing overlaps, every plot is legal.
 	var n := 0
 	while Worksites.place("farm_plot", "extra%d" % n) != null and n < 200:

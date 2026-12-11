@@ -202,7 +202,7 @@ func turn(dir: int) -> void:
 
 
 func _connect_signals(on: bool) -> void:
-	for sig: Signal in [Home.changed, Economy.changed, Residents.changed, Visits.changed, Kiosk.changed]:
+	for sig: Signal in [Home.changed, Economy.changed, Residents.changed, Visits.changed, Kiosk.changed, Worksites.changed]:
 		if on and not sig.is_connected(_soon):
 			sig.connect(_soon)
 		elif not on and sig.is_connected(_soon):
@@ -376,6 +376,50 @@ func _page_residents() -> void:
 	for m in Residents.members:
 		if is_instance_valid(m) and not (m is Person and Residents.is_building_resident((m as Person).archetype)):
 			_resident_row(m)
+	_work_objects_section()
+
+
+## Work objects the residents are waiting for (each with Place and Auto place), and the spare ones that stay on the island.
+func _work_objects_section() -> void:
+	var owed := Worksites.owed_all()
+	var spares := Worksites.spares()
+	if owed.is_empty() and spares.is_empty():
+		return
+	_gap(6)
+	_text("Work objects", false, BookTheme.GOOD)
+	for e in owed:
+		var def_id := str(e["def_id"])
+		var oname := str(Worksites.defs[def_id].get("name", def_id))
+		_gap(2)
+		_text("%s needs a %s" % [Residents.entry_name(str(e["archetype"])), oname.to_lower()])
+		var row := HBoxContainer.new()
+		_body.add_child(row)
+		_button("Place", func() -> void: _place_work(def_id, str(e["archetype"])), row, terrarium == null)
+		_button("Auto place", func() -> void: _auto_place_work(def_id, str(e["archetype"])), row, terrarium == null)
+	if not spares.is_empty():
+		_gap(3)
+		var names := PackedStringArray()
+		for ws in spares:
+			names.append(str(ws.def.get("name", ws.id)).to_lower())
+		_text("Spare, waiting for someone who needs one: %s." % ", ".join(names), true)
+
+
+func _place_work(def_id: String, arch: String) -> void:
+	if terrarium != null and terrarium.placement != null:
+		close()
+		terrarium.placement.start_worksite(def_id, arch)
+
+
+func _auto_place_work(def_id: String, arch: String) -> void:
+	if terrarium == null:
+		return
+	var ws := Worksites.place(def_id, arch)
+	if ws == null:
+		terrarium.toast.emit("No room on the island for it.")
+	else:
+		terrarium.hull_changed()
+		SaveSystem.save_game()
+	_soon()
 
 
 ## Someone waiting at the dock: their card with Invite and Decline (and, when the island is full, who moves out).

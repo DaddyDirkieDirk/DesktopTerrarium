@@ -33,7 +33,7 @@ func _ready() -> void:
 	var title := Label.new()
 	title.text = "Animation viewer"
 	add_child(title)
-	var row := HBoxContainer.new()
+	var row := HFlowContainer.new()
 	add_child(row)
 	_sheet_pick = OptionButton.new()
 	_sheet_pick.item_selected.connect(func(_i: int) -> void: _changed())
@@ -41,7 +41,7 @@ func _ready() -> void:
 	_anim_pick = OptionButton.new()
 	_anim_pick.item_selected.connect(func(_i: int) -> void: _step = -1; _clock = 0.0; _changed())
 	row.add_child(_anim_pick)
-	var row2 := HBoxContainer.new()
+	var row2 := HFlowContainer.new()
 	add_child(row2)
 	_play = Button.new()
 	_play.text = "Pause"
@@ -77,7 +77,7 @@ func _ready() -> void:
 	_overlay.toggled.connect(func(_on: bool) -> void: _canvas.queue_redraw())
 	row2.add_child(_overlay)
 	# Prop alignment: hold a prop at the hand anchor of this animation and nudge the anchor until it sits right.
-	var row3 := HBoxContainer.new()
+	var row3 := HFlowContainer.new()
 	add_child(row3)
 	_prop_pick = OptionButton.new()
 	_prop_pick.add_item("(no prop)")

@@ -23,6 +23,8 @@ var def := {}
 var orientation := 0
 var tile := NO
 var free := false  ## debug: costs nothing
+var is_worksite := false  ## placing a resident's work object (farm plot ...), not a placeable
+var worksite_owner := ""  ## the resident (archetype id) who will own it
 var _cache := {}  ## Vector3i(x, y, orientation) -> can_place_plus answer
 var _result := {}
 var _message := ""  ## shown instead of the reason for a moment after a refused click
@@ -41,6 +43,8 @@ func start(id: String, opts := {}) -> bool:
 	if not Content.placeables.has(id):
 		return false
 	cancel()
+	is_worksite = false
+	worksite_owner = ""
 	def_id = id
 	entry = Content.placeables[id]
 	def = Content.placeable_def(id)
@@ -52,6 +56,36 @@ func start(id: String, opts := {}) -> bool:
 	visible = true
 	var start_tile: Vector2i = opts.get("tile", suggested_tile())
 	tile = start_tile if start_tile != NO else terrarium.pos_to_cell(terrarium.get_local_mouse_position())
+	_recompute()
+	changed.emit(true)
+	queue_redraw()
+	return true
+
+
+## Starts placing a work object (a worksite def of content/worksites/worksites.json) for the resident `owner_arch`. The ghost starts at the
+## spot "Auto place" would choose. Same rules, same cache, same confirm and cancel as any placeable; free of charge.
+func start_worksite(wid: String, owner_arch: String) -> bool:
+	if not Worksites.defs.has(wid):
+		return false
+	cancel()
+	is_worksite = true
+	worksite_owner = owner_arch
+	def_id = wid
+	var wd: Dictionary = Worksites.defs[wid]
+	entry = {"name": wd.get("name", wid), "cost": 0, "canvas": wd.get("canvas", [16, 16])}
+	def = Worksites.place_def(wid)
+	orientation = 0
+	free = true
+	_cache.clear()
+	_message = ""
+	active = true
+	visible = true
+	var s := Worksites.suggest(wid)
+	if not s.is_empty():
+		tile = s["tile"]
+		orientation = int(s["o"])
+	else:
+		tile = terrarium.pos_to_cell(terrarium.get_local_mouse_position())
 	_recompute()
 	changed.emit(true)
 	queue_redraw()
@@ -134,6 +168,14 @@ func confirm() -> bool:
 		_message = reason_text(str(r["reason"]))
 		queue_redraw()
 		return false
+	if is_worksite:
+		terrarium.place_worksite(def_id, worksite_owner, tile, orientation, r)
+		active = false
+		visible = false
+		_cache.clear()
+		changed.emit(false)
+		placed.emit(null)
+		return true
 	var cost := 0 if free else int(entry.get("cost", 0))
 	if cost > 0 and not Economy.spend(cost):
 		_message = reason_text("not_enough_money")
@@ -200,6 +242,9 @@ func _draw() -> void:
 			draw_polyline(_closed(map.cell_polygon(c)), Color(tint, 0.6), 1.0)
 	for a in Occupancy.access_cells(def, tile, orientation):
 		draw_polyline(_closed(map.cell_polygon(a["cell"])), Color(0.5, 0.8, 1.0, 0.7), 1.0)
+	if is_worksite:
+		for s in Occupancy.stand_cells(def, tile, orientation):
+			draw_polyline(_closed(map.cell_polygon(s)), Color(0.5, 0.8, 1.0, 0.7), 1.0)
 	var tex := PlacedObject.atlas_texture(entry.get("art", {}))
 	var pos := PlacedObject.world_pos(map, cells)
 	if tex != null:

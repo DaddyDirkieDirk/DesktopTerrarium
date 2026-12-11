@@ -6,6 +6,8 @@ extends PanelContainer
 ## player-facing UI: the book (book_panel.gd) is. Built in code; the HUD gives it the panel style.
 
 var _debug_box: VBoxContainer
+var _tabs: TabContainer
+var _tab_boxes := {}
 var _stage_pick: OptionButton
 var _appeal_label: Label
 var _economy_label: Label
@@ -46,7 +48,10 @@ func setup(panel_style: StyleBox) -> void:
 	close.pressed.connect(func() -> void: visible = false)
 	head.add_child(close)
 	_build_debug(col)
-	_debug_box.visible = true
+	# Wrapping labels get a sensible minimum width, so the panel's height is measured with real line counts (not one letter per line).
+	for lab in _tabs.find_children("*", "Label", true, false):
+		if (lab as Label).autowrap_mode != TextServer.AUTOWRAP_OFF:
+			(lab as Label).custom_minimum_size.x = 220.0
 
 	# Only while open: the numbers refresh on these signals and every two seconds.
 	_tick = Timer.new()
@@ -63,16 +68,27 @@ func setup(panel_style: StyleBox) -> void:
 		_refresh())
 
 
+## Everything built after this call goes into the named tab.
+func _use_tab(tab_name: String) -> void:
+	_debug_box = _tab_boxes[tab_name]
+
+
 func _build_debug(col: VBoxContainer) -> void:
-	_debug_box = VBoxContainer.new()
-	_debug_box.visible = false
-	_debug_box.add_theme_constant_override("separation", 4)
-	col.add_child(_debug_box)
-	_debug_box.add_child(HSeparator.new())
+	# Tabs keep the panel short (it must fit the 1x window); every row wraps instead of running off the side.
+	_tabs = TabContainer.new()
+	_tabs.clip_tabs = true
+	col.add_child(_tabs)
+	for tab_name in ["Build", "People", "Weeds", "Objects", "Stall", "Time"]:
+		var vb := VBoxContainer.new()
+		vb.name = tab_name
+		vb.add_theme_constant_override("separation", 4)
+		_tabs.add_child(vb)
+		_tab_boxes[tab_name] = vb
+	_use_tab("Build")
 	var l := Label.new()
 	l.text = "Debug: building"
 	_debug_box.add_child(l)
-	var skip := HBoxContainer.new()
+	var skip := HFlowContainer.new()
 	_debug_box.add_child(skip)
 	for entry in [["+1 min", 60.0], ["+10 min", 600.0], ["+1 hour", 3600.0]]:
 		var b := Button.new()
@@ -84,7 +100,7 @@ func _build_debug(col: VBoxContainer) -> void:
 	done.text = "Complete now"
 	done.pressed.connect(Home.debug_complete)
 	skip.add_child(done)
-	var row := HBoxContainer.new()
+	var row := HFlowContainer.new()
 	_debug_box.add_child(row)
 	_stage_pick = OptionButton.new()
 	for id in Home.stages:
@@ -97,7 +113,7 @@ func _build_debug(col: VBoxContainer) -> void:
 		if _stage_pick.selected >= 0:
 			Home.debug_set_stage(str(_stage_pick.get_item_metadata(_stage_pick.selected))))
 	row.add_child(set_btn)
-	var row2 := HBoxContainer.new()
+	var row2 := HFlowContainer.new()
 	_debug_box.add_child(row2)
 	var reset := Button.new()
 	reset.text = "Reset building"
@@ -111,7 +127,7 @@ func _build_debug(col: VBoxContainer) -> void:
 	_economy_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_economy_label.modulate = Color(1, 1, 1, 0.8)
 	_debug_box.add_child(_economy_label)
-	var erow := HBoxContainer.new()
+	var erow := HFlowContainer.new()
 	_debug_box.add_child(erow)
 	var eco_buttons := [
 		["+10 stock", func() -> void: Economy.debug_add_stock(10)],
@@ -124,7 +140,7 @@ func _build_debug(col: VBoxContainer) -> void:
 		eb.text = entry[0]
 		eb.pressed.connect(entry[1])
 		erow.add_child(eb)
-	var erow2 := HBoxContainer.new()
+	var erow2 := HFlowContainer.new()
 	_debug_box.add_child(erow2)
 	var eco_buttons2 := [
 		["+50 coins", func() -> void: Economy.add_money(50)],
@@ -137,7 +153,7 @@ func _build_debug(col: VBoxContainer) -> void:
 		eb2.text = entry[0]
 		eb2.pressed.connect(entry[1])
 		erow2.add_child(eb2)
-	var erow3 := HBoxContainer.new()
+	var erow3 := HFlowContainer.new()
 	_debug_box.add_child(erow3)
 	var eco_buttons3 := [
 		["Everyone carries +3", func() -> void: Residents.debug_give_carry(3)],
@@ -148,7 +164,7 @@ func _build_debug(col: VBoxContainer) -> void:
 		eb3.text = entry[0]
 		eb3.pressed.connect(entry[1])
 		erow3.add_child(eb3)
-	var orow := HBoxContainer.new()
+	var orow := HFlowContainer.new()
 	_debug_box.add_child(orow)
 	for h in [1.0, 4.0, 12.0]:
 		var ob := Button.new()
@@ -158,6 +174,7 @@ func _build_debug(col: VBoxContainer) -> void:
 			Residents.debug_offline(h)
 			_refresh())
 		orow.add_child(ob)
+	_use_tab("People")
 	_residents_label = Label.new()
 	_residents_label.modulate = Color(1, 1, 1, 0.8)
 	_residents_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -165,11 +182,12 @@ func _build_debug(col: VBoxContainer) -> void:
 	Economy.stock_fill_changed.connect(func(_f: float, _l: int) -> void: _update_economy())
 	Economy.stock_changed.connect(func(_s: int) -> void: _update_economy())  # keeps the flow line current
 	_build_weed_debug()
+	_use_tab("People")
 	var vl := Label.new()
 	vl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	vl.text = "Debug: bus and visitors"
 	_debug_box.add_child(vl)
-	var vrow := HBoxContainer.new()
+	var vrow := HFlowContainer.new()
 	_debug_box.add_child(vrow)
 	var bus_buttons := [
 		["Morning bus", func() -> void: Visits.debug_call_bus(false)],
@@ -189,8 +207,15 @@ func _build_debug(col: VBoxContainer) -> void:
 	always.tooltip_text = "Every visitor feels like buying (otherwise Tuning.purchase_chance of the island appeal)."
 	always.toggled.connect(func(on: bool) -> void: Shop.debug_always_buy = on)
 	vrow.add_child(always)
+	var auto := CheckBox.new()
+	auto.text = "Auto-place work objects"
+	auto.toggle_mode = true
+	auto.button_pressed = Worksites.auto_place_on_move_in
+	auto.tooltip_text = "Residents who move in get their work objects placed for them (the old behaviour). Normally off: you place them from the book."
+	auto.toggled.connect(func(on: bool) -> void: Worksites.auto_place_on_move_in = on)
+	vrow.add_child(auto)
 	# Visitor sheets: spawn a visitor wearing a chosen character's sheet (or by the rule), and see who wears what.
-	var vsrow := HBoxContainer.new()
+	var vsrow := HFlowContainer.new()
 	_debug_box.add_child(vsrow)
 	_visitor_pick = OptionButton.new()
 	vsrow.add_child(_visitor_pick)
@@ -215,7 +240,7 @@ func _build_debug(col: VBoxContainer) -> void:
 	_shop_label.custom_minimum_size = Vector2.ZERO
 	_debug_box.add_child(_shop_label)
 	Shop.sale.connect(func(_u: int, _m: int) -> void: _update_shop())
-	var rrow := HBoxContainer.new()
+	var rrow := HFlowContainer.new()
 	_debug_box.add_child(rrow)
 	var add_one := Button.new()
 	add_one.text = "Add resident"
@@ -225,7 +250,7 @@ func _build_debug(col: VBoxContainer) -> void:
 	add_all.text = "Add everyone in the pool"
 	add_all.pressed.connect(_add_each_archetype)
 	rrow.add_child(add_all)
-	var frow := HBoxContainer.new()
+	var frow := HFlowContainer.new()
 	_debug_box.add_child(frow)
 	var fl := Label.new()
 	fl.text = "Campfires:"
@@ -236,7 +261,7 @@ func _build_debug(col: VBoxContainer) -> void:
 		var on: bool = entry[1]
 		fb.pressed.connect(func() -> void: Worksites.debug_set_campfire(on))
 		frow.add_child(fb)
-	var mrow := HBoxContainer.new()
+	var mrow := HFlowContainer.new()
 	_debug_box.add_child(mrow)
 	var ml := Label.new()
 	ml.text = "Mushroom logs to stage:"
@@ -246,7 +271,7 @@ func _build_debug(col: VBoxContainer) -> void:
 		mb.text = str(st)
 		mb.pressed.connect(func() -> void: Worksites.debug_set_mushroom_stage(st))
 		mrow.add_child(mb)
-	var crow := HBoxContainer.new()
+	var crow := HFlowContainer.new()
 	_debug_box.add_child(crow)
 	var cl := Label.new()
 	cl.text = "Coop:"
@@ -258,7 +283,7 @@ func _build_debug(col: VBoxContainer) -> void:
 		cb.text = entry[0]
 		cb.pressed.connect(entry[1])
 		crow.add_child(cb)
-	var wrow := HBoxContainer.new()
+	var wrow := HFlowContainer.new()
 	_debug_box.add_child(wrow)
 	var wl := Label.new()
 	wl.text = "Worksites / mask:"
@@ -275,11 +300,12 @@ func _build_debug(col: VBoxContainer) -> void:
 	_appeal_label.modulate = Color(1, 1, 1, 0.8)
 	_debug_box.add_child(_appeal_label)
 	Residents.appeal_changed.connect(func(_v: float) -> void: _update_appeal())
+	_use_tab("Time")
 	var tl := Label.new()
 	tl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	tl.text = "Debug: time of day"
 	_debug_box.add_child(tl)
-	var trow := HBoxContainer.new()
+	var trow := HFlowContainer.new()
 	_debug_box.add_child(trow)
 	var hours := [["Dawn", 6.0], ["Noon", 12.0], ["Dusk", 18.0], ["Midnight", 0.0]]
 	for entry in hours:
@@ -288,7 +314,7 @@ func _build_debug(col: VBoxContainer) -> void:
 		var h: float = entry[1]
 		tb.pressed.connect(func() -> void: TimeSystem.debug_set_hour(h))
 		trow.add_child(tb)
-	var trow2 := HBoxContainer.new()
+	var trow2 := HFlowContainer.new()
 	_debug_box.add_child(trow2)
 	var plus1 := Button.new()
 	plus1.text = "+1 hour"
@@ -303,11 +329,11 @@ func _build_debug(col: VBoxContainer) -> void:
 	freeze.toggle_mode = true
 	freeze.toggled.connect(func(on: bool) -> void: TimeSystem.frozen = on)
 	trow2.add_child(freeze)
-	var srow := HBoxContainer.new()
+	var srow := HFlowContainer.new()
 	_debug_box.add_child(srow)
 	_sleep_pick = OptionButton.new()
 	srow.add_child(_sleep_pick)
-	var lrow := HBoxContainer.new()
+	var lrow := HFlowContainer.new()
 	_debug_box.add_child(lrow)
 	for entry in [["Force leisure now (hops)", false], ["Everyone: leisure now", true]]:
 		var lb := Button.new()
@@ -388,10 +414,12 @@ var _weed_timer: Timer
 
 ## Debug: weeds, litter and worksites (see also the F3 overlay: occupancy colours, tags, can_place reasons on hover).
 func _build_weed_debug() -> void:
+	_use_tab("Weeds")
 	var t := Label.new()
 	t.text = "Debug: weeds, litter, worksites"
 	_debug_box.add_child(t)
 	_weed_label = Label.new()
+	_weed_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_weed_label.modulate = Color(1, 1, 1, 0.8)
 	_debug_box.add_child(_weed_label)
 	_weed_timer = Timer.new()
@@ -414,6 +442,7 @@ func _build_weed_debug() -> void:
 		["Clear litter", func() -> void: terr.call().debug_clear_trash()],
 		["Gardener/sweeper x10", func() -> void:
 			Person.debug_service_speed = 1.0 if Person.debug_service_speed > 1.0 else 10.0]],
+		"Objects",
 		[["Place plot", func() -> void: Worksites.debug_place("farm_plot")],
 		["Place hive", func() -> void: Worksites.debug_place("beehive")],
 		["Remove placed", func() -> void: Worksites.debug_remove_all()]],
@@ -421,6 +450,7 @@ func _build_weed_debug() -> void:
 		["+3 beekeepers", func() -> void: for i in 3: Residents.debug_add("bill")],
 		["+gardener", func() -> void: Residents.debug_add("floris")],
 		["+sweeper", func() -> void: Residents.debug_add("flemming")]],
+		"Stall",
 		[["Place potted plant", func() -> void: terr.call().placement.start("potted_plant", {"free": true})],
 		["Place signpost", func() -> void: terr.call().placement.start("signpost", {"free": true})],
 		["Place cairn", func() -> void: terr.call().placement.start("stone_cairn", {"free": true})],
@@ -428,6 +458,10 @@ func _build_weed_debug() -> void:
 		["Remove placed", func() -> void:
 			for po in terr.call().placed.duplicate():
 				terr.call().remove_placed(po)]],
+		[["Auto place all owed", func() -> void:
+			for e in Worksites.owed_all():
+				Worksites.auto_place_for(str(e["archetype"]))],
+		["Print owed / spare", func() -> void: print("owed: ", Worksites.owed_all(), " spares: ", Worksites.spares().size())]],
 		[["Build stall now", func() -> void: terr.call().debug_build_stall()],
 		["Place stall", func() -> void: terr.call().placement.start("market_stall", {"free": true})],
 		["Shelf +5", func() -> void: Kiosk.add(5)],
@@ -444,7 +478,8 @@ func _build_weed_debug() -> void:
 			terr.call().soft.shares = 0
 			terr.call().soft.yields = 0]],
 	]
-	var type_row := HBoxContainer.new()
+	_use_tab("Weeds")
+	var type_row := HFlowContainer.new()
 	_debug_box.add_child(type_row)
 	_weed_type_pick = OptionButton.new()
 	for id in Content.weed_ids():
@@ -468,7 +503,7 @@ func _build_weed_debug() -> void:
 				_update_weed_label())],
 		["Grow step", func() -> void: terr.call().debug_grow_step()],
 	]
-	var arow := HBoxContainer.new()
+	var arow := HFlowContainer.new()
 	_debug_box.add_child(arow)
 	for entry in weed_actions:
 		var ab := Button.new()
@@ -477,7 +512,10 @@ func _build_weed_debug() -> void:
 		ab.pressed.connect(_update_weed_label)
 		arow.add_child(ab)
 	for r in rows:
-		var hb := HBoxContainer.new()
+		if r is String:
+			_use_tab(r)
+			continue
+		var hb := HFlowContainer.new()
 		_debug_box.add_child(hb)
 		for entry in r:
 			var b := Button.new()

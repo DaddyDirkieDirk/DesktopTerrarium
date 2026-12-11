@@ -5,7 +5,8 @@ extends Node2D
 ## (art/ui/bubble_icons.png, 16x16 frames, ids in FRAMES). Event driven: one coalescing timer that runs only while a bubble is up; no _process.
 
 const ATLAS := "res://art/ui/bubble_icons.png"
-const FRAMES := {"purchase": 0, "closed": 1, "sold_out": 2, "back_soon": 3}
+## Frames of the atlas. The work-object icons use the worksite's id as the kind (a resident waiting for it); "needs_object" is the fallback.
+const FRAMES := {"purchase": 0, "closed": 1, "sold_out": 2, "back_soon": 3, "farm_plot": 4, "beehive": 5, "mushroom_log": 6, "campfire": 7, "coop": 8, "needs_object": 9}
 
 var _pool: Array[Sprite2D] = []
 var _until: Array[float] = []  # real-time (msec) each bubble should disappear at
@@ -33,8 +34,12 @@ func active_count() -> int:
 
 
 func show_bubble(who: Node2D, kind: String, seconds := Tuning.BUBBLE_SECONDS) -> void:
-	if who == null or not is_instance_valid(who) or _tex == null or not FRAMES.has(kind):
+	if who == null or not is_instance_valid(who) or _tex == null:
 		return
+	if not FRAMES.has(kind):
+		if not Worksites.defs.has(kind):
+			return
+		kind = "needs_object"
 	var i := _free_index()
 	var s := _pool[i]
 	s.region_rect = Rect2(float(FRAMES[kind]) * 16.0, 0.0, 16.0, 16.0)

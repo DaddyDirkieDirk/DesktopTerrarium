@@ -17,6 +17,7 @@ func _expect(cond: bool, what: String) -> void:
 func _ready() -> void:
 	SaveSystem.path = TEST_SAVE
 	Visits.enabled = false
+	Worksites.auto_place_on_move_in = true  # these checks cover the worksite logic: residents get their objects placed on arrival
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(TEST_SAVE))
 	var main: Node = load("res://scenes/main.tscn").instantiate()
 	add_child(main)
@@ -82,9 +83,11 @@ func _check(t: Terrarium) -> void:
 	_expect(ws2 != null and Animals.count_at(ws2) == before, "chickens survive a save round trip")
 	_expect(ws2 != null and ws2.eggs() == eggs, "eggs survive a save round trip")
 	Residents.debug_clear()
-	_expect(Animals.animals.is_empty(), "moving out removes the chickens")
+	_expect(Worksites.count_of("coop") == 1 and not Animals.animals.is_empty(), "moving out leaves the coop and its chickens standing")
+	Worksites.remove_all_of("coop")
+	_expect(Animals.animals.is_empty(), "removing the coop removes the chickens")
 	for c in ws.cells:
-		_expect(not m.blocked.has(c), "moving out frees the tiles")
+		_expect(not m.blocked.has(c), "removing the coop frees the tiles")
 
 
 ## Chickens wander for a while: always on land, never stopped on a tagged tile / the dock / a worksite; they go in when sent to bed.

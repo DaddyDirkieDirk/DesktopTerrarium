@@ -283,7 +283,7 @@ const CANDIDATE_STAY_DAYS := 3.0
 
 # -------------------------------------------------------------------- saving
 const MASK_PAD := 4.0  # px added around each upright object's canvas in the click-through window shape
-const SAVE_VERSION := 13  # 13: kiosk stock and the market stall's keeper; 12: placed objects (decorations, later buildings and work objects); 11: weeds are data-driven types with 3 growth stages (small, medium, large); 10: Miso is a normal resident; 9: animals, sleep offsets, worksite state
+const SAVE_VERSION := 14  # 14: work objects are placed by the player and may be unowned; 13: kiosk stock and the market stall's keeper; 12: placed objects (decorations, later buildings and work objects); 11: weeds are data-driven types with 3 growth stages (small, medium, large); 10: Miso is a normal resident; 9: animals, sleep offsets, worksite state
 const AUTOSAVE_INTERVAL := 30.0
 
 # ----------------------------------------------------------------------- characters: fishing rod and the hop
@@ -417,6 +417,8 @@ const SHOP_PATIENCE := 40.0
 ## Pooled speech bubbles (purchase / closed / sold out ...): at most this many at once, each shown for BUBBLE_SECONDS.
 const BUBBLE_CAP := 6
 const BUBBLE_SECONDS := 2.5
+## A resident who lacks their work object shows a bubble at most this often (real seconds).
+const OWED_BUBBLE_REPEAT := 45.0
 ## No stall yet: a buying visitor shows a purchase bubble this often (game seconds), at most NOSTALL_BUBBLE_COUNT times a visit.
 const NOSTALL_BUBBLE_REPEAT := 30.0
 const NOSTALL_BUBBLE_COUNT := 2

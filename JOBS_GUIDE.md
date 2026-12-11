@@ -306,3 +306,11 @@ the target above choose a type by its `weight`.
 - A **building resident** is listed under `building_residents` in residents.json (same fields as a pool entry plus `building`, the placeable he works at). He appears when that building is placed and goes when it is removed. He never arrives by bus, is not offered, does not count towards the resident cap, and cannot be asked to leave.
 - The job `shopkeeping` (jobs.json, kind `shop`) is a shift at the stall: walk to the stand tile behind the counter, stay for the cycle, then do something else (activities, bed). He only works while a stall exists. While he is away from the post, asleep, or on a restock trip, the stall shows the matching sign and customers cannot buy.
 - Restock trip: when the shelf is at or under `Tuning.KIOSK_RESTOCK_FRACTION` of its cap and the store has stock, he finishes any sale in progress, walks to the delivery point, takes the smallest of his carry capacity, the shelf's free space and the store's stock, and walks back. Nothing is checked on a timer: the checks run when stock changes or a sale ends.
+
+
+## Work objects are placed by the player (Phase 6)
+
+- A resident whose job needs an object (farm plot, beehive, mushroom log, campfire, coop: `worksites` in jobs.json) no longer gets it placed on arrival. They OWE it: `Worksites.owed(archetype)` is derived from who lives here and what stands on the island, so it is never saved.
+- The book's Residents page lists every owed object under "Work objects": **Place** starts the ghost (`Placement.start_worksite`, same rules as any placeable; it starts where Auto place would put it, R turns it), **Auto place** puts it where the clustering logic likes it (`Worksites.place`). Until it stands, the resident does activities and now and then shows a bubble with the object's icon (`Tuning.OWED_BUBBLE_REPEAT`).
+- An object stays on the island until the player removes it (edit mode, Phase 7). When its owner moves out it becomes a SPARE (owner ""); the next resident with that job takes it over on arrival. The Residents page lists spares too.
+- Debug: F10 > "Auto-place work objects" turns the old behaviour on (the worksite checks use it), "Auto place all owed" places everything owed.

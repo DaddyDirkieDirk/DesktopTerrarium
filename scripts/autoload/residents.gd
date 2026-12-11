@@ -287,7 +287,7 @@ func release(p: Person) -> void:
 	set_on_duty(p, 0.0)
 	declined[p.archetype] = Visits.bus_count
 	unregister(p)
-	Worksites.remove_owner(p.archetype)
+	Worksites.release_owner(p.archetype)
 	p.asked_to_leave = false
 	p.role = Person.Role.VISITOR
 	p.stay_left = 0.0
@@ -372,6 +372,8 @@ func offline_rate(r: Resident) -> float:
 	var job := job_for(r.archetype)
 	if job.is_empty() or str(job.get("kind", "")) != "resource":
 		return 0.0
+	if not (job.get("worksites", {}) as Dictionary).is_empty() and Worksites.for_owner(r.archetype) == null:
+		return 0.0  # no object placed yet: nothing to work at
 	# A coop's output is set by the hens, not by how fast the collector works: one day's laying per game day.
 	for ws in Worksites.instances:
 		if ws.owner == r.archetype and ws.behaviour() == "coop":

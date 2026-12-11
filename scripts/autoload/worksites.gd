@@ -85,7 +85,7 @@ func no_space_note(archetype: String) -> String:
 	for def_id in needs_of(archetype):
 		if not defs.has(def_id):
 			continue
-		var missing := int(needs_of(archetype)[def_id]) - count_of(def_id, archetype)
+		var missing := int(needs_of(archetype)[def_id]) - count_of(def_id, archetype) - count_of(def_id, "")
 		if missing > 0 and _candidates(def_id).is_empty():
 			return "There is no room on the island for their %s. They would do activities instead." % \
 				str(defs[def_id].get("name", def_id)).to_lower()
@@ -94,10 +94,65 @@ func no_space_note(archetype: String) -> String:
 
 # ------------------------------------------------------------------ lifecycle
 
-## Places whatever this resident's job needs and does not have yet. Called when they move in or a save loads.
+## When true, a resident who moves in gets their objects placed for them (the old behaviour; debug and the old checks). Normally false:
+## objects are placed by the player (Residents page: Place / Auto place).
+var auto_place_on_move_in := false
+
+
+## A resident moved in (or a save loaded): they take over unowned objects of the kinds their job needs (a spare plot a previous farmer left
+## behind). What they still lack is OWED: the book lists it and the resident shows a bubble until it is placed.
 func ensure_for(archetype: String) -> void:
 	if terrarium == null:
 		return
+	var needs := needs_of(archetype)
+	for def_id in needs:
+		var missing := int(needs[def_id]) - count_of(def_id, archetype)
+		for ws in instances:
+			if missing <= 0:
+				break
+			if ws.id == def_id and ws.owner == "":
+				ws.owner = archetype
+				missing -= 1
+				changed.emit()
+	if auto_place_on_move_in:
+		auto_place_for(archetype)
+
+
+## What this resident's job still needs: one def id per missing object.
+func owed(archetype: String) -> Array[String]:
+	var out: Array[String] = []
+	var needs := needs_of(archetype)
+	for def_id in needs:
+		if not defs.has(def_id):
+			continue
+		for i in int(needs[def_id]) - count_of(def_id, archetype):
+			out.append(str(def_id))
+	return out
+
+
+## Everything owed on the island now: [{archetype, def_id}], residents in list order.
+func owed_all() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for p in Residents.people():
+		if p.role != Person.Role.RESIDENT:
+			continue
+		for def_id in owed(p.archetype):
+			out.append({"archetype": p.archetype, "def_id": def_id})
+	return out
+
+
+## Objects on the island that belong to nobody (their resident moved out): they stay until the player removes them.
+func spares() -> Array[Worksite]:
+	var out: Array[Worksite] = []
+	for ws in instances:
+		if ws.owner == "":
+			out.append(ws)
+	return out
+
+
+## "Auto place": puts whatever this resident's job lacks where the clustering logic likes it. Returns how many could not be placed.
+func auto_place_for(archetype: String) -> int:
+	var failed := 0
 	var needs := needs_of(archetype)
 	for def_id in needs:
 		if not defs.has(def_id):
@@ -107,6 +162,8 @@ func ensure_for(archetype: String) -> void:
 			if place(def_id, archetype) == null:
 				_warn("No room for %s's %s: the island has no valid position. They will do activities instead."
 					% [Residents.entry_name(archetype), str(defs[def_id].get("name", def_id)).to_lower()])
+				failed += 1
+	return failed
 
 
 ## Places one object for `owner`. Null (and nothing placed) if no valid position exists.
@@ -116,6 +173,20 @@ func place(def_id: String, owner: String) -> Worksite:
 		return null
 	var pick: Dictionary = _choose(def_id, cands)
 	return _create(def_id, owner, pick["tile"], int(pick["o"]), pick["stand"], pick["cells"])
+
+
+## Places one object at a spot the player chose (the ghost placement validated it; `r` is its can_place answer). The caller clears people off the tiles.
+func place_at(def_id: String, owner: String, tile: Vector2i, o: int, r: Dictionary) -> Worksite:
+	return _create(def_id, owner, tile, o, r["stand"], r["cells"])
+
+
+## Where "Auto place" would put one: the tile and orientation the clustering logic picks, or {} if there is no room (the ghost starts there).
+func suggest(def_id: String) -> Dictionary:
+	var cands := _candidates(def_id)
+	if cands.is_empty():
+		return {}
+	var pick := _choose(def_id, cands)
+	return {"tile": pick["tile"], "o": pick["o"]}
 
 
 var _debug_n := 0
@@ -182,11 +253,15 @@ func debug_remove_all() -> void:
 			_remove(ws)
 
 
-## A resident moved out: their objects go (with the weeds free to grow back) and the spot is remembered.
-func remove_owner(owner: String) -> void:
-	for ws in instances.duplicate():
+## A resident moved out: their objects STAY, unowned (spares), until the player removes them; the next resident with that job takes them over.
+func release_owner(owner: String) -> void:
+	var any := false
+	for ws in instances:
 		if ws.owner == owner:
-			_remove(ws)
+			ws.owner = ""
+			any = true
+	if any:
+		changed.emit()
 
 
 func remove_all_of(def_id: String) -> void:
@@ -195,16 +270,18 @@ func remove_all_of(def_id: String) -> void:
 			_remove(ws)
 
 
-## Objects whose owner no longer lives here (after debug_clear, for instance).
+## Objects whose owner no longer lives here (after debug_clear, for instance) become spares; they are not deleted.
 func prune_orphans() -> void:
-	for ws in instances.duplicate():
+	for ws in instances:
+		if ws.owner == "":
+			continue
 		var alive := false
 		for p in Residents.people():
 			if p.archetype == ws.owner:
 				alive = true
 				break
 		if not alive:
-			_remove(ws)
+			ws.owner = ""
 
 
 func reset_scene() -> void:

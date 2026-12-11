@@ -24,6 +24,7 @@ func _process(_d: float) -> void:
 func _ready() -> void:
 	SaveSystem.path = TEST_SAVE
 	Visits.enabled = false
+	Worksites.auto_place_on_move_in = true
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(TEST_SAVE))
 	var main: Node = load("res://scenes/main.tscn").instantiate()
 	add_child(main)

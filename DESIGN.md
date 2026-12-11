@@ -454,3 +454,5 @@ the denser weed target and the new objects. Worksites and their bees are only ad
 - **Customers**: wait in line up to `Tuning.SHOP_PATIENCE` for a closed or restocking stall, then wander off unhappy with a bubble. Sold out or asleep: no queue. With no stall at all a buying visitor shows a purchase bubble (`NOSTALL_BUBBLE_COUNT` times per visit, `NOSTALL_BUBBLE_REPEAT` apart).
 - **Bubbles** (`scripts/bubbles.gd`): a pool of at most `Tuning.BUBBLE_CAP` sprites from one atlas and one coalescing timer that runs only while a bubble is visible.
 - Save version 13: `kiosk` (shelf, earnings today); the stall is in `placed`, Dirk in `residents`.
+
+- Work objects (Phase 6): placed by the player from the Residents page (Place with a ghost, or Auto place); owed objects are derived, objects stay when their owner leaves (spares) and are taken over by the next resident with that job. Save version 14.

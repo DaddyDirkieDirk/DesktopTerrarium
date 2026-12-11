@@ -1394,6 +1394,17 @@ func place_object(id: String, tile: Vector2i, o: int) -> PlacedObject:
 	return po
 
 
+## Puts a work object (farm plot, hive ...) where the player chose: people on the tiles step aside, a dust puff plays, the game is saved.
+func place_worksite(wid: String, owner_arch: String, tile: Vector2i, o: int, r: Dictionary) -> Worksite:
+	var cells: Array[Vector2i] = r["cells"]
+	var ws := Worksites.place_at(wid, owner_arch, tile, o, r)
+	_make_room(cells)
+	spawn_fx("dust", map.anchor(cells[0]))
+	hull_changed()
+	SaveSystem.save_game()
+	return ws
+
+
 ## Loading a save: the same, without effects or characters (they are placed after).
 func restore_placed(id: String, tile: Vector2i, o: int) -> PlacedObject:
 	var def := Content.placeable_def(id)
