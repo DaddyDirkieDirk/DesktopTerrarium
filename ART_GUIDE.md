@@ -517,3 +517,17 @@ The only player-facing panel is the book. It is drawn in GAME pixels (the window
 | `coin.png` | 8x8 | beside the money number |
 
 Font: Pixelify Sans (SIL Open Font License, copy in `art/ui/fonts/OFL.txt`), 12 game pixels (`font_size` in book.json; the book size is `panel`). The money number sits in the book header as a placeholder: `money.slot` in book.json moves it (`header_right` or `footer_left`).
+
+
+## PLACEABLES AND DECORATIONS (placement mode)
+
+Everything the player places (buildings, decorations, work objects) is one entry in `content/placeables/placeables.json`, with footprint, canvas, anchor and pivot kept SEPARATE: `footprint` is tiles on the grid, `canvas` is the frame size (a power of two), `anchor` is the point of the canvas that sits on the middle of the footprint (its feet and y-sort line), `art.rect` is where the frame lives in its atlas. Decorations share ONE atlas, `art/decorations/decor_atlas.png` (placeholder drawn by `tools/make_decoration_placeholders.gd`):
+
+| Frame | Rect in the atlas | Canvas | Footprint |
+| --- | --- | --- | --- |
+| potted_plant | 0,0 16x32 | 16x32 | 1x1 |
+| signpost | 16,0 16x32 | 16x32 | 1x1 |
+| stone_cairn | 32,0 16x16 | 16x16 | 1x1 |
+| bench | 48,0 32x32 | 32x32 | 2x1 (turns to 1x2) |
+
+Redraw any frame inside its rect and nothing else changes. The ghost uses the same frame, tinted green or red at 50% (`Tuning.GHOST_ALPHA`).

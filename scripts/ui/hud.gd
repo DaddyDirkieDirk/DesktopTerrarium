@@ -73,6 +73,10 @@ func setup(t: Terrarium) -> void:
 	t.layout_changed.connect(_place_dock)
 	t.home_clicked.connect(open_home)
 	t.ui_outside_click = _on_outside_click
+	t.placement_changed.connect(func(on: bool) -> void:  # placing: the book and the debug panel step out of the way
+		if on:
+			_book.close()
+			_debug_panel.visible = false)
 	Visits.candidate_clicked.connect(func(_v: Person) -> void: _book.open("main", "residents"))
 	_refresh_tool_buttons()
 	_apply_manual_visibility()
@@ -531,7 +535,7 @@ func _build_panels() -> void:
 
 ## True while a big panel is open (the whole window is then clickable, not only the island).
 func is_modal_open() -> bool:
-	return _journal_panel.visible or _debug_panel.visible
+	return _journal_panel.visible or _debug_panel.visible or (terrarium != null and terrarium.placement != null and terrarium.placement.active)
 
 
 func open_home() -> void:

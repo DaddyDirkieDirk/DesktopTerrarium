@@ -1480,3 +1480,39 @@ func debug_stand_near(c: Vector2i, game_seconds := 12.0) -> void:
 	_after_wait = Callable()
 	_end_inside()
 	_walk_stand(c, func() -> void: _begin_wait(game_seconds))
+
+
+## Something was just placed on `cells`: leave them. A character standing on them steps to the nearest free tile and carries on with
+## what they were doing (the wait goes on where it was); anyone walking re-plans the rest of the way around the new object.
+func step_aside(cells: Array[Vector2i]) -> void:
+	if _inside or terrarium == null:
+		return
+	var map := terrarium.map
+	if _moving and not _path.is_empty():
+		var dest: Vector2 = _path[_path.size() - 1]
+		if cells.has(terrarium.pos_to_cell(dest)):  # the place they were heading for is gone: the nearest free tile instead
+			dest = map.anchor(terrarium.soft.pick(self, map.nearest_walkable(terrarium.pos_to_cell(dest))))
+		_walk_raw(dest, _then)
+		return
+	if not cells.has(cell):
+		return
+	var best := IslandMap.NO_CELL
+	var best_d := 1000000
+	for dx in range(-2, 3):
+		for dy in range(-2, 3):
+			var n := cell + Vector2i(dx, dy)
+			if cells.has(n) or not map.is_walkable(n):
+				continue
+			var d := dx * dx + dy * dy
+			if d < best_d:
+				best_d = d
+				best = n
+	if best == IslandMap.NO_CELL:
+		return
+	var left := _timer.time_left if not _timer.is_stopped() else 0.0
+	_timer.stop()
+	_walk_stand(best, func() -> void:
+		_begin_wait(1.0)
+		if left > 0.0:
+			_timer.start(left)
+		queue_redraw())

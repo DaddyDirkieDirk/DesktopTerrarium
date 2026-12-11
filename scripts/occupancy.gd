@@ -16,8 +16,8 @@ extends RefCounted
 ## Placement is decided in one place: IslandMap.can_place(def, tile, orientation) -> {ok, reason, ...}.
 ## An object DEF is a plain Dictionary (see Occupancy.def()).
 
-enum Occ { NONE, WEED, DECOR, CROP, WORKSITE, LANTERN, OTHER, TRASH }
-const OCC_NAMES := ["none", "weed", "decoration", "crop", "worksite", "lantern", "other", "trash"]
+enum Occ { NONE, WEED, DECOR, CROP, WORKSITE, LANTERN, OTHER, TRASH, PLACED }
+const OCC_NAMES := ["none", "weed", "decoration", "crop", "worksite", "lantern", "other", "trash", "placed object"]
 
 enum Tag { FISHING_SPOT, SERVING, WAITING, DOOR, DELIVERY, BUS_STOP, DOCK_APPROACH, ACTIVITY, STAND }
 const TAG_NAMES := ["fishing spot", "serving", "waiting", "door", "delivery", "bus stop", "dock approach", "activity spot", "worker stand"]
@@ -67,6 +67,15 @@ static func footprint_cells(d: Dictionary, tile: Vector2i, orientation := 0) -> 
 	for dy in s.y:
 		for dx in s.x:
 			out.append(tile + Vector2i(dx, dy))
+	return out
+
+
+## The ACCESS tiles in the world for a placement: [{cell, tag}] (tag "" = just kept free). `access` offsets swap (x, y) at orientation 1.
+static func access_cells(d: Dictionary, tile: Vector2i, orientation := 0) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for a in d.get("access", []):
+		var off: Vector2i = a["offset"]
+		out.append({"cell": tile + (Vector2i(off.y, off.x) if orientation == 1 else off), "tag": str(a.get("tag", ""))})
 	return out
 
 

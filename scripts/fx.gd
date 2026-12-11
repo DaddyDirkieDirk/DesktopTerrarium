@@ -45,6 +45,8 @@ func _draw() -> void:
 			_draw_handoff(k, fade)
 		"fish_pop":
 			_draw_fish_pop(k, fade)
+		"dust":
+			_draw_dust(k, fade)
 		"feather":
 			_draw_feather(k, fade)
 		"heart":
@@ -115,6 +117,14 @@ func _draw_coin(k: float, fade: float) -> void:
 	var font := ThemeDB.fallback_font
 	draw_string_outline(font, Vector2(1, y + 3), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 8, 2, Color(0, 0, 0, fade * 0.8))
 	draw_string(font, Vector2(1, y + 3), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color(1.0, 0.95, 0.6, fade))
+
+
+## Placement: a small puff of dust where something was put down (placeholder: a hook for later art).
+func _draw_dust(k: float, fade: float) -> void:
+	for i in 6:
+		var a := _seeds[i] * TAU
+		var r := 3.0 + k * 9.0
+		draw_circle(Vector2(cos(a) * r, sin(a) * r * 0.5 - 2.0), 2.5 - k * 1.5, Color(0.8, 0.75, 0.65, fade * 0.7))
 
 
 ## A feather found: a small white feather drifts up and sideways.

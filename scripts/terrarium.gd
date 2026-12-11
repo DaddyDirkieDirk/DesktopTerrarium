@@ -63,6 +63,10 @@ static var LANTERN_DEF := Occupancy.def("lantern", Occupancy.Occ.LANTERN, Vector
 var map := IslandMap.new()
 ## Soft tile claims: characters prefer tiles nobody else uses (scripts/soft_claims.gd). Not saved.
 var soft := SoftClaims.new()
+## Placement mode (the ghost) and what the player placed (decorations; buildings and work objects use the same).
+var placement: Placement
+var placed: Array[PlacedObject] = []
+signal placement_changed(active: bool)
 var _soft_check: Timer
 ## Bumped on every layout change so the window shape knows to recompute.
 var layout_version := 0
@@ -85,6 +89,13 @@ var _rng := RandomNumberGenerator.new()
 
 func _ready() -> void:
 	soft.terrarium = self
+	placement = Placement.new()
+	placement.terrarium = self
+	add_child(placement)
+	placement.changed.connect(func(on: bool) -> void:
+		placement_changed.emit(on)
+		hull_changed()  # the click-through shape: the whole window while placing
+		_emit_info())
 	Content.check_weed_frames()  # warns about weed frames that are missing or empty
 	_entities = Node2D.new()
 	_entities.y_sort_enabled = true
@@ -608,6 +619,11 @@ func find_path(from: Vector2, to: Vector2) -> PackedVector2Array:
 
 func clear_all() -> void:
 	soft.clear()
+	if placement != null:
+		placement.cancel()
+	for po in placed:
+		po.queue_free()
+	placed.clear()
 	for p in weeds.values():
 		p.queue_free()
 	for cr in creatures:
@@ -687,6 +703,11 @@ func _update_hover() -> void:
 
 
 func _input(event: InputEvent) -> void:
+	if placement != null and placement.active:  # placement mode: everything goes to the ghost, nothing else reacts
+		placement.handle_input(event)
+		if event is InputEventMouseButton or event is InputEventKey:
+			get_viewport().set_input_as_handled()
+		return
 	if event is InputEventMouseMotion:
 		_update_hover()
 		return
@@ -884,6 +905,8 @@ func _emit_info() -> void:
 
 
 func _info_text() -> String:
+	if placement != null and placement.active:
+		return "Placing %s - click to place, R turns it, right-click or Esc cancels" % str(placement.entry.get("name", placement.def_id))
 	if held != null:
 		return "Placing %s - click a tile (right-click or Esc to cancel)" % held.display_name
 	var critter: Animal = Animals.hit(get_local_mouse_position()) if not _over_ui(get_viewport().get_mouse_position()) else null
@@ -1006,6 +1029,7 @@ func get_state() -> Dictionary:
 		"decor": decor,
 		"lanterns": lanterns_state,
 		"worksites": Worksites.get_state(),
+		"placed": placed.map(func(po: PlacedObject) -> Dictionary: return po.get_state()),
 		"combo_progress": combo_progress,
 	}
 
@@ -1036,6 +1060,10 @@ func set_state(d: Dictionary) -> void:
 			var day := TimeSystem.period() == TimeSystem.Period.DAY or TimeSystem.period() == TimeSystem.Period.DAWN
 			add_lantern(Vector2i(int(lc[0]), int(lc[1])), bool(e.get("lit", false)) and not day)
 	Worksites.set_state(d.get("worksites", {}))
+	for e in d.get("placed", []):
+		var pt: Array = e.get("t", [])
+		if pt.size() == 2 and Content.placeables.has(str(e.get("id", ""))):
+			restore_placed(str(e["id"]), Vector2i(int(pt[0]), int(pt[1])), int(e.get("o", 0)))
 	for e in d.get("entities", []):
 		var sp: SpeciesData = Content.species.get(str(e.get("s", "")))
 		var cc: Array = e.get("c", [])
@@ -1295,3 +1323,88 @@ func _update_home_hover() -> void:
 		_home_hover = on
 		if home_building != null:
 			home_building.set_hover(on)
+
+
+# ---------------------------------------------------------------- placed objects
+
+## Cells of every character who stands on the island (not indoors): placement may cover them if they can step aside.
+func people_cells() -> Array:
+	var out: Array = []
+	for p in Residents.people():
+		if is_instance_valid(p) and not p.is_awake_inside() and not p.is_asleep_inside():
+			out.append(p.cell)
+	for v in Visits.visitors:
+		if is_instance_valid(v):
+			out.append(v.cell)
+	return out
+
+
+## Puts a placeable on the island (the caller validated with can_place_plus; the placement mode did): weeds underneath are removed, the
+## occupancy layer, the access tags and the pathfinding grid are updated, the click-through shape is rebuilt, characters standing there
+## step aside (residents first), a placeholder dust puff plays and the game is saved.
+func place_object(id: String, tile: Vector2i, o: int) -> PlacedObject:
+	var def := Content.placeable_def(id)
+	var r := map.can_place_plus(def, tile, o, people_cells())
+	var cells: Array[Vector2i] = r["cells"] if not (r["cells"] as Array).is_empty() else Occupancy.footprint_cells(def, tile, o)
+	var po := _create_placed(id, def, tile, o, cells)
+	_make_room(cells)
+	spawn_fx("dust", po.position)
+	SaveSystem.save_game()
+	return po
+
+
+## Loading a save: the same, without effects or characters (they are placed after).
+func restore_placed(id: String, tile: Vector2i, o: int) -> PlacedObject:
+	var def := Content.placeable_def(id)
+	var r := map.can_place(def, tile, o)
+	if not r["ok"]:
+		last_load["dropped"] = int(last_load.get("dropped", 0)) + 1
+		return null
+	return _create_placed(id, def, tile, o, r["cells"])
+
+
+func _create_placed(id: String, def: Dictionary, tile: Vector2i, o: int, cells: Array[Vector2i]) -> PlacedObject:
+	for c in cells:
+		if weeds.has(c):
+			remove_weed(weeds[c])
+	var po := PlacedObject.new()
+	po.setup(map, id, tile, o, cells)
+	_entities.add_child(po)
+	placed.append(po)
+	for c in cells:
+		map.occ.set_occupant(c, Occupancy.Occ.PLACED, po)
+		if def.get("blocks", true):
+			map.set_blocked(c, true)
+	const TAGS := {"stand": Occupancy.Tag.STAND, "serving": Occupancy.Tag.SERVING, "waiting": Occupancy.Tag.WAITING, "entrance": Occupancy.Tag.DELIVERY}
+	for a in Occupancy.access_cells(def, tile, o):
+		if TAGS.has(str(a["tag"])):
+			map.occ.add_tag(a["cell"], TAGS[str(a["tag"])])
+	Animals.refresh_layout()
+	hull_changed()
+	return po
+
+
+## Removes a placed object and frees its tiles and access tags (edit mode, Phase 7).
+func remove_placed(po: PlacedObject) -> void:
+	var def := Content.placeable_def(po.def_id)
+	for c in po.cells:
+		map.occ.clear_occupant(c)
+		if def.get("blocks", true):
+			map.set_blocked(c, false)
+	for a in Occupancy.access_cells(def, po.tile, po.orientation):
+		for t in [Occupancy.Tag.STAND, Occupancy.Tag.SERVING, Occupancy.Tag.WAITING, Occupancy.Tag.DELIVERY]:
+			map.occ.remove_tag(a["cell"], t)
+	placed.erase(po)
+	po.queue_free()
+	Animals.refresh_layout()
+	hull_changed()
+
+
+## Everyone standing on, or walking across, the new object's tiles moves off them: residents first, then visitors.
+func _make_room(cells: Array[Vector2i]) -> void:
+	for p in Residents.people():
+		if is_instance_valid(p):
+			p.step_aside(cells)
+	for v in Visits.visitors:
+		if is_instance_valid(v):
+			v.step_aside(cells)

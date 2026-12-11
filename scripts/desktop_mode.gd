@@ -41,6 +41,7 @@ func setup(t: Terrarium, h: Node, bg: CanvasItem) -> void:
 	Worksites.placed.connect(func(_w: Worksite) -> void: terrarium.hull_changed())
 	Worksites.removed.connect(func(_w: Worksite) -> void: terrarium.hull_changed())
 	h.book_changed.connect(_update_passthrough)  # the book opened or closed: its rectangle joins or leaves the shape right away
+	t.placement_changed.connect(func(_on: bool) -> void: _update_passthrough())  # placing: the whole window takes the mouse
 	Settings.changed.connect(apply_window_scale)
 	apply_window_scale()
 	var timer := Timer.new()

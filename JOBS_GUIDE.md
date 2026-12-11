@@ -290,3 +290,12 @@ the target above choose a type by its `weight`.
 - HOW TO ADD AN ACTIVITY: add an entry to `content/residents/activities.json` (fields are listed in its `_readme`), give it a `spot` that exists, optionally `requires`, and list its id in some resident's `favourites`. A new kind of spot needs a case in `Person._go_to_spot` (and `_free_spots` if only one person may use it).
 - Single-holder spots (`edge`, `cliff_edge`, `dock_edge`, `coop_side`): one person per spot, first come first served. If none is free they do another activity, and failing that they stand about here.
 - SOFT TILE CLAIMS (`scripts/soft_claims.gd`, `terrarium.soft`): when a resident or visitor chooses where to "stand around" (wander targets, idle spots, leisure spots, a bus passenger's first stroll) they prefer a tile no one else holds, looking only at the tiles within `Tuning.CLAIM_RADIUS` of their target. Residents have priority: a visitor on a tile a resident wants steps aside after a short random delay (`Tuning.CLAIM_YIELD_DELAY`). Same role: first come, first served, nobody standing is moved. If nothing is free they share the tile (drawn `CLAIM_SHARE_OFFSET` px apart). Work and stand tiles, the serving spot, the door, delivery and bus stop keep their own hard rules. Paths may cross any tile, chickens do not count, nobody indoors holds a tile. Claims are never saved: they are rebuilt from where people stand after a load. Debug (F10 panel): claims overlay, a button that makes a resident and a visitor want the same tile, a claim check (every 5 s while on), and the share and yield counters.
+
+
+## Placement mode: how to add a decoration (or other placeable)
+
+1. Add an entry to `content/placeables/placeables.json` (the `_readme` lists every field): category, footprint, orientations, blocks, access tiles, canvas, anchor, art (atlas + rect), cost, appeal.
+2. Draw the frame into the atlas rect (or add a new atlas under `art/`).
+3. Start it with `terrarium.placement.start("<id>")` (the book's Buy button will do this; the F10 panel has Place buttons that cost nothing).
+4. Rules are in `IslandMap.can_place_plus`: land, not the dock, no interaction tag, no occupant (weeds are removed), access tiles free and walkable, no path to an entrance or a working spot may be blocked, and anyone standing there must have room to step aside. Characters standing in the footprint step aside after placing (residents first).
+5. Placement mode costs nothing while inactive; while active the answer is cached per tile and orientation and re-checked at the click.

@@ -286,7 +286,7 @@ const CANDIDATE_STAY_DAYS := 3.0
 
 # -------------------------------------------------------------------- saving
 const MASK_PAD := 4.0  # px added around each upright object's canvas in the click-through window shape
-const SAVE_VERSION := 11  # 11: weeds are data-driven types with 3 growth stages (small, medium, large); 10: Miso is a normal resident; 9: animals, sleep offsets, worksite state
+const SAVE_VERSION := 12  # 12: placed objects (decorations, later buildings and work objects); 11: weeds are data-driven types with 3 growth stages (small, medium, large); 10: Miso is a normal resident; 9: animals, sleep offsets, worksite state
 const AUTOSAVE_INTERVAL := 30.0
 
 # ----------------------------------------------------------------------- characters: fishing rod and the hop
@@ -437,3 +437,8 @@ const FEATHER_PAUSE := 1.5
 const FEATHER_EDGE_RADIUS := 2
 ## Feeding the chickens: chickens within this many tiles of the feeder walk over once, when the feeder arrives.
 const CHICKEN_FEED_RADIUS := 4
+
+
+# ------------------------------------------------------------------ placement mode
+## How see-through the ghost is while placing (0..1).
+const GHOST_ALPHA := 0.5

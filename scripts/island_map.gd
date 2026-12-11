@@ -607,6 +607,78 @@ func can_place(def: Dictionary, tile: Vector2i, orientation := 0) -> Dictionary:
 	return {"ok": true, "reason": "", "cells": cells, "stand": stand}
 
 
+## can_place plus the rules of PLACEMENT MODE (ghost, edit mode):
+##  - every ACCESS tile of the object is land, free, walkable and not part of its footprint;
+##  - CONNECTIVITY: with the footprint blocked, a flood fill from the home entrance must still reach every must-reach target it could
+##    reach before (the stand tile of every work object, every fishing spot, the dock approach, the bus stop, the delivery point and
+##    the serving and waiting tiles of any building), and the object's own access tiles. Leisure and activity spots are soft and
+##    never block a placement;
+##  - characters standing in the footprint are allowed (they step aside afterwards), but each needs a free walkable tile next to it
+##    (`people_cells`: the cells of everyone standing there).
+## Returns the can_place answer; `reason` may also be access_blocked, blocks_path:<what> or no_room_to_step.
+func can_place_plus(def: Dictionary, tile: Vector2i, orientation := 0, people_cells: Array = []) -> Dictionary:
+	var r := can_place(def, tile, orientation)
+	if not r["ok"]:
+		return r
+	var cells: Array[Vector2i] = r["cells"]
+	var access := Occupancy.access_cells(def, tile, orientation)
+	for a in access:
+		var c: Vector2i = a["cell"]
+		if cells.has(c) or not is_walkable(c) or _tile_problem(c, def) != "":
+			return _no("access_blocked", cells)
+	if entrance != NO_CELL and def.get("blocks", true):
+		var before := _reach(entrance, [])
+		var after := _reach(entrance, cells)
+		for t in _must_reach():
+			var tc: Vector2i = t["cell"]
+			if before.has(tc) and not after.has(tc) and not cells.has(tc):
+				return _no("blocks_path:" + str(t["name"]), cells)
+		for a in access:
+			if not after.has(a["cell"]):
+				return _no("blocks_path:its own entrance", cells)
+	for pc in people_cells:
+		if not cells.has(pc):
+			continue
+		var found := false
+		for dx in range(-2, 3):
+			for dy in range(-2, 3):
+				var n: Vector2i = pc + Vector2i(dx, dy)
+				if not cells.has(n) and is_walkable(n):
+					found = true
+		if not found:
+			return _no("no_room_to_step", cells)
+	return r
+
+
+## Everything that must stay reachable from the home entrance: [{cell, name}].
+func _must_reach() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var kinds := [[Occupancy.Tag.STAND, "a work spot"], [Occupancy.Tag.FISHING_SPOT, "a fishing spot"], [Occupancy.Tag.DOCK_APPROACH, "the dock"],
+		[Occupancy.Tag.BUS_STOP, "the bus stop"], [Occupancy.Tag.DELIVERY, "the delivery point"], [Occupancy.Tag.SERVING, "the market stall"],
+		[Occupancy.Tag.WAITING, "the market stall"]]
+	for k in kinds:
+		for c in occ.cells_with_tag(int(k[0])):
+			out.append({"cell": c, "name": k[1]})
+	return out
+
+
+## Walkable cells reachable from `start` (4-neighbour flood fill) when `extra_blocked` cells are treated as blocked.
+func _reach(start: Vector2i, extra_blocked: Array) -> Dictionary:
+	var seen := {}
+	if not is_walkable(start) or extra_blocked.has(start):
+		return seen
+	seen[start] = true
+	var stack: Array[Vector2i] = [start]
+	while not stack.is_empty():
+		var c: Vector2i = stack.pop_back()
+		for d in DIRS4:
+			var n: Vector2i = c + d
+			if not seen.has(n) and is_walkable(n) and not extra_blocked.has(n):
+				seen[n] = true
+				stack.append(n)
+	return seen
+
+
 func _no(reason: String, cells: Array[Vector2i]) -> Dictionary:
 	return {"ok": false, "reason": reason, "cells": cells, "stand": NO_CELL}
 

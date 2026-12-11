@@ -25,6 +25,42 @@ func _ready() -> void:
 		if c != null:
 			combinations.append(c)
 	load_weed_types()
+	load_placeables()
+
+
+const PLACEABLES_PATH := "res://content/placeables/placeables.json"
+## Placeable id -> its JSON entry (content/placeables/placeables.json): buildings, decorations and work objects the player places.
+var placeables := {}
+
+
+func load_placeables(path := PLACEABLES_PATH) -> void:
+	placeables.clear()
+	var json := JSON.new()
+	if not FileAccess.file_exists(path) or json.parse(FileAccess.get_file_as_string(path)) != OK or not json.data is Dictionary:
+		push_warning("Content: %s missing or not valid JSON; nothing can be placed." % path)
+		return
+	var p: Dictionary = json.data.get("placeables", {})
+	for id in p:
+		var e: Dictionary = (p[id] as Dictionary).duplicate(true)
+		e["id"] = str(id)
+		placeables[str(id)] = e
+
+
+## The can_place definition (Occupancy.def) of a placeable. Empty if the id is unknown.
+func placeable_def(id: String) -> Dictionary:
+	if not placeables.has(id):
+		return {}
+	var e: Dictionary = placeables[id]
+	var f: Array = e.get("footprint", [1, 1])
+	var access := []
+	for a in e.get("access", []):
+		var off: Array = a.get("offset", [0, 0])
+		access.append({"offset": Vector2i(int(off[0]), int(off[1])), "tag": str(a.get("tag", ""))})
+	var orient: Array = []
+	for o in e.get("orientations", [0]):
+		orient.append(int(o))
+	return Occupancy.def(id, Occupancy.Occ.PLACED, Vector2i(int(f[0]), int(f[1])),
+		{"orientations": orient, "blocks": bool(e.get("blocks", true)), "access": access, "displaces_weeds": true})
 
 
 func load_weed_types(path := WEED_PATH) -> void:

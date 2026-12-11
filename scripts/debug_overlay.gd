@@ -135,7 +135,7 @@ func _draw_sheet_marks(id: String, at: Vector2) -> void:
 ## worksite orange, lantern gold, other white), and one letter per interaction tag on the tile
 ## (F fishing, S serving, W waiting, D door, L delivery, B bus stop, A dock approach, X activity, T worker stand).
 const OCC_COLORS := [Color(0, 0, 0, 0), Color(0.3, 0.85, 0.35, 0.35), Color(0.65, 0.65, 0.7, 0.45), Color(0.95, 0.9, 0.3, 0.45),
-	Color(1.0, 0.6, 0.15, 0.5), Color(1.0, 0.85, 0.2, 0.6), Color(1, 1, 1, 0.4), Color(0.8, 0.55, 0.3, 0.5)]
+	Color(1.0, 0.6, 0.15, 0.5), Color(1.0, 0.85, 0.2, 0.6), Color(1, 1, 1, 0.4), Color(0.8, 0.55, 0.3, 0.5), Color(0.6, 0.4, 0.9, 0.5)]
 const TAG_LETTERS := ["F", "S", "W", "D", "L", "B", "A", "X", "T"]
 
 

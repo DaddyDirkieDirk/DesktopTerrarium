@@ -421,6 +421,13 @@ func _build_weed_debug() -> void:
 		["+3 beekeepers", func() -> void: for i in 3: Residents.debug_add("bill")],
 		["+gardener", func() -> void: Residents.debug_add("floris")],
 		["+sweeper", func() -> void: Residents.debug_add("flemming")]],
+		[["Place potted plant", func() -> void: terr.call().placement.start("potted_plant", {"free": true})],
+		["Place signpost", func() -> void: terr.call().placement.start("signpost", {"free": true})],
+		["Place cairn", func() -> void: terr.call().placement.start("stone_cairn", {"free": true})],
+		["Place bench", func() -> void: terr.call().placement.start("bench", {"free": true})],
+		["Remove placed", func() -> void:
+			for po in terr.call().placed.duplicate():
+				terr.call().remove_placed(po)]],
 		[["Claims overlay", func() -> void: terr.call().get_node("DebugOverlay").toggle_claims()],
 		["Resident+visitor same tile", func() -> void: print(terr.call().debug_claim_conflict())],
 		["Claim check on/off", func() -> void: terr.call().debug_claim_check(terr.call()._soft_check == null)],

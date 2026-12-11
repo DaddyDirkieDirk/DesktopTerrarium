@@ -345,3 +345,8 @@ func call_chickens(c: Vector2i) -> void:
 	for a in animals:
 		if is_instance_valid(a) and a.kind == "chicken":
 			a.come_to(c)
+
+
+## The island layout changed (something was placed or removed): rebuild the chickens' walkable grid next time it is needed.
+func refresh_layout() -> void:
+	_dirty = true
