@@ -125,7 +125,7 @@ func owed(archetype: String) -> Array[String]:
 	for def_id in needs:
 		if not defs.has(def_id):
 			continue
-		for i in int(needs[def_id]) - count_of(def_id, archetype):
+		for i in int(needs[def_id]) - count_of(def_id, archetype) - Workshop.pending_for(archetype, str(def_id)):
 			out.append(str(def_id))
 	return out
 
@@ -297,6 +297,13 @@ func reset_scene() -> void:
 	instances.clear()
 	_vacant.clear()
 	_placements = 0
+
+
+## Takes one object away for good (Markus, from the Island page). Its tiles are free again.
+func remove(ws: Worksite) -> void:
+	_remove(ws)
+	terrarium.hull_changed()
+	SaveSystem.save_game()
 
 
 func _remove(ws: Worksite) -> void:

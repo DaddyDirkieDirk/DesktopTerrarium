@@ -145,6 +145,8 @@ func chapters() -> Array[String]:
 	var out: Array[String] = ["main"]
 	if Kiosk.stall != null:
 		out.append("market_stall")
+	if Workshop.exists():
+		out.append("workshop")
 	return out
 
 
@@ -202,7 +204,7 @@ func turn(dir: int) -> void:
 
 
 func _connect_signals(on: bool) -> void:
-	for sig: Signal in [Home.changed, Economy.changed, Residents.changed, Visits.changed, Kiosk.changed, Worksites.changed]:
+	for sig: Signal in [Home.changed, Economy.changed, Residents.changed, Visits.changed, Kiosk.changed, Worksites.changed, Workshop.changed]:
 		if on and not sig.is_connected(_soon):
 			sig.connect(_soon)
 		elif not on and sig.is_connected(_soon):
@@ -252,6 +254,12 @@ func _rebuild() -> void:
 			_page_build()
 		"stall":
 			_page_stall()
+		"workshop":
+			_page_workshop()
+		"catalogue":
+			_page_catalogue()
+		"island":
+			_page_island()
 	_restore_scroll.call_deferred(keep)
 	# While the main building is under construction the progress bar needs a slow tick (the one timer, only while open).
 	if Home.building != "" and pid == "home":
@@ -413,6 +421,15 @@ func _place_work(def_id: String, arch: String) -> void:
 func _auto_place_work(def_id: String, arch: String) -> void:
 	if terrarium == null:
 		return
+	if Workshop.exists():
+		var s := Worksites.suggest(def_id)
+		if s.is_empty():
+			terrarium.toast.emit("No room on the island for it.")
+		else:
+			Workshop.queue_worksite(def_id, arch, s["tile"], int(s["o"]))
+			SaveSystem.save_game()
+		_soon()
+		return
 	var ws := Worksites.place(def_id, arch)
 	if ws == null:
 		terrarium.toast.emit("No room on the island for it.")
@@ -534,6 +551,8 @@ func _page_build() -> void:
 		var enabled := bool(entry.get("enabled", false))
 		if str(entry["id"]) == "market_stall" and Kiosk.stall != null:
 			_text("Built.", true, BookTheme.GOOD)
+		elif str(entry["id"]) == "workshop" and Workshop.exists():
+			_text("Built.", true, BookTheme.GOOD)
 		else:
 			_button("Place", func() -> void: _place(str(entry["id"])), null, not enabled or terrarium == null, "" if enabled else "Not available yet.")
 
@@ -572,3 +591,96 @@ func _page_stall() -> void:
 	_text("Earned today: %s" % Economy.money_text(Kiosk.earned_today_value()))
 	_gap(3)
 	_text(str(Residents.archetype("dirk").get("description", "")), true)
+
+
+# ------------------------------------------------------------------ pages: Workshop and Catalogue
+
+func _page_workshop() -> void:
+	if not Workshop.exists():
+		_text("There is no workshop.", true)
+		return
+	var row := HBoxContainer.new()
+	_body.add_child(row)
+	var portrait := CharacterPortrait.new(1)
+	portrait.show_person(Workshop.keeper.archetype if Workshop.keeper != null and is_instance_valid(Workshop.keeper) else "markus")
+	row.add_child(portrait)
+	var col := VBoxContainer.new()
+	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(col)
+	var name_label := Label.new()
+	name_label.text = Residents.entry_name("markus")
+	col.add_child(name_label)
+	var status := Label.new()
+	status.text = Workshop.state_text()
+	status.add_theme_color_override("font_color", BookTheme.INK_SOFT)
+	col.add_child(status)
+	_gap(4)
+	_text("Markus builds everything you place, one spot at a time.", true)
+	if Workshop.jobs.is_empty():
+		_text("No orders waiting.", true)
+	else:
+		_gap(3)
+		_text("Orders (%d)" % Workshop.jobs.size(), false, BookTheme.GOOD)
+		for j in Workshop.jobs.duplicate():
+			var r := HBoxContainer.new()
+			_body.add_child(r)
+			var l := Label.new()
+			l.text = str(Workshop.job_name(j)).capitalize()
+			l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			r.add_child(l)
+			_button("Cancel", func() -> void: Workshop.cancel_job(j), r, false, "Refunds the price." if int(j["cost"]) > 0 else "")
+	_work_objects_section()
+	_gap(3)
+	_text(str(Residents.archetype("markus").get("description", "")), true)
+
+
+func _page_catalogue() -> void:
+	if not Workshop.exists():
+		_text("There is no workshop.", true)
+		return
+	_text("Decorations. Pick a spot and Markus builds it.", true)
+	for id in Workshop.catalogue():
+		var e: Dictionary = Content.placeables[id]
+		_gap(3)
+		var cost := int(e.get("cost", 0))
+		_text("%s - %s" % [e.get("name", id), "free" if cost <= 0 else Economy.money_text(cost)])
+		_text("Appeal +%.1f" % float(e.get("appeal", 0.0)), true)
+		_button("Order", func() -> void: _place(str(id)), null, terrarium == null or not Economy.can_afford(cost), "" if Economy.can_afford(cost) else "Not enough money.")
+
+
+## Edit: everything Markus built or placed, with Move and Put away (he does the work). Spare work objects can only be put away.
+func _page_island() -> void:
+	if not Workshop.exists() or terrarium == null:
+		_text("There is no workshop.", true)
+		return
+	_text("Markus moves or puts away what you pick. Half the price of a decoration comes back.", true)
+	var n := 0
+	for po in terrarium.placed:
+		if str(Content.placeables.get(po.def_id, {}).get("category", "")) != "decoration":
+			continue
+		n += 1
+		_gap(3)
+		var busy := Workshop.targeted(po)
+		_text("%s (%d, %d)%s" % [str(Content.placeables[po.def_id].get("name", po.def_id)), po.tile.x, po.tile.y, " - Markus is on it" if busy else ""])
+		if not busy:
+			var row := HBoxContainer.new()
+			_body.add_child(row)
+			_button("Move", func() -> void:
+				if is_instance_valid(po):
+					close()
+					terrarium.placement.start(po.def_id, {"free": true, "move": po}), row)
+			_button("Put away", func() -> void:
+				if is_instance_valid(po):
+					Workshop.queue_remove_placed(po), row)
+	var spares := Worksites.spares()
+	for ws in spares:
+		n += 1
+		_gap(3)
+		var busy := Workshop.targeted(ws)
+		_text("%s, spare%s" % [str(ws.def.get("name", ws.id)).capitalize(), " - Markus is on it" if busy else ""])
+		if not busy:
+			var row := HBoxContainer.new()
+			_body.add_child(row)
+			_button("Put away", func() -> void: Workshop.queue_remove_worksite(ws), row)
+	if n == 0:
+		_text("Nothing to move yet. Order decorations from the Catalogue.", true)

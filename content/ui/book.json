@@ -6,10 +6,11 @@
 	"chapters": {
 		"main": {"name": "Main building", "icon": "book_icon_main",
 			"pages": [{"id": "home", "name": "Home"}, {"id": "residents", "name": "Residents"}, {"id": "build", "name": "Build"}]},
-		"market_stall": {"name": "Market stall", "icon": "book_icon_market_stall", "pages": [{"id": "stall", "name": "Stall"}]}
+		"market_stall": {"name": "Market stall", "icon": "book_icon_market_stall", "pages": [{"id": "stall", "name": "Stall"}]},
+		"workshop": {"name": "Workshop", "icon": "book_icon_workshop", "pages": [{"id": "workshop", "name": "Workshop"}, {"id": "catalogue", "name": "Catalogue"}, {"id": "island", "name": "Island"}]}
 	},
 	"build_list": [
 		{"id": "market_stall", "name": "Market stall", "cost": 0, "requires": "", "enabled": true, "note": "Sells to visitors, run by a shopkeeper."},
-		{"id": "workshop", "name": "Workshop", "cost": 0, "requires": "", "enabled": false, "note": "Sells decorations."}
+		{"id": "workshop", "name": "Workshop", "cost": 0, "requires": "", "enabled": true, "note": "Sells decorations and builds everything you place."}
 	]
 }

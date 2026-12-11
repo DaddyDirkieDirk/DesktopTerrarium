@@ -456,3 +456,11 @@ the denser weed target and the new objects. Worksites and their bees are only ad
 - Save version 13: `kiosk` (shelf, earnings today); the stall is in `placed`, Dirk in `residents`.
 
 - Work objects (Phase 6): placed by the player from the Residents page (Place with a ghost, or Auto place); owed objects are derived, objects stay when their owner leaves (spares) and are taken over by the next resident with that job. Save version 14.
+
+## Phase 7: the workshop and Markus
+- The workshop is a placeable building (`workshop` in `placeables.json`, 3x2, stand tile behind it). Its keeper Markus is a building resident (`building_residents.markus`, job `building`, kind `builder`), like Dirk: not counted, cannot leave.
+- Everything the player places while a workshop exists is BUILT by Markus: decorations (bought in the workshop's Catalogue page) and work objects (Place / Auto place). The ghost picks the spot and pays; the order goes into `Workshop.jobs`, the tiles are reserved (`Occ.PENDING`, so nothing else can go there; a "to be built" marker shows the footprint) and Markus walks to the spots one by one and works `Tuning.BUILD_SECONDS` at each. Without a workshop work objects are placed instantly and decorations cannot be bought.
+- Orders can be cancelled (full refund). If a spot is invalid when Markus arrives the order is refunded and a toast says why. Markus asleep: orders wait.
+- Island page (workshop chapter): Move (ghost, free) and Put away (half the price back, `Tuning.REFUND_FRACTION`) for decorations; Put away for spare work objects. Markus does the work. A move whose new spot fails puts the object back. Moving to a tile that overlaps the old footprint is refused (the old tiles still count as occupied).
+- Event driven: no timers or polling in `Workshop`; Markus's wait is the same one-shot timer the other residents use. Save version 15 (the queue is saved; removal/move orders find their object again by tile).
+- Placeholder art to redraw: `art/buildings/workshop.png`, `art/ui/book_icon_workshop.png`, `art/characters/spr_Markus.png` (copy of Barry's). `tools/make_workshop_placeholders.gd` never overwrites.

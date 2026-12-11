@@ -11,7 +11,9 @@
 	"building_residents": {
 		"_note": "People who belong to a building, not to the island's resident list: they appear when the building is placed and go when it is removed. They never arrive by bus, are not offered, do not count towards the resident cap and cannot be asked to leave. Same fields as a pool entry; 'building' says which placeable they work at. PLACEHOLDER texts: to be rewritten.",
 		"dirk": {"name": "Dirk", "sheet": "res://art/characters/spr_Dirk.png", "faces_right": true, "job": "shopkeeping", "chronotype": "day", "building": "market_stall", "visitor_allowed": false,
-			"activities": {}, "tags": ["tidy", "businesslike"], "description": "Runs the market stall and counts every coin twice. PLACEHOLDER, I will rewrite it.", "favourites": ["bench_sitting", "reading", "napping"]}
+			"activities": {}, "tags": ["tidy", "businesslike"], "description": "Runs the market stall and counts every coin twice. PLACEHOLDER, I will rewrite it.", "favourites": ["bench_sitting", "reading", "napping"]},
+		"markus": {"name": "Markus", "sheet": "res://art/characters/spr_Markus.png", "faces_right": true, "job": "building", "chronotype": "day", "building": "workshop", "visitor_allowed": false,
+			"activities": {}, "tags": ["handy", "unhurried"], "description": "Builds whatever you order, one spot at a time, and tests every bench himself. PLACEHOLDER, I will rewrite it.", "favourites": ["bench_sitting", "reading", "napping"]}
 	},
 	"pool": {
 		"barry": {"name": "Barry", "sheet": "res://art/characters/spr_Barry.png", "faces_right": true, "job": "farming", "chronotype": "day",

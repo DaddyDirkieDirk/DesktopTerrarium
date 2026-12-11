@@ -25,6 +25,7 @@ var tile := NO
 var free := false  ## debug: costs nothing
 var is_worksite := false  ## placing a resident's work object (farm plot ...), not a placeable
 var worksite_owner := ""  ## the resident (archetype id) who will own it
+var move_target: PlacedObject = null  ## moving this decoration (Markus takes it up and builds it again)
 var _cache := {}  ## Vector3i(x, y, orientation) -> can_place_plus answer
 var _result := {}
 var _message := ""  ## shown instead of the reason for a moment after a refused click
@@ -45,6 +46,7 @@ func start(id: String, opts := {}) -> bool:
 	cancel()
 	is_worksite = false
 	worksite_owner = ""
+	move_target = opts.get("move", null)
 	def_id = id
 	entry = Content.placeables[id]
 	def = Content.placeable_def(id)
@@ -69,6 +71,7 @@ func start_worksite(wid: String, owner_arch: String) -> bool:
 		return false
 	cancel()
 	is_worksite = true
+	move_target = null
 	worksite_owner = owner_arch
 	def_id = wid
 	var wd: Dictionary = Worksites.defs[wid]
@@ -169,7 +172,21 @@ func confirm() -> bool:
 		queue_redraw()
 		return false
 	if is_worksite:
-		terrarium.place_worksite(def_id, worksite_owner, tile, orientation, r)
+		if Workshop.exists():
+			Workshop.queue_worksite(def_id, worksite_owner, tile, orientation)  # Markus builds it
+			SaveSystem.save_game()
+		else:
+			terrarium.place_worksite(def_id, worksite_owner, tile, orientation, r)
+		active = false
+		visible = false
+		_cache.clear()
+		changed.emit(false)
+		placed.emit(null)
+		return true
+	if move_target != null:
+		Workshop.queue_move(move_target, tile, orientation)
+		move_target = null
+		SaveSystem.save_game()
 		active = false
 		visible = false
 		_cache.clear()
@@ -181,7 +198,12 @@ func confirm() -> bool:
 		_message = reason_text("not_enough_money")
 		queue_redraw()
 		return false
-	var obj := terrarium.place_object(def_id, tile, orientation)
+	var obj: PlacedObject = null
+	if Workshop.handles(def_id):
+		Workshop.queue_place(def_id, tile, orientation, cost)  # Markus builds it; cancelling the order refunds
+		SaveSystem.save_game()
+	else:
+		obj = terrarium.place_object(def_id, tile, orientation)
 	active = false
 	visible = false
 	_cache.clear()

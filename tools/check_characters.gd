@@ -129,7 +129,7 @@ func _check_pool() -> void:
 	for f in files:
 		if f.to_lower().begins_with("spr_") and f.ends_with(".png"):
 			sheets += 1
-	_expect(sheets == 25, "24 sheets plus Dirk's in art/characters (found %d)" % sheets)
+	_expect(sheets == 26, "24 sheets plus Dirk's and Markus's in art/characters (found %d)" % sheets)
 	var by_job := {}
 	for id in all:
 		var e: Dictionary = all[id]

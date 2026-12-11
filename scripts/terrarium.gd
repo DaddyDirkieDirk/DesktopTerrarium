@@ -117,6 +117,7 @@ func _ready() -> void:
 	Visits.attach(self)
 	Shop.attach(self)
 	Kiosk.attach(self)
+	Workshop.attach(self)
 	bubbles = Bubbles.new()
 	add_child(bubbles)
 	Residents.attach(self)
@@ -628,6 +629,7 @@ func find_path(from: Vector2, to: Vector2) -> PackedVector2Array:
 func clear_all() -> void:
 	soft.clear()
 	Kiosk.reset_scene()
+	Workshop.reset_scene()
 	if bubbles != null:
 		bubbles.clear()
 	if placement != null:
@@ -767,6 +769,9 @@ func _input(event: InputEvent) -> void:
 			return
 		if held == null and _stall_hit():
 			building_clicked.emit("market_stall")
+			return
+		if held == null and _workshop_hit():
+			building_clicked.emit("workshop")
 			return
 		var c := _cell_at_mouse()
 		if c != NO_CELL:
@@ -937,6 +942,8 @@ func _info_text() -> String:
 		return "%s. Click to open." % Home.current().get("name", "Home")
 	if _stall_hit() and not _over_ui(get_viewport().get_mouse_position()):
 		return "Market stall. Click to open."
+	if _workshop_hit() and not _over_ui(get_viewport().get_mouse_position()):
+		return "Workshop. Click to open."
 	if hover != NO_CELL:
 		var cr := creature_at(hover)
 		if cr != null:
@@ -1348,6 +1355,11 @@ func _stall_hit() -> bool:
 	return Kiosk.stall != null and is_instance_valid(Kiosk.stall) and Kiosk.stall.canvas_rect().has_point(get_local_mouse_position())
 
 
+## The mouse is over the workshop.
+func _workshop_hit() -> bool:
+	return Workshop.exists() and Workshop.building.canvas_rect().has_point(get_local_mouse_position())
+
+
 ## A soft highlight on the main building while the mouse is over it (and no UI is). Runs on mouse movement only and touches the
 ## building only when the answer changes, so an idle island does nothing.
 func _update_home_hover() -> void:
@@ -1389,6 +1401,8 @@ func place_object(id: String, tile: Vector2i, o: int) -> PlacedObject:
 	_make_room(cells)
 	if id == "market_stall":
 		Kiosk.on_placed(po)
+	if id == "workshop":
+		Workshop.on_placed(po)
 	spawn_fx("dust", po.position)
 	SaveSystem.save_game()
 	return po
@@ -1423,6 +1437,8 @@ func _create_placed(id: String, def: Dictionary, tile: Vector2i, o: int, cells: 
 	po.setup(map, id, tile, o, cells)
 	if id == "market_stall":
 		Kiosk.stall = po
+	if id == "workshop":
+		Workshop.building = po
 	_entities.add_child(po)
 	placed.append(po)
 	for c in cells:
@@ -1442,6 +1458,8 @@ func _create_placed(id: String, def: Dictionary, tile: Vector2i, o: int, cells: 
 func remove_placed(po: PlacedObject) -> void:
 	if po == Kiosk.stall:
 		Kiosk.on_removed(po)
+	if po == Workshop.building:
+		Workshop.on_removed(po)
 	var def := Content.placeable_def(po.def_id)
 	for c in po.cells:
 		map.occ.clear_occupant(c)

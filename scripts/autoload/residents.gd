@@ -183,6 +183,8 @@ func job_summary(id: String) -> String:
 		return "No job"
 	if str(j.get("kind", "")) == "shop":
 		return "%s (runs the stall)" % j.get("name", "")
+	if str(j.get("kind", "")) == "builder":
+		return "%s (builds what you order)" % j.get("name", "")
 	if str(j.get("kind", "")) == "service":
 		return "%s (service, appeal %.1f)" % [j.get("name", ""), float(j.get("appeal", 0.0))]
 	return "%s (resource, %d per cycle)" % [j.get("name", ""), int(j.get("yield", 1))]

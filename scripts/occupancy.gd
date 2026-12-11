@@ -16,8 +16,8 @@ extends RefCounted
 ## Placement is decided in one place: IslandMap.can_place(def, tile, orientation) -> {ok, reason, ...}.
 ## An object DEF is a plain Dictionary (see Occupancy.def()).
 
-enum Occ { NONE, WEED, DECOR, CROP, WORKSITE, LANTERN, OTHER, TRASH, PLACED }
-const OCC_NAMES := ["none", "weed", "decoration", "crop", "worksite", "lantern", "other", "trash", "placed object"]
+enum Occ { NONE, WEED, DECOR, CROP, WORKSITE, LANTERN, OTHER, TRASH, PLACED, PENDING }
+const OCC_NAMES := ["none", "weed", "decoration", "crop", "worksite", "lantern", "other", "trash", "placed object", "waiting to be built"]
 
 enum Tag { FISHING_SPOT, SERVING, WAITING, DOOR, DELIVERY, BUS_STOP, DOCK_APPROACH, ACTIVITY, STAND }
 const TAG_NAMES := ["fishing spot", "serving", "waiting", "door", "delivery", "bus stop", "dock approach", "activity spot", "worker stand"]

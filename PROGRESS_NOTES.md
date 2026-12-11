@@ -13,8 +13,8 @@ Commit trailer: `Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>`
 | 3 | The book (pages, bookmarks, money header, overlay) | done, committed `f2d5e86` |
 | 4 | Placement framework (ghost, validity, connectivity, confirm/cancel) | done, committed `5f8aa3d` |
 | 5 | Market stall, Dirk, kiosk stock, pooled bubbles | done, confirmed by the user, committed `24c8c87` |
-| 6 | Player-placed work objects (owed / spare, bubbles, Place / Auto place) | BUILT, NOT COMMITTED. Waiting for the user to test in Godot and confirm |
-| 7 | Workshop, decorations catalogue, Island page, edit mode (Parts E and C) | todo |
+| 6 | Player-placed work objects (owed / spare, bubbles, Place / Auto place) | done, committed `89e0e71` |
+| 7 | Workshop, Markus builds everything, decorations catalogue, Island page (move / put away) | BUILT, NOT COMMITTED. Waiting for the user to test |
 | 8 | Onboarding hints (Part F) | todo |
 | 9 | Seasons and weather (Part G; independent, any time) | todo |
 | 10 | Final pass: saves, debug tools, docs, placeholders and templates, full performance report (Part H) | todo |

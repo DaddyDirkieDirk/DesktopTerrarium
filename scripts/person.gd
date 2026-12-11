@@ -607,6 +607,8 @@ func _resident_step() -> void:
 			and (str(job.get("kind", "")) == "service" or not Residents.resource_jobs_paused())
 		if can_work and str(job.get("kind", "")) == "shop":
 			can_work = Kiosk.stall != null and Kiosk.post_cell() != IslandMap.NO_CELL
+		if can_work and str(job.get("kind", "")) == "builder":
+			can_work = Workshop.exists() and Workshop.post_cell() != IslandMap.NO_CELL
 		working = can_work and not leisure_now and (randf() < _work_share() or _shop_needs_me(job))
 		if working:
 			next = _start_job_cycle.bind(job)
@@ -650,6 +652,9 @@ func _start_job_cycle(job: Dictionary) -> void:
 	if str(job.get("kind", "")) == "shop":
 		_start_shop_cycle(job)
 		return
+	if str(job.get("kind", "")) == "builder":
+		_start_builder_cycle(job)
+		return
 	var cyc: Array = job.get("cycle", [10, 20])
 	if str(job.get("spot", "")) == "worksite":
 		_start_worksite_cycle()
@@ -683,6 +688,8 @@ func _finish_cycle(job: Dictionary) -> void:
 
 ## The stall is not open, or its shelf is low: the keeper goes to work instead of rolling for leisure.
 func _shop_needs_me(job: Dictionary) -> bool:
+	if str(job.get("kind", "")) == "builder":
+		return Workshop.exists() and not Workshop.jobs.is_empty()
 	return str(job.get("kind", "")) == "shop" and Kiosk.stall != null and (not Kiosk.is_open() or Kiosk.needs_restock())
 
 
@@ -758,6 +765,100 @@ func _trip_loaded() -> void:
 		_status = "Minding the stall"
 		_post_wait(30.0)
 		Kiosk.keeper_changed())
+
+
+# ------------------------------------------------------------------ the builder (the workshop)
+
+## A shift at the workshop: walk to the post, wait for orders. An order sends him out (see begin_build); a long idle shift just ends.
+func _start_builder_cycle(job: Dictionary) -> void:
+	var cyc: Array = job.get("cycle", [40, 70])
+	var post := Workshop.post_cell()
+	_trip = false
+	_walk_raw(terrarium.map.anchor(post), func() -> void:
+		_facing = 1.0
+		Workshop.at_post = true
+		_builder_wait(randf_range(float(cyc[0]), float(cyc[1])))
+		Workshop.keeper_changed())
+
+
+func _builder_wait(secs: float) -> void:
+	_after_wait = _end_builder_shift.bind(secs)
+	_begin_wait(secs)
+
+
+func _end_builder_shift(_secs: float) -> void:
+	_leave_builder_post()
+	_transition("job_cycle_finished")
+	_resident_step()
+
+
+func _leave_builder_post() -> void:
+	if Workshop.keeper == self:
+		Workshop.at_post = false
+		Workshop.on_trip = false
+		Workshop.keeper_changed()
+	_trip = false
+
+
+## Orders are waiting: leave the post and go to the first spot. Called by the Workshop only when he stands idle at his post.
+func begin_build() -> void:
+	if _trip or _leaving or not Workshop.at_post:
+		return
+	var job := Workshop.next_job()
+	if job.is_empty():
+		return
+	_trip = true
+	Workshop.on_trip = true
+	Workshop.keeper_changed()
+	_timer.stop()
+	_after_wait = Callable()
+	_go_build(job)
+
+
+func _go_build(job: Dictionary) -> void:
+	var picking := Workshop.needs_pickup(job)
+	var stand := Workshop.stand_for(job, cell, picking)
+	_status = ("Heading to pick up the %s" if picking else "Heading to build the %s") % Workshop.job_name(job)
+	_anim_slot = "idle"
+	if stand == IslandMap.NO_CELL:
+		_build_done(job)  # nowhere to stand: finish() will refuse or place it
+		return
+	walk_to(terrarium.map.anchor(stand), func() -> void:
+		if not Workshop.has_job(job):
+			_build_next()
+			return
+		_status = ("Taking up the %s" if picking else "Building the %s") % Workshop.job_name(job)
+		_anim_slot = "work"
+		queue_redraw()
+		_after_wait = _build_done.bind(job)
+		_begin_wait(Tuning.BUILD_SECONDS))
+
+
+func _build_done(job: Dictionary) -> void:
+	_anim_slot = "idle"
+	if Workshop.needs_pickup(job):
+		Workshop.pickup(job)
+		if Workshop.has_job(job):
+			_go_build(job)  # a move: on to the new spot
+			return
+	else:
+		Workshop.finish(job)
+	_build_next()
+
+
+## The next spot, or back to the post when the queue is empty.
+func _build_next() -> void:
+	var nxt := Workshop.next_job()
+	if not nxt.is_empty():
+		_go_build(nxt)
+		return
+	_status = "Walking back to the workshop"
+	walk_to(terrarium.map.anchor(Workshop.post_cell()), func() -> void:
+		_trip = false
+		Workshop.on_trip = false
+		_status = "Waiting for work"
+		_builder_wait(30.0)
+		Workshop.keeper_changed())
 
 
 ## Called before the keeper is removed with the stall: nothing he holds is lost.
