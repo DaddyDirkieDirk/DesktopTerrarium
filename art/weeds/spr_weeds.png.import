@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://c525w740usphc"
-path="res://.godot/imported/fern.png-f5b84992891fbdf51144bd9ae7766eb6.ctex"
+uid="uid://c3gl3xtpefoa7"
+path="res://.godot/imported/spr_weeds.png-1758b7536dc0d2ca5adcf4aa1bb5173d.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://art/weeds/fern.png"
-dest_files=["res://.godot/imported/fern.png-f5b84992891fbdf51144bd9ae7766eb6.ctex"]
+source_file="res://art/weeds/spr_weeds.png"
+dest_files=["res://.godot/imported/spr_weeds.png-1758b7536dc0d2ca5adcf4aa1bb5173d.ctex"]
 
 [params]
 

@@ -147,7 +147,7 @@ art/
   sprites.json          the list of sheets (canvas, frames, fps, pivot, footprint, anchor)
   sprites_custom.json   your hand-drawn sheets: same format, wins over sprites.json, never rewritten by the generator
   tiles/                island tile atlas (tiles_atlas.png)
-  weeds/                one sheet per weed species (4 growth stages; the grass tuft is 4 LOOKS instead)
+  weeds/                spr_weeds.png: ONE sheet for every weed type (see WEEDS SHEET)
   grass/                flower patches and rocks (variants)
   objects/              placed objects: lantern (more later: farm plot, beehive ...)
   characters/           the character sheets spr_<Name>.png (see CHARACTER SHEETS), named in content/residents/residents.json
@@ -313,16 +313,41 @@ so it is still drawn by code. If you want one fixed image for it, add to `sprite
 (W and H powers of two; pivot = the bottom tip of the rock, which the game puts under the island's
 lowest point). Be aware that one image cannot follow every island's outline.
 
-## Weeds
+## WEEDS SHEET
 
-`weeds/<species id>.png`: 4 frames: `seed`, `sprout`, `mature`, `flowering` (growth stage 0 to 3).
-A wilting weed is tinted brownish by the game; a freshly watered weed leans for a moment.
-Glowcap's night glow is added by the game in code. A new weed species needs a sheet named
-`weeds.<its id>` in `sprites.json` (otherwise it is drawn with the code placeholder).
+All weeds share ONE sheet: `art/weeds/spr_weeds.png` (declared as `weeds.sheet` in `art/sprites_custom.json`).
 
-The grass tuft is a weed species too: `weeds/tuft.png` has 4 frames that are different LOOKS of a grown tuft (not
-growth stages); the species sets `art_variants = 4` and the game scales the tuft up as it grows. Any weed species
-can do the same.
+- **Frames:** 16x16, **8 per row**, numbered from 0 left to right, then top to bottom (the sheet is 128x64 = 32 slots). Frame
+  `n` is at column `n % 8`, row `n / 8`.
+- **Pivot and sort line: bottom centre of the frame** (`pivot [8,16]`, `anchor [8,16]`): that point sits on the middle of the
+  tile and is the y-sort line. Draw the plant standing on the bottom of its frame, growing up. No ground tile in the frames (the
+  island draws the ground).
+- **Small, medium and large are GROWTH STAGES** of the same weed (a new weed is small, grows to medium, then to large, and
+  stays large). They are not looks.
+- Pixel art, nearest filtering, no mipmaps, lossless. Never resized or padded by the game.
+
+| Weed type | Small | Medium | Large |
+| --- | --- | --- | --- |
+| bush | 0 | 1 | 2 |
+| plant | 8 | 9 | 10 |
+| plant2 | 16 | 17 | 18 |
+| mushroom | 24 | 25 | 26 |
+
+The table lives in data (`content/weeds/weeds.json`), not in code. **Free frames:** every frame not in the table (the rest of
+rows 0-3: 3-7, 11-15, 19-23, 27-31). The game logs a warning if a listed frame is fully transparent.
+
+The mushroom WEED is not the mushroom grower's crop (a worksite object): weeds, crops, worksite objects and decorations are
+separate classes.
+
+### HOW TO ADD A WEED TYPE
+1. Draw three frames (small, medium, large) in a free spot of the sheet, ideally the next free row (frames 32+ need the sheet
+   made taller: then also raise `"frames"` for `weeds.sheet` in `art/sprites_custom.json`).
+2. Add one entry to `content/weeds/weeds.json`: `id`, `name`, `frames` `[small, medium, large]`, `sway` (0 = still), `weight`
+   (spawn weight) and `tags` (`[]`). Nothing else changes; press **F6** to reload art.
+
+Wind: `sway` scales the wind sway of the whole type (types with the same value share one material, so they batch). The sway is
+the same shader as before; the full-tip height is `Tuning.WEED_SWAY_HEIGHT`, so a large weed swings more than a small one.
+Growth times are `Tuning.WEED_STAGE_SECONDS`.
 
 ## Flowers, rocks (decorations)
 
@@ -408,7 +433,7 @@ wide and tall.
 5. Save over the same file name in the same folder.
 6. In the game press **F6**; look for `Art:` warnings in the Godot output (wrong size, missing file, canvas not a
    power of two).
-7. Press **F3** and check canvas, footprint, sort line and pivots; step through the day, click a resident, water a weed.
+7. Press **F3** and check canvas, footprint, sort line and pivots; step through the day, click a resident.
 8. Check at **Window: 3x** and **2x** too.
 
 ## Resetting a placeholder

@@ -81,7 +81,7 @@ func _draw() -> void:
 	# footprint (green), pivot (pink +). All from art/sprites.json, never from the PNG size.
 	var marks: Array = []  # [sheet id, island-local position of its pivot]
 	for p in terrarium.weeds.values():
-		marks.append(["weeds." + p.species.id, terrarium.to_local(p.global_position)])
+		marks.append([Content.weed_sheet, terrarium.to_local(p.global_position)])
 	for d in terrarium.decor_nodes:
 		marks.append(["grass." + d.kind, terrarium.to_local(d.global_position)])
 	for l in terrarium.lanterns:

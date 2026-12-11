@@ -53,18 +53,13 @@ const WIND_SWAY_PIXELS := 22.0 * TILE_SCALE
 ## Move foliage in whole canvas pixels (true: crisp pixel-art steps) or smoothly in sub-pixel
 ## amounts (false). Try both: with small 32 px tiles the steps are coarse but never shimmer.
 const WIND_SNAP_PIXELS := true
-## Sway per kind of decor (the key is the decor kind) or weed shape. `amount`
+## Sway per kind of decor (the key is the decor kind); weeds have their own in content/weeds/weeds.json. `amount`
 ## scales the sway (0 = still), `height` is the blade height in local px that counts
 ## as "full tip": a bigger weed needs a bigger value so it does not whip around.
 ## `push` is how strongly it bends when the cat or a critter walks past (0 = not at all).
 ## Anything not listed does not sway (rocks, buildings).
 const SWAY := {
-	"tuft": {"amount": 1.0, "height": 14.0 * TILE_SCALE, "push": 1.0},
 	"flower": {"amount": 0.6, "height": 16.0 * TILE_SCALE, "push": 0.6},
-	"moss": {"amount": 0.5, "height": 18.0 * TILE_SCALE, "push": 0.4},
-	"vine": {"amount": 0.7, "height": 40.0 * TILE_SCALE, "push": 0.3},
-	"fern": {"amount": 0.7, "height": 52.0 * TILE_SCALE, "push": 0.4},
-	"mushroom": {"amount": 0.3, "height": 20.0 * TILE_SCALE, "push": 0.0},
 	"crop": {"amount": 0.8, "height": 14.0 * TILE_SCALE, "push": 0.8},
 }
 
@@ -196,18 +191,15 @@ const ALLOW_MANUAL_PLACEMENT := false
 const MAX_CREATURES_MANUAL := 12
 
 # -------------------------------------------------------------------- weeds
-const WATER_AMOUNT := 0.45  # one watering-can click
-## Rain/dew keeps weeds watered by themselves up to this level (0..1)...
-const AMBIENT_WATER_CAP := 0.6
-const AMBIENT_WATER_RATE := 0.02  # per second
-## ...and well-watered weeds (watering can) grow faster.
-const WATER_BONUS_THRESHOLD := 0.7
-const WATER_BONUS := 0.5  # +50% growth speed
-const NUTRIENT_USE := 0.008
-const NUTRIENT_REGEN := 0.004
-const WILT_RATE := 0.01
-const WILT_RECOVER := 0.05
-## How far (in cells) a partner weed may be for a combination: one tile at 32 px, so two at 16 px.
+## Game seconds a weed spends as small, then as medium, before it becomes large (the final stage). A weed's own time in a stage
+## is random within this range (seeded per weed), so a patch does not grow up in lockstep.
+const WEED_STAGE_SECONDS: Array[Vector2] = [Vector2(40.0, 70.0), Vector2(60.0, 100.0)]
+## Wind: the height (local px above the base) that counts as a full tip for every weed. Sprites are 16 px tall, so a large weed
+## swings fully and a small one about half. Per-type strength is `sway` in content/weeds/weeds.json.
+const WEED_SWAY_HEIGHT := 12.0
+## How strongly weeds bend when someone walks past (0..1; a type with sway 0 has no material and does not bend).
+const WEED_PUSH := 0.5
+## How far (in cells) a partner may be for a combination (see Terrarium._update_combos): one tile at 32 px, so two at 16 px.
 const COMBO_RADIUS := 2
 const COMBO_DECAY := 0.5  # progress lost per second when the pair is apart
 
@@ -216,8 +208,8 @@ const COMBO_DECAY := 0.5  # progress lost per second when the pair is apart
 ## (Includes the grass tufts, which used to be separate decor at 5%; the weed TARGET replaces this in a later phase.)
 const INITIAL_WEEDS_MIN_FRAC := 0.10
 const INITIAL_WEEDS_MAX_FRAC := 0.12
-## Chance of seed / sprout / mature / flowering on a freshly generated island.
-const INITIAL_STAGE_WEIGHTS: Array[float] = [0.15, 0.30, 0.35, 0.20]
+## Chance of small / medium / large on a freshly generated island.
+const INITIAL_STAGE_WEIGHTS: Array[float] = [0.25, 0.40, 0.35]
 const INITIAL_ROCKS_FRAC := 0.015
 const INITIAL_FLOWER_FRAC := 0.02
 
@@ -294,7 +286,7 @@ const CANDIDATE_STAY_DAYS := 3.0
 
 # -------------------------------------------------------------------- saving
 const MASK_PAD := 4.0  # px added around each upright object's canvas in the click-through window shape
-const SAVE_VERSION := 10  # 10: Miso is a normal resident (no cat block); characters have sheet paths; 9: animals, sleep offsets, worksite state
+const SAVE_VERSION := 11  # 11: weeds are data-driven types with 3 growth stages (small, medium, large); 10: Miso is a normal resident; 9: animals, sleep offsets, worksite state
 const AUTOSAVE_INTERVAL := 30.0
 
 # ----------------------------------------------------------------------- characters: fishing rod and the hop

@@ -18,6 +18,7 @@
 	"creatures.chicken.walk": {"file": "creatures/chicken_placeholder.png", "frame": [16, 16], "columns": 8, "start": 2, "frames": 4, "fps": 8, "loop": true, "pivot": [8, 15], "scale": 1, "footprint": [1, 1]},
 	"creatures.chicken.peck": {"file": "creatures/chicken_placeholder.png", "frame": [16, 16], "columns": 8, "start": 6, "frames": 2, "fps": 3, "loop": true, "pivot": [8, 15], "scale": 1, "footprint": [1, 1]},
 	"creatures.chicken.react": {"file": "creatures/chicken_placeholder.png", "frame": [16, 16], "columns": 8, "start": 8, "frames": 2, "fps": 4, "loop": true, "pivot": [8, 15], "scale": 1, "footprint": [1, 1]},
-	"home.tent": {"file": "buildings/spr_shop_01.png", "frame": [64, 64], "columns": 1, "start": 0, "frames": 1, "fps": 0, "loop": true, "pivot": [32, 48], "scale": 1, "footprint": [4, 4], "anchor": [32, 48]}
+	"home.tent": {"file": "buildings/spr_shop_01.png", "frame": [64, 64], "columns": 1, "start": 0, "frames": 1, "fps": 0, "loop": true, "pivot": [32, 48], "scale": 1, "footprint": [4, 4], "anchor": [32, 48]},
+	"weeds.sheet": {"file": "weeds/spr_weeds.png", "frame": [16, 16], "columns": 8, "start": 0, "frames": 32, "fps": 0, "loop": true, "pivot": [8, 16], "scale": 1, "footprint": [1, 1], "anchor": [8, 16]}
 	}
 }

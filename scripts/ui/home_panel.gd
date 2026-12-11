@@ -400,6 +400,8 @@ func _update_appeal() -> void:
 
 
 var _weed_label: Label
+var _weed_type_pick: OptionButton
+var _weed_stage_pick: OptionButton
 var _weed_timer: Timer
 
 
@@ -439,6 +441,38 @@ func _build_weed_debug() -> void:
 		["+gardener", func() -> void: Residents.debug_add("floris")],
 		["+sweeper", func() -> void: Residents.debug_add("flemming")]],
 	]
+	var type_row := HBoxContainer.new()
+	_debug_box.add_child(type_row)
+	_weed_type_pick = OptionButton.new()
+	for id in Content.weed_ids():
+		_weed_type_pick.add_item(str(Content.weed_types[id]["name"]))
+		_weed_type_pick.set_item_metadata(_weed_type_pick.item_count - 1, id)
+	type_row.add_child(_weed_type_pick)
+	_weed_stage_pick = OptionButton.new()
+	for s in Content.WEED_STAGES:
+		_weed_stage_pick.add_item(str(s))
+	type_row.add_child(_weed_stage_pick)
+	var weed_actions := [
+		["Spawn: click tile", func() -> void:
+			terr.call().debug_arm_click(func(c: Vector2i) -> void:
+				terr.call().debug_spawn_weed(_picked_weed_type(), _weed_stage_pick.selected, c)
+				_update_weed_label())],
+		["Spawn random", func() -> void:
+			terr.call().debug_spawn_weed(_picked_weed_type(), _weed_stage_pick.selected, terr.call().debug_random_free_cell())],
+		["Set stage: click weed", func() -> void:
+			terr.call().debug_arm_click(func(c: Vector2i) -> void:
+				terr.call().debug_set_weed_stage(c, _weed_stage_pick.selected)
+				_update_weed_label())],
+		["Grow step", func() -> void: terr.call().debug_grow_step()],
+	]
+	var arow := HBoxContainer.new()
+	_debug_box.add_child(arow)
+	for entry in weed_actions:
+		var ab := Button.new()
+		ab.text = entry[0]
+		ab.pressed.connect(entry[1])
+		ab.pressed.connect(_update_weed_label)
+		arow.add_child(ab)
 	for r in rows:
 		var hb := HBoxContainer.new()
 		_debug_box.add_child(hb)
@@ -448,6 +482,10 @@ func _build_weed_debug() -> void:
 			b.pressed.connect(entry[1])
 			b.pressed.connect(_update_weed_label)
 			hb.add_child(b)
+
+
+func _picked_weed_type() -> String:
+	return str(_weed_type_pick.get_item_metadata(_weed_type_pick.selected)) if _weed_type_pick.item_count > 0 else ""
 
 
 func _bump_target(delta: int) -> void:
@@ -461,6 +499,11 @@ func _update_weed_label() -> void:
 		return
 	_weed_label.text = "Weeds %d / target %d%s   Litter %d / %d   Worksites %d" % [tt.weeds.size(), tt.weed_target(),
 		" (set)" if tt.weed_target_override >= 0 else "", tt.trash.size(), tt.trash_cap(), Worksites.instances.size()]
+	var per_type := []
+	var counts := tt.weed_counts()
+	for id in counts:
+		per_type.append("%s %d/%d/%d" % [id, counts[id][0], counts[id][1], counts[id][2]])
+	_weed_label.text += "\nper type (small/medium/large): " + ", ".join(per_type)
 
 
 func _add_each_archetype() -> void:

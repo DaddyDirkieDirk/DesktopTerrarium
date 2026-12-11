@@ -52,6 +52,8 @@ var trash := {}
 ## Weed target override for the debug panel (-1 = the formula).
 var weed_target_override := -1
 var _regrow_in := -1.0
+## Debug panel: called with the cell of the next island click (then cleared).
+var _debug_click := Callable()
 static var WEED_DEF := Occupancy.def("weed", Occupancy.Occ.WEED, Vector2i.ONE, {"blocks": false, "displaces_weeds": false})
 ## A lamp post: walkable (it is a thin post), removes weeds under it.
 static var LANTERN_DEF := Occupancy.def("lantern", Occupancy.Occ.LANTERN, Vector2i.ONE, {"blocks": false})
@@ -77,6 +79,7 @@ var _rng := RandomNumberGenerator.new()
 
 
 func _ready() -> void:
+	Content.check_weed_frames()  # warns about weed frames that are missing or empty
 	_entities = Node2D.new()
 	_entities.y_sort_enabled = true
 	add_child(_entities)
@@ -198,40 +201,45 @@ func spawnable_species(kind: int) -> Array[SpeciesData]:
 	return out
 
 
-## True if putting `sp` on `c` would sit it next to a combination partner.
-func would_trigger_combo(sp: SpeciesData, c: Vector2i) -> bool:
+## True if putting something with species/weed-type id `id` on `c` would sit it next to a combination partner
+## (kept for combinations; with no combinations it is always false).
+func would_trigger_combo(id: String, c: Vector2i) -> bool:
 	for comb in Content.combinations:
 		var partner := ""
-		if comb.species_a == sp.id:
+		if comb.species_a == id:
 			partner = comb.species_b
-		elif comb.species_b == sp.id:
+		elif comb.species_b == id:
 			partner = comb.species_a
 		if partner == "":
 			continue
 		for dx in range(-Tuning.COMBO_RADIUS, Tuning.COMBO_RADIUS + 1):
 			for dy in range(-Tuning.COMBO_RADIUS, Tuning.COMBO_RADIUS + 1):
 				var other: Weed = weeds.get(c + Vector2i(dx, dy))
-				if other != null and other.species.id == partner:
+				if other != null and other.type_id == partner:
 					return true
 	return false
 
 
 # ---------------------------------------------------------------- entities
 
-func add_entity(sp: SpeciesData, c: Vector2i, state: Dictionary = {}) -> Node2D:
-	if sp.kind == SpeciesData.Kind.WEED:
-		var p := Weed.new()
-		p.species = sp
-		p.cell = c
-		p.variant = Weed.variant_for(c)
-		p.position = map.anchor(c)
-		if sp.shape == "tuft" and not map.is_diagonal(c):
-			p.position += Weed.tuft_offset(p.variant)
-		p.set_state(state)
-		_entities.add_child(p)
-		weeds[c] = p
-		map.occ.set_occupant(c, Occupancy.Occ.WEED, p)
-		return p
+## A weed of type `type_id` on `c` (the caller checked is_free_for_weed). Returns null for an unknown type.
+func add_weed(type_id: String, c: Vector2i, stage := 0, progress := 0.0, flip := false) -> Weed:
+	if not Content.weed_types.has(type_id):
+		return null
+	var p := Weed.new()
+	p.type_id = type_id
+	p.cell = c
+	p.position = map.anchor(c)
+	p.stage = clampi(stage, 0, Weed.LAST_STAGE)
+	p.progress = progress if p.stage < Weed.LAST_STAGE else 0.0
+	p.flip = flip
+	_entities.add_child(p)
+	weeds[c] = p
+	map.occ.set_occupant(c, Occupancy.Occ.WEED, p)
+	return p
+
+
+func add_entity(sp: SpeciesData, c: Vector2i, _state: Dictionary = {}) -> Node2D:
 	var cr := Creature.new()
 	cr.species = sp
 	cr.terrarium = self
@@ -259,16 +267,10 @@ func add_decor(kind: String, c: Vector2i, variant: int) -> Decor:
 func try_place(sp: SpeciesData, c: Vector2i) -> bool:
 	if not is_land(c):
 		return false
-	if sp.kind == SpeciesData.Kind.WEED:
-		if not is_free_for_weed(c):
-			toast.emit("That spot is already taken.")
-			return false
-		add_entity(sp, c, {"water": 0.5})
-	else:
-		if creatures.size() >= Tuning.MAX_CREATURES_MANUAL:
-			toast.emit("The island is full of critters.")
-			return false
-		add_entity(sp, c)
+	if creatures.size() >= Tuning.MAX_CREATURES_MANUAL:
+		toast.emit("The island is full of critters.")
+		return false
+	add_entity(sp, c)
 	spawn_fx("sparkle", cell_to_pos(c))
 	return true
 
@@ -319,6 +321,56 @@ func add_trash(c: Vector2i) -> bool:
 ## Debug: grow one weed now (ignores the timer, still respects the target).
 func debug_regrow() -> void:
 	_spawn_one_weed()
+
+
+## Debug: the next click on the island calls `cb(cell)` (Callable with one Vector2i argument).
+func debug_arm_click(cb: Callable) -> void:
+	_debug_click = cb
+
+
+## Debug: a weed of `type_id` and `stage` on `c` (a weed already there is replaced). False if the tile cannot take a weed.
+func debug_spawn_weed(type_id: String, stage: int, c: Vector2i) -> bool:
+	if not is_land(c) or not Content.weed_types.has(type_id):
+		return false
+	if weeds.has(c):
+		remove_weed(weeds[c])
+	if not is_free_for_weed(c):
+		return false
+	add_weed(type_id, c, stage, 0.0, randf() < 0.5)
+	return true
+
+
+## Debug: weed on `c` to `stage`. False if there is none.
+func debug_set_weed_stage(c: Vector2i, stage: int) -> bool:
+	var w: Weed = weeds.get(c)
+	if w == null:
+		return false
+	w.set_stage(stage)
+	return true
+
+
+## Debug: every weed that is not large moves to its next stage now.
+func debug_grow_step() -> void:
+	for w in weeds.values():
+		if w.stage < Weed.LAST_STAGE:
+			w.set_stage(w.stage + 1)
+
+
+## Debug: random free tile (NO_CELL if none), for spawning.
+func debug_random_free_cell() -> Vector2i:
+	var free := free_weed_cells()
+	return free[randi() % free.size()] if not free.is_empty() else NO_CELL
+
+
+## Weed counts: type id -> [small, medium, large].
+func weed_counts() -> Dictionary:
+	var out := {}
+	for id in Content.weed_ids():
+		out[id] = [0, 0, 0]
+	for w in weeds.values():
+		if out.has(w.type_id):
+			out[w.type_id][w.stage] += 1
+	return out
 
 
 ## Debug: drop litter on a random walkable tile.
@@ -471,7 +523,7 @@ func creature_at(c: Vector2i) -> Creature:
 func entities_of(species_id: String) -> Array:
 	var out := []
 	for p in weeds.values():
-		if p.species.id == species_id:
+		if p.type_id == species_id:
 			out.append(p)
 	for cr in creatures:
 		if cr.species.id == species_id:
@@ -620,9 +672,9 @@ func _update_hover() -> void:
 		new_hover = _cell_at_mouse()
 	if new_hover != hover:
 		# The island is only redrawn if the highlight is (or was) showing: hovering over bare ground draws nothing.
-		var was_shown := hover != NO_CELL and (held != null or weeds.has(hover))
+		var was_shown := hover != NO_CELL and held != null
 		hover = new_hover
-		if was_shown or (hover != NO_CELL and (held != null or weeds.has(hover))):
+		if was_shown or (hover != NO_CELL and held != null):
 			queue_redraw()
 		_emit_info()
 
@@ -704,12 +756,13 @@ func _click(c: Vector2i) -> void:
 			remove_weed(weeds[c])
 		queue_redraw()
 		return
+	if _debug_click.is_valid():  # a debug button armed the next island click
+		var cb := _debug_click
+		_debug_click = Callable()
+		cb.call(c)
+		return
 	if cr != null:
 		cr.react()
-	if tool == "water" and weeds.has(c):
-		var p: Weed = weeds[c]
-		p.water_it()
-		spawn_fx("drops", p.position)
 
 
 # ---------------------------------------------------------------- simulation
@@ -729,11 +782,8 @@ func _on_tick() -> void:
 
 
 func _sim_step(dt: float, with_crops := true) -> void:
-	var light := TimeSystem.light_level()
-	var day := TimeSystem.daylight()
-	var boost := 1.0  # growth multiplier: building perks may later
 	for p in weeds.values():
-		p.simulate(dt, light, day, boost)
+		p.advance(dt)  # a large weed returns at once
 	if with_crops:
 		Worksites.advance(dt)
 	_spawn_step(dt)
@@ -777,20 +827,19 @@ func _next_rng() -> RandomNumberGenerator:
 func _spawn_one_weed() -> void:
 	if weeds.size() >= weed_target():  # seedlings count too
 		return
-	var pool := spawnable_species(SpeciesData.Kind.WEED)
-	if pool.is_empty():
-		return
 	var rng := _next_rng()
-	var sp := IslandGenerator.pick_weighted(rng, pool)
-	var c := _pick_spawn_cell(rng, sp)
+	var id := Content.pick_weed_type(rng)  # by the spawn weights in content/weeds/weeds.json
+	if id == "":
+		return
+	var c := _pick_spawn_cell(rng, id)
 	if c != NO_CELL:
-		add_entity(sp, c, {"water": 0.5})
+		add_weed(id, c, 0, 0.0, rng.randf() < 0.5)  # a seedling is always small
 
 
-func _pick_spawn_cell(rng: RandomNumberGenerator, sp: SpeciesData) -> Vector2i:
+func _pick_spawn_cell(rng: RandomNumberGenerator, type_id: String) -> Vector2i:
 	var parents: Array[Weed] = []
 	for p in weeds.values():
-		if p.species.id == sp.id and p.stage() >= 2:
+		if p.type_id == type_id and p.stage >= 1:  # medium or large weeds of the same type seed their surroundings
 			parents.append(p)
 	parents.sort_custom(func(a: Weed, b: Weed) -> bool:
 		return a.cell.x * GRID + a.cell.y < b.cell.x * GRID + b.cell.y)
@@ -854,8 +903,8 @@ func _info_text() -> String:
 			var p: Weed = weeds[hover]
 			return p.info_text()
 	if tool == "remove":
-		return "Scoop: click a weed or critter to remove it."
-	return "Watering can: click a weed to water it. Click critters to say hi."
+		return "Scoop: click a critter to remove it."
+	return "Click critters to say hi."
 
 
 func _update_combos(dt: float, _real_dt: float) -> void:
@@ -889,7 +938,7 @@ func _find_pair(comb: CombinationData) -> Array:
 
 func _combo_ready(e: Node2D) -> bool:
 	if e is Weed:
-		return e.stage() >= 1 and e.wilt < 0.5
+		return e.stage >= 1
 	return true
 
 
@@ -899,11 +948,10 @@ func _unlock(comb: CombinationData, pair: Array) -> void:
 	if sp == null:
 		return
 	Journal.discover(sp.id)
-	var is_plant := sp.kind == SpeciesData.Kind.WEED
-	var spot := _free_cell_near(pair[0].cell, is_plant)
+	var spot := _free_cell_near(pair[0].cell, false)
 	var at: Vector2 = (pair[0].position + pair[1].position) * 0.5
 	if spot != NO_CELL:
-		add_entity(sp, spot, {"growth": 1.0, "water": 0.6} if is_plant else {})
+		add_entity(sp, spot)
 		at = cell_to_pos(spot)
 	spawn_fx("sparkle", at)
 	toast.emit("New species discovered: %s!" % sp.display_name)
@@ -928,8 +976,9 @@ func _free_cell_near(c: Vector2i, need_free: bool) -> Vector2i:
 
 func get_state() -> Dictionary:
 	var ents := []
+	var weeds_state := []
 	for p in weeds.values():
-		ents.append({"s": p.species.id, "c": [p.cell.x, p.cell.y], "st": p.get_state()})
+		weeds_state.append(p.get_state())
 	for cr in creatures:
 		ents.append({"s": cr.species.id, "c": [cr.cell.x, cr.cell.y]})
 	var decor := []
@@ -950,6 +999,7 @@ func get_state() -> Dictionary:
 		"trash": trash_state,
 		"creature_timer": _creature_timer,
 		"entities": ents,
+		"weeds": weeds_state,
 		"decor": decor,
 		"lanterns": lanterns_state,
 		"worksites": Worksites.get_state(),
@@ -989,10 +1039,21 @@ func set_state(d: Dictionary) -> void:
 		if sp == null or cc.size() != 2:
 			continue
 		var c := Vector2i(int(cc[0]), int(cc[1]))
-		if not is_land(c) or (sp.kind == SpeciesData.Kind.WEED and not is_free_for_weed(c)):
+		if not is_land(c):
 			last_load["dropped"] = int(last_load["dropped"]) + 1
 			continue
-		add_entity(sp, c, e.get("st", {}))
+		add_entity(sp, c)
+	for e in d.get("weeds", []):
+		var wc: Array = e.get("c", [])
+		var wid := str(e.get("t", ""))
+		if wc.size() != 2 or not Content.weed_types.has(wid):
+			last_load["dropped"] = int(last_load["dropped"]) + 1
+			continue
+		var c := Vector2i(int(wc[0]), int(wc[1]))
+		if not is_land(c) or not is_free_for_weed(c):
+			last_load["dropped"] = int(last_load["dropped"]) + 1
+			continue
+		add_weed(wid, c).apply_state(e)
 	for tc in d.get("trash", []):  # after the weeds: occupancy is rebuilt from what was restored
 		if tc is Array and tc.size() == 2:
 			add_trash(Vector2i(int(tc[0]), int(tc[1])))
@@ -1042,12 +1103,9 @@ func _draw() -> void:
 	Worksites.draw_plates(self)
 
 	# Placement / hover highlight.
-	if hover != NO_CELL and (held != null or weeds.has(hover)):
+	if hover != NO_CELL and held != null:
 		var c := cell_to_pos(hover)
-		var tint := Color(1, 1, 1, 0.22)
-		if held != null:
-			var ok := not (held.kind == SpeciesData.Kind.WEED and not is_free_for_weed(hover))
-			tint = Color(0.5, 1.0, 0.6, 0.35) if ok else Color(1.0, 0.4, 0.4, 0.35)
+		var tint := Color(0.5, 1.0, 0.6, 0.35)
 		draw_colored_polygon(PackedVector2Array([
 			c + Vector2(0, -hy), c + Vector2(hx, 0), c + Vector2(0, hy), c + Vector2(-hx, 0)]), tint)
 		if held != null:

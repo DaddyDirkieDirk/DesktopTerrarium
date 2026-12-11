@@ -10,7 +10,7 @@ species unlocked by pairings), charm (everything reacts to touch, light and time
 | Area | Files |
 |---|---|
 | Tunables | `scripts/tuning.gd` - every global number (timers, densities, rates, costs, FPS). Per-species numbers live in the species `.tres` files. |
-| Data | `scripts/data/` (`SpeciesData`, `CombinationData`) and `content/species/*.tres`, `content/combinations/*.tres`. Add content by adding files; no code changes. |
+| Data | `scripts/data/` (`SpeciesData` for critters, `CombinationData`), `content/species/*.tres`, `content/combinations/*.tres` (kept, currently empty) and `content/weeds/weeds.json` (weed types). Add content by adding files; no code changes. |
 | Autoloads | `Content` (loads data), `Settings` (preferences), `TimeSystem` (day/night clock, events, speed, light dial), `Home` (home building), `Residents`, `Visits` (bus), `Journal` (discovered species), `SaveSystem` (versioned JSON save). |
 | Island | `scripts/terrarium.gd` (`Terrarium`): drawing (cliff edges, hanging rock), slow simulation tick, spawner, combinations, input, save state. `island_shape.gd` generates the land mask from a seed; `island_map.gd` (`IslandMap`) holds everything derived from it: land queries, edge pieces, the obstacle layer, pathfinding, fishing spots, the two plots and the window outline; `island_generator.gd` fills a new island with weeds and decor. |
 | Things on the island | `weed.gd`, `creature.gd`, `decor.gd`, `fx.gd`. |
@@ -26,10 +26,7 @@ species unlocked by pairings), charm (everything reacts to touch, light and time
 - **Seeded island.** A new save picks a seed, stored in the save file. `IslandGenerator` uses it for the
   starting weeds (mixed growth stages), rocks, flower patches and tufts. Later spawns use one RNG
   stream per spawn event (seed + spawn counter), so they do not depend on frame timing.
-- **Spawning.** Every `SPAWN_INTERVAL` game seconds a weed of a discovered species appears
-  (usually near a mature weed of its own kind) until `MAX_WEEDS`. Species opt in via `spawn_weight`.
-- **Water.** Weeds are topped up by ambient rain to `AMBIENT_WATER_CAP`; watering by hand gives a
-  growth bonus while above `WATER_BONUS_THRESHOLD`.
+- **Spawning.** One regrowth timer (`WEED_REGROW_MIN..MAX`) grows a new small weed while below `weed_target()`; its type is picked by the `weight` of each type in `content/weeds/weeds.json` (usually near a medium or large weed of its own type). Weeds are data-driven types (small -> medium -> large on a timer, `Tuning.WEED_STAGE_SECONDS`), not species: no water, light or wilt. See ART_GUIDE.md "WEEDS SHEET".
 - **Manual placement** (drag from a palette, scoop tool) is kept behind
   `Tuning.ALLOW_MANUAL_PLACEMENT` / `Terrarium.allow_manual_placement` (M toggles it for testing).
 - **Offline progress.** On launch the island simulates `min(time away, 8h) * OFFLINE_EFFICIENCY`
@@ -82,8 +79,7 @@ ACTIVITY. `tools/check_occupancy.tscn` tests all of this.
   `shaders/sway.gdshader`, so no script runs per weed.
 - The shader weights each vertex by its height above the node origin (`-VERTEX.y`); vertices with
   alpha under 0.5 (shadows) stay put. Real sprites need their origin at the weed's base.
-- Which kinds sway, how much, and how much they react to walkers: `Tuning.SWAY` (key = decor kind or
-  weed shape). `Wind.material_for(key)` shares one material per distinct setting, so batching holds.
+- Which kinds sway, how much, and how much they react to walkers: `Tuning.SWAY` (key = decor kind; weeds use `sway` in `content/weeds/weeds.json`). `Wind.material_for(key)` / `Wind.material_with(...)` share one material per distinct setting, so batching holds.
 - Walk-through reaction: 2D has no per-instance shader parameters (tested on 4.7.2), so movers call
   `Wind.touch()` when they enter a tile or walk `PUSH_STEP_DISTANCE`. That writes a 64x32 float data
   texture (`push_map`) for the 3x3 tiles around them; the shader reads its tile's touch time, direction
@@ -342,11 +338,11 @@ site does `if not Art.draw(...): <placeholder code>`, so a missing file, a wrong
 or an unlisted sheet falls back to the built-in drawing for that asset only. `Art` reads the PNG straight from disk
 when it can (F6 reloads manifest and images while the game runs) and through the importer otherwise (exports).
 
-- Sheets: `tiles.atlas`, `weeds.<species>`, `grass.tuft|flower|rock`, `creatures.<species>`,
+- Sheets: `tiles.atlas`, `weeds.sheet` (all weed types), `grass.flower|rock`, `creatures.<species>`,
   `effects.heart|sparkle|drop|cloud`, `fish.pop`, `icons.*` (not shown yet), `ui.panel` (nine-patch). `tiles.underside` is optional.
 - Placeholders are the old code drawing, rendered by `tools/make_placeholders.gd` (frame size and pivot are measured from the drawing).
   `Weed.bare` and `Creature.bare` exist only for that tool (no night glow, no ground shadow, no brain).
-- What stays in code even with art: weed wilt tint and the watered lean, mushroom/firefly night glow, creature hop, shadow and "z z",
+- What stays in code even with art: firefly night glow, creature hop, shadow and "z z",
   the fishing line, effect fade and motion.
 - Sway: the wind shader works on any art. The vertex origin is the node origin, so the pivot must be the base. A sprite
   is a 4-vertex quad, so it leans as one piece (the code-drawn placeholders bend at more points).
@@ -447,6 +443,6 @@ the denser weed target and the new objects. Worksites and their bees are only ad
   Gardener and sweeper claims are not saved (they pick a new target).
 - F3 overlay: occupancy colours (weed green, decor grey, crop yellow, worksite orange, lantern gold, litter brown), tag
   letters, and under the mouse the tile's occupant, tags and `can_place` reason for every worksite object; also weeds vs target.
-- F10 home panel, Debug section: force regrowth, set the weed target (-2/+2/auto), add/clear litter, place/remove test plots and hives,
+- F10 home panel, Debug section: force regrowth, set the weed target (-2/+2/auto), spawn a weed of a chosen type and stage (random tile or click a tile), set a weed's stage, force a growth step, weed counts per type and stage, add/clear litter, place/remove test plots and hives,
   add three farmers/beekeepers (clustering and no-room tests), add a gardener or sweeper, run gardener and sweeper x10.
 - F11 starts a brand-new game (deletes the save and restarts). `tools/delete_save.ps1` deletes it from outside.

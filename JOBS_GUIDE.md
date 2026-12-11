@@ -275,3 +275,8 @@ of 3 visitors is within noise of an empty island; 12 visitors add about 3 ms per
 decision, 6.2 us per walking step, about 64 us per chicken per real second.
 Run it: `godot --headless --path . res://tools/profile_idle.tscn` (the new rows are "8 residents hopping nonstop", "3 visitors (a full bus)",
 "12 visitors wandering").
+
+**Weed types** (`content/weeds/weeds.json`, see ART_GUIDE.md "WEEDS SHEET"): bush, plant, plant2 and mushroom, each small, medium or large.
+A new weed is small and grows to large on a timer (`Tuning.WEED_STAGE_SECONDS`). The gardener trims every type at every stage and
+has no size preference: it takes the nearest free weed. The mushroom weed is not the mushroom grower's crop. The regrowth timer and
+the target above choose a type by its `weight`.

@@ -17,7 +17,6 @@ var _money_label: Label
 var _info: Label
 var _toast: Label
 var _toast_tween: Tween
-var _weed_row: HFlowContainer
 var _creature_row: HFlowContainer
 var _lamp_slider: HSlider
 var _tool_buttons := {}  # tool name -> Button
@@ -144,7 +143,6 @@ func _on_time_changed() -> void:
 ## Palette rows and the scoop only exist while manual placement is allowed.
 func _apply_manual_visibility() -> void:
 	var on := terrarium != null and terrarium.allow_manual_placement
-	_weed_row.visible = on
 	_creature_row.visible = on
 	_tool_buttons["remove"].visible = on
 	_fit_dock_later()
@@ -277,7 +275,6 @@ func _build_dock() -> void:
 	tools.add_child(_lamp_slider)
 
 	# Palette rows.
-	_weed_row = _palette_row(col, "Weeds")
 	_creature_row = _palette_row(col, "Critters")
 
 
@@ -368,7 +365,7 @@ func _refresh_tool_buttons() -> void:
 
 func _rebuild_palette() -> void:
 	# Keep the first child (the row title), rebuild the buttons after it.
-	for row in [_weed_row, _creature_row]:
+	for row in [_creature_row]:
 		for i in range(row.get_child_count() - 1, 0, -1):
 			row.get_child(i).queue_free()
 	for sp in Content.sorted_species():
@@ -386,8 +383,7 @@ func _rebuild_palette() -> void:
 		for key in ["font_color", "font_hover_color", "font_pressed_color"]:
 			b.add_theme_color_override(key, Color.WHITE)
 		b.button_down.connect(func() -> void: terrarium.begin_place(sp))
-		var row := _weed_row if sp.kind == SpeciesData.Kind.WEED else _creature_row
-		row.add_child(b)
+		_creature_row.add_child(b)
 	_fit_dock_later()
 
 
@@ -426,8 +422,7 @@ func _journal_entry(sp: SpeciesData) -> Control:
 	row.add_child(box)
 	var title := Label.new()
 	if found:
-		var kind := "weed" if sp.kind == SpeciesData.Kind.WEED else "creature"
-		title.text = "%s  (%s)" % [sp.display_name, kind]
+		title.text = "%s  (creature)" % sp.display_name
 	else:
 		title.text = "???"
 	box.add_child(title)

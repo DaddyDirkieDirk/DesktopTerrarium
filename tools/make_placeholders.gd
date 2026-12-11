@@ -13,13 +13,13 @@ const ROOT := "res://art/"
 const VIEW := Vector2i(1400, 1000)
 const ORIGIN := Vector2(700, 760)  # where a sprite's own (0, 0) lands in the render view
 const PAD := 1
-## The code-drawn placeholders (cat, weeds, effects...) are written in "design pixels" for 88 px
+## The code-drawn placeholders (cat, effects...) are written in "design pixels" for 88 px
 ## tiles. They are rendered inside a holder scaled by Tuning.TILE_SCALE (see _holder), so they come
 ## out at the current tile size. Tiles and icons are drawn natively, unscaled.
 const SWAY_HEADROOM := 6  # extra empty rows above anything that sways (about 14 px at 88 px tiles)
 
 ## How much the code-drawn "design pixel" placeholders are scaled: Tuning.TILE_SCALE for things that follow the tiles
-## (weeds, grass, critters), Tuning.FIXED_SCALE for things that kept their size when tiles went to 16 px (the cat,
+## (grass, critters), Tuning.FIXED_SCALE for things that kept their size when tiles went to 16 px (the cat,
 ## effects).
 var _scale := Tuning.TILE_SCALE
 var _vp: SubViewport
@@ -50,15 +50,13 @@ func _ready() -> void:
 	_vp.disable_3d = true
 	_vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	add_child(_vp)
-	for d in ["tiles", "weeds", "grass", "creatures", "fish", "ui", "effects", "icons", "templates"]:
+	for d in ["tiles", "grass", "creatures", "fish", "ui", "effects", "icons", "templates"]:
 		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(ROOT + d))
 
 	print("placeholders: _tiles ...")
 	await _tiles()
 	print("placeholders: _grass ...")
 	await _grass()
-	print("placeholders: _weeds ...")
-	await _weeds()
 	_scale = Tuning.FIXED_SCALE
 	_scale = Tuning.TILE_SCALE
 	print("placeholders: _creatures ...")
@@ -250,42 +248,10 @@ func _snap_with_material_cleared(n: CanvasItem, at: Vector2) -> Image:
 	return img
 
 
-# --------------------------------------------------------------------- weeds
-
-func _weeds() -> void:
-	for sp in Content.sorted_species():
-		if sp.kind != SpeciesData.Kind.WEED:
-			continue
-		var shots := []
-		if sp.art_variants > 1:
-			# One frame per LOOK (all fully grown), not per growth stage.
-			for v in sp.art_variants:
-				var w := Weed.new()
-				w.species = sp
-				w.growth = 3.0
-				w.variant = v
-				w.bare = true
-				shots.append(await _snap_with_material_cleared(w, ORIGIN - Weed.tuft_offset(v)))
-			_sheet("weeds." + sp.id, "weeds/%s.png" % sp.id, shots, {"columns": 4, "fps": 0, "loop": true},
-				SWAY_HEADROOM, Rect2i(), ORIGIN, Vector2i(1, 1))
-			continue
-		for growth in [0.7, 1.5, 2.5, 3.0]:
-			var p := Weed.new()
-			p.species = sp
-			p.growth = growth
-			p.wilt = 0.0
-			p.bare = true
-			shots.append(await _snap_with_material_cleared(p, ORIGIN))
-		_sheet("weeds." + sp.id, "weeds/%s.png" % sp.id, shots,
-			{"columns": 4, "fps": 0, "loop": true, "names": ["seed", "sprout", "mature", "flowering"]}, SWAY_HEADROOM, Rect2i(), ORIGIN, Vector2i(1, 1))
-
-
 # ------------------------------------------------------------------ creatures
 
 func _creatures() -> void:
 	for sp in Content.sorted_species():
-		if sp.kind != SpeciesData.Kind.CREATURE:
-			continue
 		var shots := []
 		# rest, move_a, move_b, sleep (hopping is added by the game in code).
 		for spec in [[0.0, false, true], [0.0, true, true], [PI / 14.0, true, true], [0.0, false, false]]:
@@ -391,8 +357,7 @@ func _write_manifest() -> void:
 func _templates() -> void:
 	var sheets: Dictionary = _manifest["sheets"]
 	await _tile_template()
-	await _object_template("weed", sheets["weeds.fern"], true)
-	await _object_template("grass", sheets["weeds.tuft"], true)
+	await _object_template("grass", sheets["grass.flower"], true)
 	await _object_template("creature", sheets["creatures.frog"], false)
 	# The home building: one shared canvas for every stage (size from content/building/home.json).
 	var hc := Home.canvas

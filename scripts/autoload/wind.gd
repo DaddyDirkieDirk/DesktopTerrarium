@@ -123,8 +123,16 @@ func touch(island_pos: Vector2, dir: Vector2, strength: float) -> void:
 ## does not sway. Kinds with the same numbers share one material, so drawing stays batched.
 func material_for(key: String) -> ShaderMaterial:
 	var cfg: Dictionary = Tuning.SWAY.get(key, {})
-	if cfg.is_empty() or float(cfg.get("amount", 0.0)) <= 0.0:
+	if cfg.is_empty():
 		return null
+	return material_with(float(cfg.get("amount", 0.0)), float(cfg["height"]), float(cfg.get("push", 0.0)))
+
+
+## The shared material for these numbers (one per distinct set, so equal sway batches), or null if the sway is 0.
+func material_with(amount: float, height: float, push: float) -> ShaderMaterial:
+	if amount <= 0.0:
+		return null
+	var cfg := {"amount": amount, "height": height, "push": push}
 	var mkey := "%s/%s/%s" % [cfg["amount"], cfg["height"], cfg.get("push", 0.0)]
 	if not _materials.has(mkey):
 		var m := ShaderMaterial.new()

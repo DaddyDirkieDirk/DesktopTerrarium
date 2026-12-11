@@ -14,18 +14,17 @@ static func generate(seed_value: int, island: Terrarium) -> void:
 	_shuffle(rng, cells)
 
 	# Weeds at mixed growth stages.
-	var weed_pool := island.starter_species(SpeciesData.Kind.WEED)
 	var land := island.map.land_cells.size()
 	var count := rng.randi_range(roundi(land * Tuning.INITIAL_WEEDS_MIN_FRAC), roundi(land * Tuning.INITIAL_WEEDS_MAX_FRAC))
 	for i in count:
-		if weed_pool.is_empty() or cells.is_empty():
+		var type_id := Content.pick_weed_type(rng)  # by the spawn weights in content/weeds/weeds.json
+		if type_id == "" or cells.is_empty():
 			break
-		var sp := pick_weighted(rng, weed_pool)
 		# Keep fresh islands free of accidental discoveries: skip cells that put this
 		# weed next to its combination partner.
 		var idx := -1
 		for j in cells.size():
-			if not island.would_trigger_combo(sp, cells[j]):
+			if not island.would_trigger_combo(type_id, cells[j]):
 				idx = j
 				break
 		if idx == -1:
@@ -33,11 +32,7 @@ static func generate(seed_value: int, island: Terrarium) -> void:
 		var c: Vector2i = cells[idx]
 		cells.remove_at(idx)
 		var stage := _weighted_index(rng, Tuning.INITIAL_STAGE_WEIGHTS)
-		island.add_entity(sp, c, {
-			"growth": float(stage) + rng.randf() * 0.95,
-			"water": rng.randf_range(0.4, 0.6),
-			"nutrients": rng.randf_range(0.6, 1.0),
-		})
+		island.add_weed(type_id, c, stage, rng.randf() * Tuning.WEED_STAGE_SECONDS[mini(stage, 1)].x, rng.randf() < 0.5)
 
 	_scatter_decor(rng, island, cells)
 	_place_lanterns(rng, island)

@@ -1,0 +1,10 @@
+{
+	"_readme": "WEED TYPES. Weeds are the plain growing bits of the island: they grow small -> medium -> large (growth stages, see Tuning.WEED_STAGE_SECONDS), never die and are only removed by the gardener. They are NOT crops (worksite objects) and NOT decorations. To add a type: draw three frames (small, medium, large) in a free row of the sheet art/weeds/spr_weeds.png (8 frames per row, numbered left to right then down) and add one entry here. Fields: name; frames = [small, medium, large] frame numbers in the sheet; sway = wind sway amount (0 = still; 1.0 = the grass-tuft level; types with the same value share one material); weight = how likely it is to be picked when a weed is placed or regrows (0 = never); tags = free list for later (empty for now). 'sheet' is the sprite sheet id declared in art/sprites_custom.json.",
+	"sheet": "weeds.sheet",
+	"types": {
+		"bush": {"name": "Bush", "frames": [0, 1, 2], "sway": 0.4, "weight": 1.0, "tags": []},
+		"plant": {"name": "Plant", "frames": [8, 9, 10], "sway": 0.7, "weight": 1.0, "tags": []},
+		"plant2": {"name": "Tall plant", "frames": [16, 17, 18], "sway": 0.8, "weight": 1.0, "tags": []},
+		"mushroom": {"name": "Mushroom", "frames": [24, 25, 26], "sway": 0.0, "weight": 0.5, "tags": []}
+	}
+}

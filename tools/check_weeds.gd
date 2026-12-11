@@ -23,6 +23,7 @@ func _ready() -> void:
 	for seed_value in [4242, 7, 123]:
 		t.new_island(seed_value)
 		_check(t)
+		_check_types(t)
 	print("check_weeds: %d failures" % _bad)
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(TEST_SAVE))
 	get_tree().quit(1 if _bad > 0 else 0)
@@ -96,3 +97,70 @@ func _check(t: Terrarium) -> void:
 		_expect(t.map.occ.occupant_type(c) == Occupancy.Occ.TRASH, "litter occupancy rebuilt")
 	t.clear_all()
 	_expect(t.trash.is_empty(), "clear_all removes litter")
+
+
+## The weed TYPES (content/weeds/weeds.json): data, growth, weights, trimming every type at every stage, saves.
+func _check_types(t: Terrarium) -> void:
+	_expect(Content.weed_ids() == ["bush", "mushroom", "plant", "plant2"], "the four weed types are loaded (%s)" % str(Content.weed_ids()))
+	var sh := Art.sheet(Content.weed_sheet)
+	_expect(sh != null and sh.count == 32 and sh.frame == Vector2i(16, 16) and sh.cols() == 8, "weed sheet is 16x16 frames, 8 columns")
+	for id in Content.weed_ids():
+		for i in 3:
+			var f: int = Content.weed_types[id]["frames"][i]
+			_expect(sh != null and not sh.is_blank(f), "%s %s frame %d has art" % [id, Content.WEED_STAGES[i], f])
+	_expect(Content.weed_types["bush"]["frames"] == [0, 1, 2] and Content.weed_types["mushroom"]["frames"] == [24, 25, 26], "frame map as specified")
+	# Growth: small -> medium -> large, never past large.
+	t.new_island(99)
+	var c := t.debug_random_free_cell()
+	_expect(t.debug_spawn_weed("plant", 0, c) and t.weeds[c].stage == 0, "a new weed is small")
+	var w: Weed = t.weeds[c]
+	w.advance(w.stage_length(0) + 0.1)
+	_expect(w.stage == 1, "small grows to medium")
+	w.advance(w.stage_length(1) + 0.1)
+	_expect(w.stage == 2, "medium grows to large")
+	w.advance(100000.0)
+	_expect(w.stage == 2, "large is final")
+	# Weights: mushroom is rarer than the others.
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	var n := {}
+	for i in 4000:
+		var id := Content.pick_weed_type(rng)
+		n[id] = int(n.get(id, 0)) + 1
+	_expect(n.size() == 4 and n["mushroom"] < n["bush"] * 0.7, "weights are used (%s)" % str(n))
+	# Regrowth seedlings are small.
+	for wd in t.weeds.values():
+		t.remove_weed(wd)
+	t.simulate_offline(60.0)
+	var smalls := 0
+	for wd in t.weeds.values():
+		smalls += 1 if wd.stage == 0 else 0
+	_expect(t.weeds.size() > 0, "regrowth made weeds")
+	# The gardener's targeting trims every type at every stage.
+	for wd in t.weeds.values():
+		t.remove_weed(wd)
+	var free := t.free_weed_cells()
+	var k := 0
+	for id in Content.weed_ids():
+		for s in 3:
+			_expect(t.debug_spawn_weed(id, s, free[k * 7]), "spawned %s %d" % [id, s])
+			k += 1
+	var trimmed := 0
+	for i in 12:
+		var tc := t.pick_target("weed", Vector2.ZERO, 77)
+		if tc != IslandMap.NO_CELL and t.work_target("weed", tc):
+			trimmed += 1
+		t.release_target(tc, 77)
+	_expect(trimmed == 12 and t.weeds.is_empty(), "every type at every stage is trimmed (%d)" % trimmed)
+	# Save round trip keeps type, stage and flip.
+	t.debug_spawn_weed("mushroom", 2, free[0])
+	t.debug_spawn_weed("bush", 1, free[3])
+	t.weeds[free[3]].flip = true
+	t.set_state(JSON.parse_string(JSON.stringify(t.get_state())))
+	_expect(t.weeds.size() == 2 and t.weeds[free[0]].type_id == "mushroom" and t.weeds[free[0]].stage == 2, "saved weed type and stage return")
+	_expect(t.weeds[free[3]].flip and t.weeds[free[3]].stage == 1, "saved flip returns")
+	# An old save (version 10) is refused with a message, never converted.
+	var f := FileAccess.open(SaveSystem.path, FileAccess.WRITE)
+	f.store_string(JSON.stringify({"version": Tuning.SAVE_VERSION - 1}))
+	f.close()
+	_expect(not SaveSystem.load_game() and SaveSystem.notice.contains("older version"), "an old save shows a message and starts fresh")

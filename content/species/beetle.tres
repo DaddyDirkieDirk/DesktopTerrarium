@@ -6,9 +6,8 @@
 script = ExtResource("1")
 id = "beetle"
 display_name = "Beetle"
-description = "A tiny armoured wanderer that loves moss. Naps at night."
+description = "A tiny armoured wanderer that loves wandering. Naps at night."
 hint = ""
-kind = 1
 shape = "beetle"
 color = Color(0.45, 0.28, 0.18, 1)
 accent = Color(0.9, 0.7, 0.3, 1)
@@ -17,4 +16,4 @@ sort_order = 0
 spawn_weight = 1.0
 speed = 30.0
 night_active = false
-attracted_to = "moss"
+attracted_to = ""
