@@ -1,18 +1,12 @@
-class_name HomePanel
+class_name DebugPanel
 extends PanelContainer
-## The home building's panel: what stands now, the construction progress, and the choices for what to
-## build next (each with its requirements and cost). A debug section (F10) skips time, completes the
-## current build, sets any stage, grants fish and resets the building. Built in code like the rest of
-## the HUD; the HUD gives it the panel style.
+## The debug panel (F10 only; in exported builds F10 does nothing unless the "debug_panel" feature tag is set, see allowed()).
+## Skips time, sets the building stage, grants money and stock, spawns residents and visitors, places and clears worksites, weeds and
+## litter, and shows the claim and economy numbers. There is NO other way to open it (not from a building). It is not in the
+## player-facing UI: the book (book_panel.gd) is. Built in code; the HUD gives it the panel style.
 
-var _title: Label
-var _desc: Label
-var _status: Label
-var _bar: ProgressBar
-var _options: VBoxContainer
 var _debug_box: VBoxContainer
 var _stage_pick: OptionButton
-var _debug_btn: Button
 var _appeal_label: Label
 var _economy_label: Label
 var _shop_label: Label
@@ -21,6 +15,12 @@ var _visitor_pick: OptionButton
 var _visitor_label: Label
 var _sleep_pick: OptionButton
 var _sleep_pick_key := ""
+var _tick: Timer
+
+
+## F10 works in the editor and in debug builds; an exported release build needs the custom feature tag "debug_panel".
+static func allowed() -> bool:
+	return OS.is_debug_build() or OS.has_feature("debug_panel")
 
 
 func setup(panel_style: StyleBox) -> void:
@@ -36,50 +36,31 @@ func setup(panel_style: StyleBox) -> void:
 	add_child(col)
 	var head := HBoxContainer.new()
 	col.add_child(head)
-	_title = Label.new()
-	_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_title.add_theme_font_size_override("font_size", 20)
-	head.add_child(_title)
-	_debug_btn = Button.new()
-	_debug_btn.text = "Debug (F10)"
-	_debug_btn.toggle_mode = true
-	_debug_btn.toggled.connect(func(on: bool) -> void: _debug_box.visible = on)
-	head.add_child(_debug_btn)
+	var title := Label.new()
+	title.text = "Debug (F10)"
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title.add_theme_font_size_override("font_size", 20)
+	head.add_child(title)
 	var close := Button.new()
 	close.text = "Close"
 	close.pressed.connect(func() -> void: visible = false)
 	head.add_child(close)
-
-	_desc = Label.new()
-	_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_desc.custom_minimum_size = Vector2.ZERO
-	_desc.modulate = Color(1, 1, 1, 0.8)
-	col.add_child(_desc)
-	_status = Label.new()
-	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_status.custom_minimum_size = Vector2.ZERO
-	col.add_child(_status)
-	_bar = ProgressBar.new()
-	_bar.max_value = 1.0
-	_bar.step = 0.001
-	_bar.custom_minimum_size = Vector2(0, 18)
-	col.add_child(_bar)
-	_options = VBoxContainer.new()
-	_options.add_theme_constant_override("separation", 6)
-	col.add_child(_options)
 	_build_debug(col)
+	_debug_box.visible = true
 
+	# Only while open: the numbers refresh on these signals and every two seconds.
+	_tick = Timer.new()
+	_tick.wait_time = 2.0
+	_tick.timeout.connect(_refresh)
+	add_child(_tick)
 	Home.changed.connect(_refresh)
 	Economy.changed.connect(_refresh)
-	Home.completed.connect(func(_id: String) -> void: _refresh())
-	visibility_changed.connect(_refresh)
-	# While open, the progress and the requirement counts refresh every few seconds.
-	var t := Timer.new()
-	t.wait_time = 2.0
-	t.autostart = true
-	t.timeout.connect(_refresh)
-	add_child(t)
-	_refresh()
+	visibility_changed.connect(func() -> void:
+		if visible:
+			_tick.start()
+		else:
+			_tick.stop()
+		_refresh())
 
 
 func _build_debug(col: VBoxContainer) -> void:
@@ -417,8 +398,8 @@ func _build_weed_debug() -> void:
 	_weed_timer.wait_time = 1.0
 	_weed_timer.timeout.connect(_update_weed_label)
 	add_child(_weed_timer)
-	_debug_btn.toggled.connect(func(on: bool) -> void:
-		if on:
+	visibility_changed.connect(func() -> void:
+		if visible:
 			_weed_timer.start()
 			_update_weed_label()
 		else:
@@ -522,9 +503,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	var k := event as InputEventKey
 	if k == null or not k.pressed or k.echo:
 		return
-	if k.keycode == KEY_F10:
-		visible = true
-		_debug_btn.button_pressed = not _debug_btn.button_pressed
+	if k.keycode == KEY_F10 and allowed():
+		visible = not visible
 	elif k.keycode == KEY_ESCAPE and visible:
 		visible = false
 
@@ -566,56 +546,6 @@ func _refresh() -> void:
 	_update_sleep_pick()
 	_update_visitor_sheets()
 	_update_shop()
-	var cur := Home.current()
-	_title.text = str(cur.get("name", "Home"))
-	var perks := "Houses %d (you have %d). Store holds %d, carry +%d each." % [Home.resident_cap(), Residents.members.size(), int(cur.get("storage_cap", 0)), Home.carry_bonus()]
-	_desc.text = (str(cur.get("description", "")) + "\n" + perks).strip_edges()
-	if Home.building != "":
-		var b := Home.stage_data(Home.building)
-		_status.text = "Building: %s - %s left (counts real play time)" % [b["name"], _hours_text(Home.remaining_seconds())]
-		_bar.visible = true
-		_bar.value = Home.fraction()
-	else:
-		_bar.visible = false
-		_status.text = "Nothing is being built." if not Home.options().is_empty() else "Fully built. Nothing more to add here yet."
-	for c in _options.get_children():
-		c.queue_free()
-	for id in Home.options():
-		_options.add_child(_option_row(id))
-
-
-func _option_row(id: String) -> Control:
-	var d := Home.stage_data(id)
-	var box := VBoxContainer.new()
-	var name_l := Label.new()
-	name_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	name_l.text = "%s - %s (you have %s), %s" % [d["name"], Home.cost_text(int(d["cost"])), Economy.money_text(Economy.money), _hours_text(float(d["build_hours"]) * 3600.0)]
-	box.add_child(name_l)
-	var info := Label.new()
-	info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	info.custom_minimum_size = Vector2.ZERO
-	info.modulate = Color(1, 1, 1, 0.7)
-	var perk := Home.perk_text(id)
-	info.text = d["description"] + ("\nGives: " + perk + "." if perk != "" else "")
-	box.add_child(info)
-	var reqs := PackedStringArray()
-	for r in Home.requirement_status(id):
-		reqs.append(("[x] " if r["ok"] else "[ ] ") + Home.requirement_text(r))
-	if not Economy.can_afford(int(d["cost"])):
-		reqs.append("[ ] need %s" % Home.cost_text(int(d["cost"])))
-	if not reqs.is_empty():
-		var rl := Label.new()
-		rl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		rl.text = "   ".join(reqs)
-		box.add_child(rl)
-	var btn := Button.new()
-	btn.text = "Build"
-	btn.disabled = not Home.can_start(id)
-	if btn.disabled:
-		btn.tooltip_text = "\n".join(Home.blockers(id))
-	btn.pressed.connect(func() -> void: Home.start(id))
-	box.add_child(btn)
-	return box
 
 
 ## The visitor-sheet drop-down (filled once from residents.json) and the free-sheet text.

@@ -501,3 +501,19 @@ Without art, the plate (brown soil, furrows once tilled) and the crops (blades, 
 - **F3**: tiles, stand tiles and occupancy (existing). **F7**: the click-through window shape (green polygon, yellow object
   rectangles, rebuild count, age and cost in microseconds). Use it after changing a canvas size: if art reaches outside the green
   line it will be cut off and not clickable on the desktop (see JOBS_GUIDE.md, "The click-through window shape").
+
+
+## UI: THE BOOK (placeholder art)
+
+The only player-facing panel is the book. It is drawn in GAME pixels (the window is always 400x336 game pixels, magnified by a whole number), nearest-neighbour, so every file below is pixel-exact. Size and content are data: `content/ui/book.json`. Placeholders are drawn by `tools/make_ui_placeholders.gd`; replace any file with your own art of the SAME size and nothing else changes.
+
+| File (res://art/ui) | Size | Notes |
+| --- | --- | --- |
+| `book_panel.png` | 48x48 | 9-slice, 8 px corners; the book is 248x200 game pixels |
+| `book_button.png`, `book_button_pressed.png` | 24x16 | 9-slice, 4 px corners |
+| `bookmark_tab.png` | 24x16 | one tab per built building, down the left edge |
+| `book_icon_<building>.png` | 16x16 | the icon on that tab (`book_icon_main.png` exists) |
+| `book_arrow_left.png`, `book_arrow_right.png` | 8x8 | page turning |
+| `coin.png` | 8x8 | beside the money number |
+
+Font: Pixelify Sans (SIL Open Font License, copy in `art/ui/fonts/OFL.txt`), 12 game pixels (`font_size` in book.json; the book size is `panel`). The money number sits in the book header as a placeholder: `money.slot` in book.json moves it (`header_right` or `footer_left`).

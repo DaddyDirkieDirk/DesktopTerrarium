@@ -156,8 +156,7 @@ Later obstacles (plant pots, decorations) go through `IslandMap.can_block` and `
 ## The home building
 
 `content/building/home.json` defines it; no code changes are needed to edit it (the file has a `_readme`). The `Home` autoload
-(`scripts/autoload/home.gd`) holds the state and the rules; `HomeBuilding` (`scripts/home_building.gd`) draws it; `HomePanel`
-(`scripts/ui/home_panel.gd`) is the panel opened by clicking the building.
+(`scripts/autoload/home.gd`) holds the state and the rules; `HomeBuilding` (`scripts/home_building.gd`) draws it; the book (`BookPanel`, `scripts/ui/book_panel.gd`, content in `content/ui/book.json`) is what opens when the building is clicked.
 
 - **Stages** form a graph: each stage lists `next` (what it can grow into, so the tree branches; the player picks one), `requires`
   (counts the island must have: `weeds`, `creatures`, `residents`), `cost` (money, spent when construction starts),

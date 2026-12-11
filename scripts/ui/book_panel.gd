@@ -1,0 +1,485 @@
+class_name BookPanel
+extends Control
+## THE BOOK: the one small panel for everything the player decides. A fixed size in GAME pixels (content/ui/book.json), magnified
+## by the window scale like the island, so it is pixel-perfect and fits at every scale. A bookmark per BUILT building down its
+## left edge, a few pages per chapter turned with the arrows, the money (a placeholder spot) in the header.
+##
+## Cost while closed: nothing. The panel is NOT in the scene tree, no signal is connected, no timer runs. Everything updates from
+## signals (coalesced into one repaint) while it is open; no _process anywhere. See ART_GUIDE.md (UI) and content/ui/book.json.
+
+signal opened
+signal closed
+
+const TAB_W := 20  # the bookmark strip left of the panel, game px
+const PAD := 8  # the 9-slice margin of the panel art
+var _cw := 232  # width the page content may use: the panel minus padding and the scroll bar (set from the panel size)
+
+var cfg := {}
+var chapter := "main"
+var page := 0
+## Set by the HUD: add_child / remove_child target while opening and closing.
+var host: CanvasLayer
+
+var _panel: NinePatchRect
+var _title: Label
+var _header: HBoxContainer
+var _footer: HBoxContainer
+var _tabs: Control
+var _scroll: ScrollContainer
+var _body: VBoxContainer
+var _page_label: Label
+var _left: TextureButton
+var _right: TextureButton
+var _money := MoneyDisplay.new()
+var _refresh_timer: Timer  # coalesces signals into one repaint; also the slow tick for the construction bar
+var _confirming := ""  # resident id whose "Ask to leave" waits for a second click
+var _swap := ""  # "", "pick" (who moves out?), "confirm"
+var _swap_leaver: Person
+
+
+func _init() -> void:
+	var f := FileAccess.get_file_as_string("res://content/ui/book.json")
+	var parsed: Variant = JSON.parse_string(f)
+	cfg = parsed if parsed is Dictionary else {}
+	var ps: Array = cfg.get("panel", [176, 128])
+	var panel_size := Vector2(float(ps[0]), float(ps[1]))
+	_cw = int(panel_size.x) - 2 * (PAD - 2) - 4
+	theme = BookTheme.make(int(cfg.get("font_size", 8)))
+	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	size = Vector2(TAB_W + panel_size.x, panel_size.y)
+	custom_minimum_size = size
+	position = ((Tuning.WINDOW_SIZE - size) * 0.5).floor()
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	_tabs = Control.new()
+	_tabs.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_tabs)
+	_panel = NinePatchRect.new()
+	_panel.texture = BookTheme.tex("book_panel")
+	for side in ["left", "right", "top", "bottom"]:
+		_panel.set("patch_margin_" + side, PAD)
+	_panel.position = Vector2(TAB_W, 0)
+	_panel.size = panel_size
+	_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(_panel)
+	var margin := MarginContainer.new()
+	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	for side in ["left", "right", "top", "bottom"]:
+		margin.add_theme_constant_override("margin_" + side, PAD - 2)
+	margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_panel.add_child(margin)
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 2)
+	margin.add_child(col)
+
+	_header = HBoxContainer.new()
+	col.add_child(_header)
+	_title = Label.new()
+	_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_title.clip_text = true
+	_header.add_child(_title)
+	var mc: Dictionary = cfg.get("money", {})
+	_money.configure(mc)
+	var close_btn := Button.new()
+	close_btn.text = "x"
+	close_btn.custom_minimum_size = Vector2(10, 10)
+	close_btn.pressed.connect(close)
+
+	_scroll = ScrollContainer.new()
+	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	col.add_child(_scroll)
+	_body = VBoxContainer.new()
+	_body.custom_minimum_size = Vector2(_cw, 0)
+	_scroll.add_child(_body)
+
+	_footer = HBoxContainer.new()
+	col.add_child(_footer)
+	_left = _arrow("book_arrow_left", -1)
+	_page_label = Label.new()
+	_page_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_page_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_right = _arrow("book_arrow_right", 1)
+	_footer.add_child(_left)
+	_footer.add_child(_page_label)
+	_footer.add_child(_right)
+	# The money component goes where the data says (header_right or footer_left); the close button ends the header.
+	match str(mc.get("slot", "header_right")):
+		"footer_left":
+			_footer.add_child(_money)
+			_footer.move_child(_money, 0)
+		_:
+			_header.add_child(_money)
+	_header.add_child(close_btn)
+
+	_refresh_timer = Timer.new()
+	_refresh_timer.one_shot = true
+	_refresh_timer.wait_time = 0.25
+	_refresh_timer.timeout.connect(_rebuild)
+	add_child(_refresh_timer)
+
+
+func _arrow(tex_name: String, dir: int) -> TextureButton:
+	var b := TextureButton.new()
+	b.texture_normal = BookTheme.tex(tex_name)
+	b.custom_minimum_size = Vector2(8, 8)
+	b.pressed.connect(func() -> void: turn(dir))
+	return b
+
+
+# ------------------------------------------------------------------ open, close, chapters, pages
+
+func is_open() -> bool:
+	return is_inside_tree()
+
+
+## The area the book occupies, in game pixels (for the click-through shape and for "is the mouse over the book").
+func screen_rect() -> Rect2:
+	return Rect2(position, size)
+
+
+## The chapters that exist now: one per BUILT building, in build order. The main building is always there.
+func chapters() -> Array[String]:
+	var out: Array[String] = ["main"]
+	return out
+
+
+func _pages() -> Array:
+	return (cfg.get("chapters", {}).get(chapter, {}) as Dictionary).get("pages", [])
+
+
+## Open the book on a chapter (and a page id, e.g. "residents"). Already open: just switch.
+func open(chapter_id := "main", page_id := "") -> void:
+	if not (cfg.get("chapters", {}) as Dictionary).has(chapter_id):
+		chapter_id = "main"
+	chapter = chapter_id
+	page = 0
+	var pages := _pages()
+	for i in pages.size():
+		if str(pages[i]["id"]) == page_id:
+			page = i
+	_swap = ""
+	_confirming = ""
+	if not is_inside_tree():
+		if host == null:
+			return
+		host.add_child(self)
+		_connect_signals(true)
+		opened.emit()
+	_rebuild()
+
+
+func close() -> void:
+	if not is_inside_tree():
+		return
+	_connect_signals(false)
+	_refresh_timer.stop()
+	host.remove_child(self)
+	for c in _body.get_children():
+		c.queue_free()
+	closed.emit()
+
+
+func toggle(chapter_id := "main", page_id := "") -> void:
+	if is_open() and (page_id == "" or str(_pages()[page]["id"]) == page_id):
+		close()
+	else:
+		open(chapter_id, page_id)
+
+
+func turn(dir: int) -> void:
+	var n := _pages().size()
+	if n == 0:
+		return
+	page = clampi(page + dir, 0, n - 1)
+	_swap = ""
+	_confirming = ""
+	_rebuild()
+
+
+func _connect_signals(on: bool) -> void:
+	for sig: Signal in [Home.changed, Economy.changed, Residents.changed, Visits.changed]:
+		if on and not sig.is_connected(_soon):
+			sig.connect(_soon)
+		elif not on and sig.is_connected(_soon):
+			sig.disconnect(_soon)
+
+
+## Something the open page shows changed: repaint once, a quarter of a second from now (many signals, one rebuild).
+func _soon() -> void:
+	if is_inside_tree() and _refresh_timer.is_stopped():
+		_refresh_timer.start(0.25)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not is_inside_tree():
+		return
+	var k := event as InputEventKey
+	if k != null and k.pressed and not k.echo and k.keycode == KEY_ESCAPE:
+		close()
+		get_viewport().set_input_as_handled()
+
+
+# ------------------------------------------------------------------ building the page
+
+func _rebuild() -> void:
+	if not is_inside_tree():
+		return
+	var keep := _scroll.scroll_vertical
+	for c in _body.get_children():
+		_body.remove_child(c)
+		c.queue_free()
+	_rebuild_tabs()
+	var pages := _pages()
+	var pid := str(pages[page]["id"]) if page < pages.size() else ""
+	var cname := str((cfg["chapters"][chapter] as Dictionary).get("name", chapter))
+	_title.text = "%s: %s" % [cname, str(pages[page]["name"]) if page < pages.size() else ""]
+	_page_label.text = "%d / %d" % [page + 1, maxi(1, pages.size())]
+	_left.disabled = page <= 0
+	_right.disabled = page >= pages.size() - 1
+	_left.modulate.a = 0.35 if _left.disabled else 1.0
+	_right.modulate.a = 0.35 if _right.disabled else 1.0
+	match pid:
+		"home":
+			_page_home()
+		"residents":
+			_page_residents()
+		"build":
+			_page_build()
+	_restore_scroll.call_deferred(keep)
+	# While the main building is under construction the progress bar needs a slow tick (the one timer, only while open).
+	if Home.building != "" and pid == "home":
+		_refresh_timer.start(2.0)
+
+
+func _restore_scroll(v: int) -> void:
+	if is_inside_tree():
+		_scroll.scroll_vertical = v
+
+
+func _rebuild_tabs() -> void:
+	for c in _tabs.get_children():
+		_tabs.remove_child(c)
+		c.queue_free()
+	var y := 6
+	for id in chapters():
+		var ch: Dictionary = cfg["chapters"][id]
+		var b := TextureButton.new()
+		b.texture_normal = BookTheme.tex("bookmark_tab")
+		b.position = Vector2(0 if id == chapter else 2, y)
+		b.size = Vector2(24, 16)
+		b.modulate = Color.WHITE if id == chapter else Color(0.8, 0.8, 0.8)
+		b.tooltip_text = str(ch.get("name", id))
+		b.pressed.connect(func() -> void: open(id))
+		var icon := TextureRect.new()
+		icon.texture = BookTheme.tex(str(ch.get("icon", "")))
+		icon.position = Vector2(1, 0)
+		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b.add_child(icon)
+		_tabs.add_child(b)
+		y += 18
+
+
+# ------------------------------------------------------------------ little builders
+
+func _text(text: String, soft := false, color := Color.TRANSPARENT) -> Label:
+	var l := Label.new()
+	l.text = text
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.custom_minimum_size = Vector2(_cw, 0)
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	if soft:
+		l.add_theme_color_override("font_color", BookTheme.INK_SOFT)
+	if color != Color.TRANSPARENT:
+		l.add_theme_color_override("font_color", color)
+	_body.add_child(l)
+	return l
+
+
+func _button(text: String, cb: Callable, parent: Node = null, disabled := false, tip := "") -> Button:
+	var b := Button.new()
+	b.text = text
+	b.disabled = disabled
+	b.tooltip_text = tip
+	b.pressed.connect(cb)
+	(parent if parent != null else _body).add_child(b)
+	return b
+
+
+func _gap(px := 3) -> void:
+	var c := Control.new()
+	c.custom_minimum_size = Vector2(0, px)
+	_body.add_child(c)
+
+
+static func _hours_text(seconds: float) -> String:
+	var m := int(ceil(seconds / 60.0))
+	if m >= 60:
+		return "%d h %02d min" % [m / 60, m % 60]
+	return "%d min" % m
+
+
+# ------------------------------------------------------------------ page: Home
+
+func _page_home() -> void:
+	var cur := Home.current()
+	_text(str(cur.get("name", "Home")))
+	_text(str(cur.get("description", "")), true)
+	_text("Houses %d (you have %d). Carry +%d each." % [Home.resident_cap(), Residents.members.size(), Home.carry_bonus()], true)
+	_text("Stock: %d / %d %s" % [Economy.stock, Economy.capacity(), Tuning.UNIT_NAME])
+	_gap()
+	if Home.building != "":
+		var b := Home.stage_data(Home.building)
+		_text("Building: %s - %s left (counts real play time)" % [b["name"], _hours_text(Home.remaining_seconds())])
+		var bar := ProgressBar.new()
+		bar.max_value = 1.0
+		bar.step = 0.001
+		bar.value = Home.fraction()
+		bar.show_percentage = false
+		bar.custom_minimum_size = Vector2(_cw, 6)
+		_body.add_child(bar)
+	else:
+		_text("Nothing is being built." if not Home.options().is_empty() else "Fully built. Nothing more to add here yet.")
+	for id in Home.options():
+		_gap(4)
+		_option(id)
+
+
+func _option(id: String) -> void:
+	var d := Home.stage_data(id)
+	_text("%s - %s, %s" % [d["name"], Home.cost_text(int(d["cost"])), _hours_text(float(d["build_hours"]) * 3600.0)])
+	var perk := Home.perk_text(id)
+	_text(str(d["description"]) + ("\nGives: " + perk + "." if perk != "" else ""), true)
+	for r in Home.requirement_status(id):
+		_text(("[x] " if r["ok"] else "[ ] ") + Home.requirement_text(r), false, BookTheme.GOOD if r["ok"] else BookTheme.BAD)
+	if not Economy.can_afford(int(d["cost"])):
+		_text("[ ] need %s" % Home.cost_text(int(d["cost"])), false, BookTheme.BAD)
+	_button("Build", func() -> void: Home.start(id), null, not Home.can_start(id), "\n".join(Home.blockers(id)))
+
+
+# ------------------------------------------------------------------ page: Residents (and arrivals)
+
+func _page_residents() -> void:
+	var full := Residents.is_full()
+	_text("Residents: %d of %d%s" % [Residents.members.size(), Home.resident_cap(), " (full)" if full else ""])
+	var cand: Person = Visits.candidate_node
+	if cand != null and is_instance_valid(cand):
+		_gap()
+		_card(cand, full)
+	_gap(4)
+	for m in Residents.members:
+		if is_instance_valid(m):
+			_resident_row(m)
+
+
+## Someone waiting at the dock: their card with Invite and Decline (and, when the island is full, who moves out).
+func _card(cand: Person, full: bool) -> void:
+	_text("Arrival", false, BookTheme.GOOD)
+	var row := HBoxContainer.new()
+	_body.add_child(row)
+	var portrait := CharacterPortrait.new(1)
+	portrait.show_person(cand.archetype)
+	row.add_child(portrait)
+	var col := VBoxContainer.new()
+	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(col)
+	var e := Residents.archetype(cand.archetype)
+	for line in ["%s, %s" % [cand.display_name, cand.kind_label()], "Job: " + Residents.job_summary(cand.archetype), str(e.get("description", "")),
+			"Favourites: " + Residents.favourites_text(cand.archetype)]:
+		var l := Label.new()
+		l.text = line
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		l.custom_minimum_size = Vector2(_cw - 20, 0)
+		col.add_child(l)
+	var note := Worksites.no_space_note(cand.archetype)
+	if note != "":
+		_text(note, true)
+	if _swap == "pick":
+		_text("Who should move out?", false, BookTheme.BAD)
+		for p in Residents.people():
+			if Residents.can_leave(p):
+				_button("%s the %s" % [p.display_name, p.kind_label().to_lower()], func() -> void:
+					_swap = "confirm"
+					_swap_leaver = p
+					_rebuild())
+		_button("Back", func() -> void:
+			_swap = ""
+			_rebuild())
+	elif _swap == "confirm" and is_instance_valid(_swap_leaver):
+		_text("%s will leave right away and %s moves in. Sure?" % [_swap_leaver.display_name, cand.display_name], false, BookTheme.BAD)
+		var yn := HBoxContainer.new()
+		_body.add_child(yn)
+		_button("Yes, swap", func() -> void:
+			if is_instance_valid(_swap_leaver) and Visits.accept_candidate(_swap_leaver):
+				_swap = ""
+			_rebuild(), yn)
+		_button("Back", func() -> void:
+			_swap = "pick"
+			_rebuild(), yn)
+	else:
+		var br := HBoxContainer.new()
+		_body.add_child(br)
+		_button("Invite (someone moves out)" if full else "Invite", func() -> void:
+			if full:
+				_swap = "pick"
+				_rebuild()
+			else:
+				Visits.accept_candidate(), br)
+		_button("Decline", func() -> void: Visits.dismiss_candidate(), br)
+
+
+func _resident_row(m: Resident) -> void:
+	var row := HBoxContainer.new()
+	_body.add_child(row)
+	var portrait := CharacterPortrait.new(1)
+	portrait.show_person(m.archetype)
+	portrait.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	row.add_child(portrait)
+	var col := VBoxContainer.new()
+	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(col)
+	var e := Residents.archetype(m.archetype)
+	var status := (m as Person).status_text().get_slice(": ", 1)
+	var lines := ["%s the %s" % [m.display_name, m.kind_label().to_lower()], str(e.get("description", "")),
+		"Favourites: " + Residents.favourites_text(m.archetype), status]
+	for i in lines.size():
+		var l := Label.new()
+		l.text = lines[i]
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		l.custom_minimum_size = Vector2(_cw - 20, 0)
+		if i > 0:
+			l.add_theme_color_override("font_color", BookTheme.INK_SOFT)
+		col.add_child(l)
+	var br := HBoxContainer.new()
+	col.add_child(br)
+	_button("Find", func() -> void:
+		if is_instance_valid(m):
+			m.react(), br)
+	if m is Person and Residents.can_leave(m as Person):
+		var p := m as Person
+		if p.asked_to_leave:
+			_button("Stay", func() -> void: Residents.cancel_leave(p), br, false, "Leaving on the evening bus. Click to let them stay.")
+		elif _confirming == p.resident_id:
+			_button("Sure?", func() -> void:
+				_confirming = ""
+				Residents.ask_to_leave(p), br, false, "They will move out when the evening bus arrives.")
+		else:
+			_button("Ask to leave", func() -> void:
+				_confirming = p.resident_id
+				_rebuild(), br)
+	_gap(3)
+
+
+# ------------------------------------------------------------------ page: Build
+
+func _page_build() -> void:
+	_text("Buildings you can add to the island.", true)
+	for entry in cfg.get("build_list", []):
+		_gap(3)
+		var cost := int(entry.get("cost", 0))
+		_text("%s - %s" % [entry.get("name", entry["id"]), "free" if cost <= 0 else Home.cost_text(cost)])
+		_text(str(entry.get("note", "")), true)
+		if str(entry.get("requires", "")) != "":
+			_text("Needs: " + str(entry["requires"]), true)
+		var enabled := bool(entry.get("enabled", false))
+		_button("Place", func() -> void: pass, null, not enabled, "" if enabled else "Not available yet.")

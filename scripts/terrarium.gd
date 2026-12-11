@@ -15,8 +15,10 @@ signal manual_placement_changed
 signal layout_changed
 ## The player clicked the home building.
 signal home_clicked
+## Called on a click that is not on the UI (the HUD closes the open book with it).
+var ui_outside_click := Callable()
+var _home_hover := false
 ## The shop window was clicked: the HUD shows the stock readout.
-signal shop_clicked
 
 const GRID := Tuning.GRID
 const TILE := Tuning.TILE
@@ -707,6 +709,8 @@ func _input(event: InputEvent) -> void:
 	if mb.pressed:
 		if _over_ui(mb.position):
 			return
+		if ui_outside_click.is_valid():
+			ui_outside_click.call()
 		# The waiting candidate (and his "!") beats everything else under the cursor, buildings and animals included.
 		var waiting: Person = Visits.candidate_node
 		if held == null and waiting != null and is_instance_valid(waiting) and waiting.hit_test(get_local_mouse_position()):
@@ -724,10 +728,6 @@ func _input(event: InputEvent) -> void:
 		var person: Person = Visits.hit_visitor(get_local_mouse_position()) if held == null else null
 		if person != null:
 			person.clicked()
-			return
-		if held == null and home_building != null and home_building.visible \
-				and home_building.shop_hit_test(get_local_mouse_position()):
-			shop_clicked.emit()
 			return
 		if held == null and home_building != null and home_building.visible \
 				and home_building.hit_test(get_local_mouse_position()):
@@ -879,6 +879,7 @@ func _spawn_one_creature() -> void:
 
 
 func _emit_info() -> void:
+	_update_home_hover()
 	hover_info.emit(_info_text())
 
 
@@ -894,9 +895,6 @@ func _info_text() -> String:
 	var who: Person = Visits.hit_visitor(get_local_mouse_position()) if not _over_ui(get_viewport().get_mouse_position()) else null
 	if who != null:
 		return who.status_text()
-	if home_building != null and home_building.visible and not _over_ui(get_viewport().get_mouse_position()) \
-			and home_building.shop_hit_test(get_local_mouse_position()):
-		return "Shop window. Click to see the stock."
 	if home_building != null and home_building.visible and not _over_ui(get_viewport().get_mouse_position()) \
 			and home_building.hit_test(get_local_mouse_position()):
 		return "%s. Click to open." % Home.current().get("name", "Home")
@@ -1286,3 +1284,14 @@ func debug_claim_conflict() -> String:
 		if is_instance_valid(res[0]):
 			res[0].debug_stand_near(c))
 	return "visitor goes to %s, then the resident wants it too" % [c]
+
+
+## A soft highlight on the main building while the mouse is over it (and no UI is). Runs on mouse movement only and touches the
+## building only when the answer changes, so an idle island does nothing.
+func _update_home_hover() -> void:
+	var on := held == null and home_building != null and home_building.visible \
+		and not _over_ui(get_viewport().get_mouse_position()) and home_building.hit_test(get_local_mouse_position())
+	if on != _home_hover:
+		_home_hover = on
+		if home_building != null:
+			home_building.set_hover(on)

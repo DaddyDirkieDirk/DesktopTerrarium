@@ -24,9 +24,11 @@ var _journal_panel: PanelContainer
 var _journal_title: Label
 var _journal_list: VBoxContainer
 var _panels: Array[Control] = []
-var _home_panel: HomePanel
-var _candidate_panel: CandidatePanel
-var _residents_panel: ResidentsPanel
+var _book_layer: CanvasLayer
+var _debug_panel: DebugPanel
+var _book: BookPanel
+## Told when the book opens or closes (the click-through shape follows it).
+signal book_changed
 
 
 func _ready() -> void:
@@ -39,7 +41,7 @@ func _ready() -> void:
 	_build_dock()
 	_build_toast()
 	_build_journal()
-	_build_home_panel()
+	_build_panels()
 	Journal.changed.connect(_on_journal_changed)
 	Economy.money_changed.connect(_on_money_changed)
 	TimeSystem.speed_changed.connect(_on_time_changed)
@@ -70,8 +72,8 @@ func setup(t: Terrarium) -> void:
 	_place_dock()
 	t.layout_changed.connect(_place_dock)
 	t.home_clicked.connect(open_home)
-	t.shop_clicked.connect(func() -> void:
-		show_toast("Shop: %d of %d %s in stock." % [Economy.stock, Economy.capacity(), Tuning.UNIT_NAME]))
+	t.ui_outside_click = _on_outside_click
+	Visits.candidate_clicked.connect(func(_v: Person) -> void: _book.open("main", "residents"))
 	_refresh_tool_buttons()
 	_apply_manual_visibility()
 
@@ -101,6 +103,8 @@ func _to_canvas(r: Rect2) -> Rect2:
 
 
 func is_over_ui(p: Vector2) -> bool:
+	if _book.is_open() and _book.screen_rect().has_point(p):
+		return true
 	for c in _panels:
 		if c.visible and _to_canvas(c.get_global_rect()).has_point(p):
 			return true
@@ -154,6 +158,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		return
 	if k.keycode == KEY_J:
 		_journal_panel.visible = not _journal_panel.visible
+	elif k.keycode == KEY_R:
+		_book.toggle("main", "residents")
 	elif k.keycode == KEY_ESCAPE and _journal_panel.visible:
 		_journal_panel.visible = false
 
@@ -225,7 +231,7 @@ func _build_dock() -> void:
 	sys.add_child(journal_btn)
 	var residents_btn := Button.new()
 	residents_btn.text = "Residents (R)"
-	residents_btn.pressed.connect(func() -> void: _residents_panel.visible = not _residents_panel.visible)
+	residents_btn.pressed.connect(func() -> void: _book.toggle("main", "residents"))
 	sys.add_child(residents_btn)
 	var save_btn := Button.new()
 	save_btn.text = "Save"
@@ -504,33 +510,43 @@ func _fit_dock_later() -> void:
 
 # ---------------------------------------------------------------- home building panel
 
-func _build_home_panel() -> void:
-	_home_panel = HomePanel.new()
-	_root.add_child(_home_panel)
-	_home_panel.setup(_panel_box())
-	PanelFit.wrap(_home_panel, 430)
-	_panels.append(_home_panel)
-	_candidate_panel = CandidatePanel.new()
-	_root.add_child(_candidate_panel)
-	_candidate_panel.setup(_panel_box())
-	PanelFit.wrap(_candidate_panel, 360)
-	_panels.append(_candidate_panel)
-	_residents_panel = ResidentsPanel.new()
-	_root.add_child(_residents_panel)
-	_residents_panel.setup(_panel_box())
-	PanelFit.wrap(_residents_panel, 460)
-	_panels.append(_residents_panel)
+func _build_panels() -> void:
+	_debug_panel = DebugPanel.new()
+	_root.add_child(_debug_panel)
+	_debug_panel.setup(_panel_box())
+	PanelFit.wrap(_debug_panel, 430)
+	_panels.append(_debug_panel)
+	# The book lives in its own layer at game-pixel scale (NOT the real-pixel HUD): it is magnified like the island, so it is
+	# pixel-perfect at every window scale. It is only in the tree while open.
+	_book_layer = CanvasLayer.new()
+	_book_layer.layer = 6
+	add_child(_book_layer)
+	_book = BookPanel.new()
+	_book.host = _book_layer
+	_book.opened.connect(func() -> void: book_changed.emit())
+	_book.closed.connect(func() -> void: book_changed.emit())
 	Home.completed.connect(func(id: String) -> void:
 		show_toast("%s is finished!" % Home.stage_data(id).get("name", id), 5.0))
 
 
 ## True while a big panel is open (the whole window is then clickable, not only the island).
 func is_modal_open() -> bool:
-	return _journal_panel.visible or _home_panel.visible or _candidate_panel.visible or _residents_panel.visible
+	return _journal_panel.visible or _debug_panel.visible
 
 
 func open_home() -> void:
-	_home_panel.visible = true
+	_book.open("main", "home")
+
+
+## The book's area in game pixels while it is open (empty otherwise): part of the click-through shape.
+func book_rect() -> Rect2:
+	return _book.screen_rect() if _book.is_open() else Rect2()
+
+
+## A click on the island while the book is open closes it (the click itself still counts, so another building opens its own chapter).
+func _on_outside_click() -> void:
+	if _book.is_open():
+		_book.close()
 
 
 ## Hangs the dock under the rock tip, but never lower than the window allows: in a small window it moves up over the island

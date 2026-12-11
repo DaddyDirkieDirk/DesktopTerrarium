@@ -40,6 +40,7 @@ func setup(t: Terrarium, h: Node, bg: CanvasItem) -> void:
 	# The shape is rebuilt only on events: a worksite placed or removed changes which canvases must stay visible.
 	Worksites.placed.connect(func(_w: Worksite) -> void: terrarium.hull_changed())
 	Worksites.removed.connect(func(_w: Worksite) -> void: terrarium.hull_changed())
+	h.book_changed.connect(_update_passthrough)  # the book opened or closed: its rectangle joins or leaves the shape right away
 	Settings.changed.connect(apply_window_scale)
 	apply_window_scale()
 	var timer := Timer.new()
@@ -128,7 +129,8 @@ func _update_passthrough() -> void:
 		return
 	var journal_open: bool = hud.is_modal_open()
 	var dock: Rect2 = hud.dock_rect()
-	var inputs := [journal_open, dock, terrarium.layout_version]
+	var book: Rect2 = hud.book_rect()
+	var inputs := [journal_open, dock, terrarium.layout_version, book]
 	if inputs == _last_inputs:
 		return
 	_last_inputs = inputs
@@ -163,6 +165,13 @@ func _interactive_polygon(dock: Rect2) -> PackedVector2Array:
 		if merged_r.size() == 1:
 			pts = merged_r[0]
 			rect_count += 1
+	# The open book (with its bookmarks) is clickable too, even where it sticks out past the island.
+	var book: Rect2 = hud.book_rect()
+	if book.size.x > 0.0:
+		var book_poly := PackedVector2Array([book.position, Vector2(book.end.x, book.position.y), book.end, Vector2(book.position.x, book.end.y)])
+		var merged_b := Geometry2D.merge_polygons(pts, book_poly)
+		if merged_b.size() == 1:
+			pts = merged_b[0]
 	if dock.size.x > 0.0:
 		var dock_poly := PackedVector2Array([
 			dock.position, Vector2(dock.end.x, dock.position.y), dock.end, Vector2(dock.position.x, dock.end.y)])

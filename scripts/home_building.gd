@@ -313,3 +313,8 @@ func shop_hit_test(local_pos: Vector2) -> bool:
 	var r := Rect2(Vector2(minf(ce[0].x, ce[1].x) - 4.0 * k, minf(ce[0].y, ce[1].y) - 20.0 * k),
 		Vector2(absf(ce[1].x - ce[0].x) + 6.0 * k, 24.0 * k))
 	return r.has_point(local_pos - position)
+
+
+## Hover highlight (the mouse is over the building: clicking opens the book). A tint, no redraw.
+func set_hover(on: bool) -> void:
+	modulate = Color(1.2, 1.15, 1.05) if on else Color.WHITE
