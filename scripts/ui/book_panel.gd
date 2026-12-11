@@ -32,6 +32,9 @@ var _body: VBoxContainer
 var _page_label: Label
 var _left: TextureButton
 var _right: TextureButton
+var _pulse_on := false  ## a hint wants the way to the stall highlighted: the right arrow, then the Place button
+var _pulse_tween: Tween
+var _stall_place_btn: Button
 var _money := MoneyDisplay.new()
 var _refresh_timer: Timer  # coalesces signals into one repaint; also the slow tick for the construction bar
 var _confirming := ""  # resident id whose "Ask to leave" waits for a second click
@@ -172,6 +175,7 @@ func open(chapter_id := "main", page_id := "") -> void:
 		host.add_child(self)
 		_connect_signals(true)
 		opened.emit()
+		Hints.fire("book_open")
 	_rebuild()
 
 
@@ -261,6 +265,7 @@ func _rebuild() -> void:
 		"island":
 			_page_island()
 	_restore_scroll.call_deferred(keep)
+	_apply_pulse()
 	# While the main building is under construction the progress bar needs a slow tick (the one timer, only while open).
 	if Home.building != "" and pid == "home":
 		_refresh_timer.start(2.0)
@@ -554,10 +559,13 @@ func _page_build() -> void:
 		elif str(entry["id"]) == "workshop" and Workshop.exists():
 			_text("Built.", true, BookTheme.GOOD)
 		else:
-			_button("Place", func() -> void: _place(str(entry["id"])), null, not enabled or terrarium == null, "" if enabled else "Not available yet.")
+			var pb := _button("Place", func() -> void: _place(str(entry["id"])), null, not enabled or terrarium == null, "" if enabled else "Not available yet.")
+			if str(entry["id"]) == "market_stall":
+				_stall_place_btn = pb
 
 
 func _place(id: String) -> void:
+	Hints.target_clicked("book_build")
 	if terrarium != null and terrarium.placement != null:
 		close()
 		terrarium.placement.start(id)
@@ -684,3 +692,39 @@ func _page_island() -> void:
 			_button("Put away", func() -> void: Workshop.queue_remove_worksite(ws), row)
 	if n == 0:
 		_text("Nothing to move yet. Order decorations from the Catalogue.", true)
+
+
+## Onboarding hint: pulse the right arrow until the Build page is open, then the stall's Place button.
+func set_pulse(on: bool) -> void:
+	_pulse_on = on
+	_apply_pulse()
+
+
+func _apply_pulse() -> void:
+	if _pulse_tween != null and _pulse_tween.is_valid():
+		_pulse_tween.kill()
+	_pulse_tween = null
+	if _right != null:
+		_right.self_modulate = Color.WHITE
+		_right.scale = Vector2.ONE
+	if not _pulse_on or not is_inside_tree():
+		return
+	var pages := _pages()
+	var on_build := page < pages.size() and str(pages[page]["id"]) == "build"
+	var target: CanvasItem = _stall_place_btn if on_build else (_right if chapter == "main" else null)
+	if target == null or not is_instance_valid(target):
+		return
+	if Settings.motion == Tuning.MOTION_LEVELS.size() - 1:
+		target.self_modulate = Color(2.2, 1.8, 0.7)
+		return
+	_pulse_tween = target.create_tween().set_loops()
+	if target == _right:  # the arrow is tiny: it grows a little as well
+		_right.pivot_offset = _right.size * 0.5
+		_pulse_tween.set_parallel(true)
+		_pulse_tween.tween_property(_right, "scale", Vector2(1.5, 1.5), 0.7)
+		_pulse_tween.tween_property(_right, "self_modulate", Color(2.2, 1.8, 0.7), 0.7)
+		_pulse_tween.chain().tween_property(_right, "scale", Vector2.ONE, 0.7)
+		_pulse_tween.parallel().tween_property(_right, "self_modulate", Color.WHITE, 0.7)
+		return
+	_pulse_tween.tween_property(target, "self_modulate", Color(2.2, 1.8, 0.7), 0.7)
+	_pulse_tween.tween_property(target, "self_modulate", Color.WHITE, 0.7)

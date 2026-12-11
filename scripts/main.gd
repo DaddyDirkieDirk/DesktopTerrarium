@@ -54,6 +54,7 @@ func _ready() -> void:
 		_terrarium.new_island(randi() % 2000000000)
 		if message == "":
 			message = "Welcome! Your island is growing on its own. Weeds grow back on their own; the gardener keeps them in check."
+	Hints.fire("start")
 	if message != "":
 		_hud.show_toast(message, 6.0 if SaveSystem.notice == "" else 10.0)
 

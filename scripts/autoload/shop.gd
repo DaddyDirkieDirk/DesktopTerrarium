@@ -123,6 +123,8 @@ func _no_stall(p: Person, n := 0) -> void:
 		return
 	_bubble(p, "purchase")
 	_nostall[p] = n + 1
+	if n == 0:
+		Hints.fire("no_stall", {"who": p})
 	if n + 1 < Tuning.NOSTALL_BUBBLE_COUNT:
 		var wr: WeakRef = weakref(p)
 		get_tree().create_timer(Tuning.NOSTALL_BUBBLE_REPEAT / TimeSystem.speed()).timeout.connect(func() -> void:
@@ -202,6 +204,9 @@ func _complete(p: Person) -> void:
 	earned += paid
 	terrarium.spawn_fx("coin", Kiosk.coin_pos(), {"text": "+%d" % paid})
 	Economy.units_sold += took
+	if not Home.flag_set("first_sale"):
+		Hints.fire("first_sale")
+		Hints.fire("workshop")
 	Home.set_flag("first_sale")
 	if Economy.units_sold >= Tuning.BUSY_SHOP_UNITS:
 		Home.set_flag("busy_shop")

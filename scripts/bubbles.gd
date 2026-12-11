@@ -8,6 +8,16 @@ const ATLAS := "res://art/ui/bubble_icons.png"
 ## Frames of the atlas. The work-object icons use the worksite's id as the kind (a resident waiting for it); "needs_object" is the fallback.
 const FRAMES := {"purchase": 0, "closed": 1, "sold_out": 2, "back_soon": 3, "farm_plot": 4, "beehive": 5, "mushroom_log": 6, "campfire": 7, "coop": 8, "needs_object": 9}
 
+
+## The atlas frame of a bubble kind (a worksite id falls back to "needs_object"); -1 for none or unknown.
+static func frame_of(kind: String) -> int:
+	if FRAMES.has(kind):
+		return int(FRAMES[kind])
+	if kind != "" and Worksites.defs.has(kind):
+		return int(FRAMES["needs_object"])
+	return -1
+
+
 var _pool: Array[Sprite2D] = []
 var _until: Array[float] = []  # real-time (msec) each bubble should disappear at
 var _timer: Timer

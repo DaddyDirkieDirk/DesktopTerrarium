@@ -1,0 +1,14 @@
+{
+	"_readme": "ONBOARDING HINTS (Phase 8): small one-time speech bubbles that teach the game through the world. Each hint: id (remembered once seen), trigger (an event the game fires: start, book_open, no_stall, stall_placed, first_sale, candidate, owed, upgrade, workshop), text (at most about four words, ALL hint strings live in this file), icon (a kind of art/ui/bubble_icons.png, see Bubbles.FRAMES; '' = none; 'ctx' = the icon the event brings, e.g. the work object a resident needs), who (who speaks: miso, stall_keeper, or ctx = the character the event brings; home = over the main building), target (what pulses softly until it is clicked: home, stall, workshop, book_build = the book's arrow, then the Place button on the Build page; '' = nothing), requires (optional: no_stall, no_workshop, stall). immediate (optional, true): answers something the player just did, so it skips the cooldown. One hint at a time, HINT_COOLDOWN real seconds between hints and HINT_SECONDS on screen (Tuning). Settings: Hints on/off, Replay hints clears the seen list.",
+	"hints": [
+		{"id": "start", "trigger": "start", "text": "Click the house", "icon": "", "who": "miso", "target": "home"},
+		{"id": "book_open", "trigger": "book_open", "text": "Place the stall", "icon": "purchase", "who": "miso", "target": "book_build", "requires": "no_stall", "immediate": true},
+		{"id": "no_stall", "trigger": "no_stall", "text": "They want to buy!", "icon": "purchase", "who": "ctx", "target": "home", "requires": "no_stall"},
+		{"id": "stall_placed", "trigger": "stall_placed", "text": "Dirk has arrived", "icon": "", "who": "stall_keeper", "target": "stall", "immediate": true},
+		{"id": "first_sale", "trigger": "first_sale", "text": "First sale!", "icon": "purchase", "who": "stall_keeper", "target": "", "immediate": true},
+		{"id": "candidate", "trigger": "candidate", "text": "Someone new!", "icon": "", "who": "ctx", "target": ""},
+		{"id": "owed", "trigger": "owed", "text": "Needs an object", "icon": "ctx", "who": "ctx", "target": "home"},
+		{"id": "upgrade", "trigger": "upgrade", "text": "Upgrade ready", "icon": "", "who": "miso", "target": "home"},
+		{"id": "workshop", "trigger": "workshop", "text": "Build a workshop", "icon": "", "who": "miso", "target": "home", "requires": "no_workshop"}
+	]
+}

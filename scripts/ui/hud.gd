@@ -74,6 +74,7 @@ func setup(t: Terrarium) -> void:
 	t.home_clicked.connect(open_home)
 	t.building_clicked.connect(func(id: String) -> void: _book.open(id))
 	_book.terrarium = t
+	Hints.attach(t, _book)
 	t.ui_outside_click = _on_outside_click
 	t.placement_changed.connect(func(on: bool) -> void:  # placing: the book and the debug panel step out of the way
 		if on:
@@ -224,6 +225,20 @@ func _build_dock() -> void:
 	motion_btn.pressed.connect(Settings.cycle_motion)
 	Settings.changed.connect(refresh_motion)
 	sys.add_child(motion_btn)
+	var hints_btn := Button.new()
+	hints_btn.tooltip_text = "Little one-time hints that point out what to do next. Click to turn them on or off"
+	var refresh_hints := func() -> void: hints_btn.text = "Hints: " + ("On" if Settings.hints_enabled else "Off")
+	refresh_hints.call()
+	hints_btn.pressed.connect(func() -> void: Settings.set_hints_enabled(not Settings.hints_enabled))
+	Settings.changed.connect(refresh_hints)
+	sys.add_child(hints_btn)
+	var replay_btn := Button.new()
+	replay_btn.text = "Replay hints"
+	replay_btn.tooltip_text = "Show the hints again from the start"
+	replay_btn.pressed.connect(func() -> void:
+		Settings.set_hints_enabled(true)
+		Hints.replay())
+	sys.add_child(replay_btn)
 	var scale_btn := Button.new()
 	scale_btn.tooltip_text = "Window size in whole-number multiples, so pixel art stays crisp"
 	var refresh_scale := func() -> void: scale_btn.text = "Window: %dx" % Settings.effective_scale()

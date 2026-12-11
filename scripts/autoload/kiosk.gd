@@ -198,6 +198,8 @@ func on_placed(po: PlacedObject, with_effect := true) -> void:
 	changed.emit()
 	if keeper != null and with_effect:
 		keeper.start_shift_now()
+	if with_effect:
+		Hints.fire("stall_placed")
 
 
 ## The stall is being removed: the keeper goes, the shelf goes back into the store.

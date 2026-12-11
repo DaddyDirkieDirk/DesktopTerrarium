@@ -630,6 +630,7 @@ func clear_all() -> void:
 	soft.clear()
 	Kiosk.reset_scene()
 	Workshop.reset_scene()
+	Hints.reset_scene()
 	if bubbles != null:
 		bubbles.clear()
 	if placement != null:

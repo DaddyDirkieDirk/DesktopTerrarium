@@ -455,3 +455,6 @@ const GHOST_ALPHA := 0.5
 ## The workshop (Phase 7): the builder works this long (game seconds) at each spot, and a put-away or moved object refunds this share of its price.
 const BUILD_SECONDS := 6.0
 const REFUND_FRACTION := 0.5
+## Onboarding hints (Phase 8): one at a time, on screen this long (real seconds), then this long before the next one.
+const HINT_SECONDS := 8.0
+const HINT_COOLDOWN := 20.0

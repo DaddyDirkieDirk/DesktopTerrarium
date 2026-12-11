@@ -197,6 +197,7 @@ func _unload_one(as_candidate: bool) -> void:
 	create_tween().tween_property(v, "modulate:a", 1.0, 0.4)
 	if as_candidate:
 		candidate_node = v
+		Hints.fire("candidate", {"who": v})
 		candidate_arrived = _now_days()
 		candidate_record = {"name": v.display_name, "hue": v.hue, "archetype": arch, "arrived": candidate_arrived}
 		v.wait_at_door()

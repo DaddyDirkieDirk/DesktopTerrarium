@@ -1563,6 +1563,7 @@ func _owed_bubble() -> void:
 		return
 	_owed_next_ms = now + int(Tuning.OWED_BUBBLE_REPEAT * 1000.0)
 	terrarium.bubbles.show_bubble(self, o[0])
+	Hints.fire("owed", {"who": self, "icon": o[0]})
 
 ## A worksite job (the farmer): do the next step the object needs (till, plant, water, harvest) at its stand tile.
 ## Nothing to do right now (the crops are growing), or no object (the island had no room): an activity instead.

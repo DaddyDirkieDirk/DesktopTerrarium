@@ -11,6 +11,11 @@ var motion := 0
 ## Whole-number window scale (1x..6x of Tuning.WINDOW_SIZE); pixels stay crisp. A scale chosen for a
 ## different tile size is dropped (see _ready), since the window base size changes with it.
 var window_scale := Tuning.DEFAULT_WINDOW_SCALE
+## Onboarding hints (Phase 8): on or off, and the ids already seen. Kept here (not in the game save) so a new island does not repeat them.
+var hints_enabled := true
+var hints_seen: Array = []
+## Tests turn this off so they never touch the player's settings file.
+var persist := true
 
 
 func _ready() -> void:
@@ -18,6 +23,8 @@ func _ready() -> void:
 	if cfg.load(PATH) == OK:
 		motion = clampi(int(cfg.get_value("display", "motion", 0)), 0, Tuning.MOTION_LEVELS.size() - 1)
 		clock_mode = clampi(int(cfg.get_value("display", "clock_mode", Tuning.DEFAULT_CLOCK_MODE)), 0, Tuning.CLOCK_MODES.size() - 1)
+		hints_enabled = bool(cfg.get_value("hints", "enabled", true))
+		hints_seen = Array(cfg.get_value("hints", "seen", []))
 		if int(cfg.get_value("display", "tile_size", 0)) == Tuning.TILE_SIZE:
 			window_scale = int(cfg.get_value("display", "window_scale", Tuning.DEFAULT_WINDOW_SCALE))
 	if not Tuning.WINDOW_SCALES.has(window_scale):
@@ -58,6 +65,8 @@ func set_window_scale(k: int) -> void:
 
 
 func _save_key(key: String, value: Variant) -> void:
+	if not persist or SaveSystem.path != SaveSystem.PATH:  # tests use their own save path and must not write the real settings file
+		return
 	var cfg := ConfigFile.new()
 	cfg.load(PATH)  # keep any other keys; a missing file is fine
 	cfg.set_value("display", key, value)
@@ -113,3 +122,39 @@ func set_clock_mode(i: int) -> void:
 	clock_mode = i
 	_save_key("clock_mode", clock_mode)
 	changed.emit()
+
+
+# ------------------------------------------------------------------ hints
+
+func hint_seen(id: String) -> bool:
+	return hints_seen.has(id)
+
+
+func mark_hint_seen(id: String) -> void:
+	if not hints_seen.has(id):
+		hints_seen.append(id)
+		_save_hints()
+
+
+func clear_hints_seen() -> void:
+	hints_seen.clear()
+	_save_hints()
+	changed.emit()
+
+
+func set_hints_enabled(on: bool) -> void:
+	if on == hints_enabled:
+		return
+	hints_enabled = on
+	_save_hints()
+	changed.emit()
+
+
+func _save_hints() -> void:
+	if not persist or SaveSystem.path != SaveSystem.PATH:  # tests use their own save path and must not write the real settings file
+		return
+	var cfg := ConfigFile.new()
+	cfg.load(PATH)
+	cfg.set_value("hints", "enabled", hints_enabled)
+	cfg.set_value("hints", "seen", hints_seen)
+	cfg.save(PATH)

@@ -259,6 +259,10 @@ func carry_bonus() -> int:
 	return int(current().get("carry_bonus", 0))
 
 
+func flag_set(id: String) -> bool:
+	return flags.has(id)
+
+
 ## Sets a special flag (see `flags` in home.json). Safe to call repeatedly.
 func set_flag(id: String) -> void:
 	if flags.has(id):

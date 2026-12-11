@@ -14,8 +14,8 @@ Commit trailer: `Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>`
 | 4 | Placement framework (ghost, validity, connectivity, confirm/cancel) | done, committed `5f8aa3d` |
 | 5 | Market stall, Dirk, kiosk stock, pooled bubbles | done, confirmed by the user, committed `24c8c87` |
 | 6 | Player-placed work objects (owed / spare, bubbles, Place / Auto place) | done, committed `89e0e71` |
-| 7 | Workshop, Markus builds everything, decorations catalogue, Island page (move / put away) | BUILT, NOT COMMITTED. Waiting for the user to test |
-| 8 | Onboarding hints (Part F) | todo |
+| 7 | Workshop, Markus builds everything, decorations catalogue, Island page (move / put away) | done, committed |
+| 8 | Onboarding hints (Part F) | done, committed (data in content/ui/hints.json, settings in user://settings.cfg, no save bump) |
 | 9 | Seasons and weather (Part G; independent, any time) | todo |
 | 10 | Final pass: saves, debug tools, docs, placeholders and templates, full performance report (Part H) | todo |
 
