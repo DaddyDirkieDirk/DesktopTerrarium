@@ -440,6 +440,12 @@ func _build_weed_debug() -> void:
 		["+3 beekeepers", func() -> void: for i in 3: Residents.debug_add("bill")],
 		["+gardener", func() -> void: Residents.debug_add("floris")],
 		["+sweeper", func() -> void: Residents.debug_add("flemming")]],
+		[["Claims overlay", func() -> void: terr.call().get_node("DebugOverlay").toggle_claims()],
+		["Resident+visitor same tile", func() -> void: print(terr.call().debug_claim_conflict())],
+		["Claim check on/off", func() -> void: terr.call().debug_claim_check(terr.call()._soft_check == null)],
+		["Reset claim counters", func() -> void:
+			terr.call().soft.shares = 0
+			terr.call().soft.yields = 0]],
 	]
 	var type_row := HBoxContainer.new()
 	_debug_box.add_child(type_row)
@@ -504,6 +510,7 @@ func _update_weed_label() -> void:
 	for id in counts:
 		per_type.append("%s %d/%d/%d" % [id, counts[id][0], counts[id][1], counts[id][2]])
 	_weed_label.text += "\nper type (small/medium/large): " + ", ".join(per_type)
+	_weed_label.text += "\n" + tt.soft.debug_text()
 
 
 func _add_each_archetype() -> void:

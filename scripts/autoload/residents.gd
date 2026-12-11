@@ -133,6 +133,33 @@ func activity(id: String) -> Dictionary:
 	return activities.get(id, {})
 
 
+## Preference multiplier of an activity for a resident: first, second and third favourite (residents.json `favourites`, in
+## order) use Tuning.FAVOURITE_WEIGHTS, everything else Tuning.FAVOURITE_BASE.
+func favourite_weight(arch: String, activity_id: String) -> float:
+	var favs: Array = archetype(arch).get("favourites", [])
+	var i := favs.find(activity_id)
+	if i >= 0 and i < Tuning.FAVOURITE_WEIGHTS.size():
+		return Tuning.FAVOURITE_WEIGHTS[i]
+	return Tuning.FAVOURITE_BASE
+
+
+## Can this activity happen right now? `requires` in activities.json: "dock" (the island has a dock to sit on), "coop" (a coop is
+## placed), "night" (after dark). Unavailable ones are skipped when choosing and the others renormalise.
+func activity_available(a: Dictionary, t: Terrarium) -> bool:
+	for req in a.get("requires", []):
+		match str(req):
+			"dock":
+				if t == null or not t.map.fishing_spots.any(func(s: Dictionary) -> bool: return str(s.get("kind", "")) == "dock"):
+					return false
+			"coop":
+				if Worksites.count_of("coop") <= 0:
+					return false
+			"night":
+				if not TimeSystem.is_night():
+					return false
+	return true
+
+
 ## Weight multiplier of an activity at a time of day (TimeSystem.Period).
 func suitability(a: Dictionary, period: int) -> float:
 	var s: Dictionary = a.get("suitability", {})
@@ -638,3 +665,11 @@ func debug_offline(hours: float) -> String:
 	if terrarium != null:
 		terrarium.toast.emit(text if text != "" else "Nothing was produced.")
 	return text
+
+
+## "napping, reading, sketching": the resident's three favourite activities by display name (residents.json `favourites`).
+func favourites_text(arch: String) -> String:
+	var out := PackedStringArray()
+	for id in archetype(arch).get("favourites", []):
+		out.append(str(activity(str(id)).get("name", id)).to_lower())
+	return ", ".join(out) if not out.is_empty() else "anything"

@@ -337,3 +337,11 @@ func debug_bed_all() -> void:
 func debug_wake_all() -> void:
 	for a in animals:
 		a.debug_wake()
+
+
+## A one-shot event (someone feeds the chickens near `c`): every chicken within CHICKEN_FEED_RADIUS that is out and awake walks
+## once to a spot near it. Nothing runs per frame; after the walk they carry on as before.
+func call_chickens(c: Vector2i) -> void:
+	for a in animals:
+		if is_instance_valid(a) and a.kind == "chicken":
+			a.come_to(c)

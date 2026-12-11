@@ -59,6 +59,9 @@ static var WEED_DEF := Occupancy.def("weed", Occupancy.Occ.WEED, Vector2i.ONE, {
 static var LANTERN_DEF := Occupancy.def("lantern", Occupancy.Occ.LANTERN, Vector2i.ONE, {"blocks": false})
 ## Land mask, cliff edges, obstacle layer, pathfinding, fishing spots and outline.
 var map := IslandMap.new()
+## Soft tile claims: characters prefer tiles nobody else uses (scripts/soft_claims.gd). Not saved.
+var soft := SoftClaims.new()
+var _soft_check: Timer
 ## Bumped on every layout change so the window shape knows to recompute.
 var layout_version := 0
 ## The obstacle layer (see IslandMap.blocked): cells walkers cannot enter and nothing spawns on.
@@ -79,6 +82,7 @@ var _rng := RandomNumberGenerator.new()
 
 
 func _ready() -> void:
+	soft.terrarium = self
 	Content.check_weed_frames()  # warns about weed frames that are missing or empty
 	_entities = Node2D.new()
 	_entities.y_sort_enabled = true
@@ -601,6 +605,7 @@ func find_path(from: Vector2, to: Vector2) -> PackedVector2Array:
 
 
 func clear_all() -> void:
+	soft.clear()
 	for p in weeds.values():
 		p.queue_free()
 	for cr in creatures:
@@ -1239,3 +1244,45 @@ func home_counts() -> Dictionary:
 ## The outline changed without a re-layout (the bus came or left): the window shape must be rebuilt.
 func hull_changed() -> void:
 	layout_version += 1
+
+
+## Debug only: every few seconds, check that the claim map still matches the characters (repairs and warns). Off by default.
+func debug_claim_check(on: bool) -> void:
+	if on and _soft_check == null:
+		_soft_check = Timer.new()
+		_soft_check.wait_time = Tuning.CLAIM_SANITY_SECONDS
+		_soft_check.timeout.connect(soft.sanity)
+		add_child(_soft_check)
+		_soft_check.start()
+	elif not on and _soft_check != null:
+		_soft_check.queue_free()
+		_soft_check = null
+
+
+## Rebuild the claims from where everyone stands (after a load).
+func rebuild_claims() -> void:
+	var all: Array = []
+	all.append_array(Residents.people())
+	all.append_array(Visits.visitors)
+	soft.rebuild(all)
+
+
+## Debug: make a resident and a visitor want the same tile (the visitor first, then the resident, who has priority, so the visitor yields).
+func debug_claim_conflict() -> String:
+	var res: Array[Person] = Residents.people().filter(func(p: Person) -> bool: return p.holds_claim())
+	if res.is_empty():
+		return "no resident to test with"
+	if Visits.visitors.filter(func(v: Person) -> bool: return v.role == Person.Role.VISITOR and v.holds_claim()).is_empty():
+		Visits.debug_spawn_visitor()
+	var vis: Array = Visits.visitors.filter(func(v: Person) -> bool: return v.role == Person.Role.VISITOR and v.holds_claim())
+	if vis.is_empty():
+		return "no visitor to test with"
+	var tiles := map.walkable_cells().filter(func(c: Vector2i) -> bool: return soft.standable(map, c) and soft.holders_at(c).is_empty())
+	if tiles.is_empty():
+		return "no free tile"
+	var c: Vector2i = tiles.pick_random()
+	(vis[0] as Person).debug_stand_near(c)
+	get_tree().create_timer(1.5).timeout.connect(func() -> void:
+		if is_instance_valid(res[0]):
+			res[0].debug_stand_near(c))
+	return "visitor goes to %s, then the resident wants it too" % [c]

@@ -412,3 +412,28 @@ const SHOP_RETRIES := 1
 const CARRY_HARD_MAX := 12
 ## Total units sold at the shop window that set the special flag "busy_shop" (see home.json flags).
 const BUSY_SHOP_UNITS := 20
+
+
+# ------------------------------------------------------------------ soft tile claims (characters prefer free tiles)
+## Candidate tiles are looked at within this many tiles (Chebyshev) of the chosen target: at most (2r+1)^2 tiles, so the cost is flat.
+const CLAIM_RADIUS := 3
+## A visitor asked to give way to a resident waits this long (real seconds, random in the range) before stepping aside.
+const CLAIM_YIELD_DELAY := Vector2(0.4, 1.6)
+## Characters sharing one tile are drawn this many whole pixels apart (visual only).
+const CLAIM_SHARE_OFFSET := 4
+## Debug only: how often (real seconds) the claim map is checked against the characters.
+const CLAIM_SANITY_SECONDS := 5.0
+
+# ------------------------------------------------------------------ favourite activities
+## Preference multiplier for a resident's first, second and third favourite activity; everything else uses FAVOURITE_BASE.
+## Multiplied with the resident's own `activities` weight, the time of day and mood (Person._pick_activity).
+const FAVOURITE_WEIGHTS: Array[float] = [3.0, 2.0, 1.5]
+const FAVOURITE_BASE := 1.0
+
+# ------------------------------------------------------------------ the newer activities
+## Feather collecting: how many tiles in a row they visit, how long they pause at each (game seconds) and how far from the cliff edge.
+const FEATHER_STOPS := Vector2i(2, 4)
+const FEATHER_PAUSE := 1.5
+const FEATHER_EDGE_RADIUS := 2
+## Feeding the chickens: chickens within this many tiles of the feeder walk over once, when the feeder arrives.
+const CHICKEN_FEED_RADIUS := 4

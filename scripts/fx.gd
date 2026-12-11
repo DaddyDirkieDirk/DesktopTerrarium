@@ -45,6 +45,8 @@ func _draw() -> void:
 			_draw_handoff(k, fade)
 		"fish_pop":
 			_draw_fish_pop(k, fade)
+		"feather":
+			_draw_feather(k, fade)
 		"heart":
 			var y := (-42.0 - k * 30.0) * Tuning.FIXED_SCALE
 			if Art.draw(self, "effects.heart", 0, Vector2(0, y), false, Color(1, 1, 1, fade)):
@@ -113,6 +115,13 @@ func _draw_coin(k: float, fade: float) -> void:
 	var font := ThemeDB.fallback_font
 	draw_string_outline(font, Vector2(1, y + 3), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 8, 2, Color(0, 0, 0, fade * 0.8))
 	draw_string(font, Vector2(1, y + 3), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color(1.0, 0.95, 0.6, fade))
+
+
+## A feather found: a small white feather drifts up and sideways.
+func _draw_feather(k: float, fade: float) -> void:
+	var c := Vector2(sin(k * 5.0) * 3.0, -k * 10.0)
+	draw_line(c + Vector2(-3, 2), c + Vector2(3, -2), Color(1, 1, 1, fade), 2.0)
+	draw_line(c + Vector2(-3, 2), c + Vector2(-4, 3), Color(0.8, 0.75, 0.6, fade), 1.0)
 
 
 ## A shrug: a small "?" over the head.

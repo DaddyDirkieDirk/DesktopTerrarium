@@ -67,7 +67,7 @@ func _refresh() -> void:
 		row.add_child(portrait)
 		var name_l := Label.new()
 		name_l.text = "%s the %s" % [m.display_name, m.kind_label().to_lower()]
-		name_l.tooltip_text = "Job: " + Residents.job_summary(m.archetype)
+		name_l.tooltip_text = "Job: " + Residents.job_summary(m.archetype) + "\n" + str(Residents.archetype(m.archetype).get("description", "")) + "\nFavourites: " + Residents.favourites_text(m.archetype)
 		name_l.mouse_filter = Control.MOUSE_FILTER_STOP
 		name_l.custom_minimum_size = Vector2(170, 0)
 		row.add_child(name_l)

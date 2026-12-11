@@ -74,15 +74,8 @@ func _open(v: Person) -> void:
 	var e := Residents.archetype(v.archetype)
 	_title.text = "%s, %s" % [v.display_name, v.kind_label()]
 	_portrait.show_person(v.archetype)
-	var likes := PackedStringArray()
-	var acts: Dictionary = e.get("activities", {})
-	var ids: Array = acts.keys()
-	ids.sort_custom(func(a: String, b: String) -> bool: return float(acts[a]) > float(acts[b]))
-	for id in ids.slice(0, 3):
-		likes.append(str(Residents.activity(id).get("name", id)).to_lower())
-	_text.text = "Job: %s\nLikes: %s\n%s" % [Residents.job_summary(v.archetype),
-		", ".join(likes) if not likes.is_empty() else "anything",
-		str(e.get("description", ""))]
+	_text.text = "Job: %s\n%s\nFavourites: %s" % [Residents.job_summary(v.archetype),
+		str(e.get("description", "")), Residents.favourites_text(v.archetype)]
 	_text.text = _text.text.strip_edges()
 	var note := Worksites.no_space_note(v.archetype)
 	if note != "":

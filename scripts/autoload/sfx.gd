@@ -3,7 +3,7 @@ extends Node
 ## res://audio/sfx/ (some_id.ogg, .wav or .mp3) it plays, otherwise nothing happens.
 ## So sounds can be dropped in later without touching any code.
 ##
-## Hook ids currently used:  cat_react
+## Hook ids currently used:  cat_react, dock_music (a resident starts playing on the dock)
 
 const DIR := "res://audio/sfx/"
 const EXTENSIONS := ["ogg", "wav", "mp3"]

@@ -397,6 +397,7 @@ func set_state(d: Dictionary) -> void:
 			terrarium.map.anchor(terrarium.map.entrance), Person.Role.CANDIDATE)
 		candidate_node.archetype = candidate_record["archetype"]
 		candidate_node.wait_at_door()
+	terrarium.rebuild_claims()
 	changed.emit()
 
 

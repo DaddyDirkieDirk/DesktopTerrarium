@@ -142,7 +142,7 @@ func _check_pool() -> void:
 		_expect(Residents.jobs.has(str(e.get("job", ""))), "%s: job exists" % id)
 		_expect(not e.has("look"), "%s: no old look" % id)
 		_expect((e.get("activities", {"x": 1}) as Dictionary).is_empty(), "%s: no invented activity preferences" % id)
-		_expect(str(e.get("description", "x")) == "" and (e.get("tags", [1]) as Array).is_empty(), "%s: no invented personality" % id)
+		_expect(str(e.get("description", "")) != "" and (e.get("tags", []) as Array).size() >= 2 and (e.get("favourites", []) as Array).size() == 3, "%s: has a description, tags and three favourites" % id)
 		for n in CharacterSheets.names():
 			_expect(CharacterSheets.supports(path, str(n), e), "%s: sheet has %s" % [id, n])
 		if not by_job.has(e["job"]):

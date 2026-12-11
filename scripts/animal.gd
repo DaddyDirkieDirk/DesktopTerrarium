@@ -365,3 +365,15 @@ func _placeholder(slot: String) -> void:
 func get_state() -> Dictionary:
 	return {"kind": kind, "x": position.x, "y": position.y, "inside": inside,
 		"bed_offset": bed_offset, "wake_offset": wake_offset}
+
+
+## Walk once to a spot near `c` (a feeder) if close enough, then carry on as normal.
+func come_to(c: Vector2i) -> void:
+	if inside or _homing or maxi(absi(cell.x - c.x), absi(cell.y - c.y)) > Tuning.CHICKEN_FEED_RADIUS:
+		return
+	var stop := Animals.pick_stop(c, 2)
+	var p := Animals.path(cell, stop) if stop != IslandMap.NO_CELL else PackedVector2Array()
+	if p.is_empty():
+		return
+	_timer.stop()
+	_walk(p, func() -> void: _think(randf_range(2.0, 5.0)))

@@ -8,6 +8,7 @@ const REFRESH := 0.2  # seconds between redraws while shown (characters move)
 
 var terrarium: Terrarium
 var _timer: Timer
+var _claims_on := false
 
 
 func _ready() -> void:
@@ -46,6 +47,13 @@ func new_game_overwrite() -> void:
 	get_tree().quit()
 
 
+## Debug: show who holds which tile (blue = resident, orange = visitor, red = both) with the F3 overlay.
+func toggle_claims() -> void:
+	_claims_on = not _claims_on
+	set_shown(_claims_on or visible)
+	queue_redraw()
+
+
 func set_shown(on: bool) -> void:
 	visible = on
 	if on:
@@ -75,6 +83,8 @@ func _draw() -> void:
 		draw_line(p + Vector2(-4, -2), p + Vector2(4, 2), Color(1, 0.2, 0.2, 0.9), 1.0)
 		draw_line(p + Vector2(-4, 2), p + Vector2(4, -2), Color(1, 0.2, 0.2, 0.9), 1.0)
 	_draw_occupancy(map)
+	if _claims_on:
+		_draw_claims(map)
 	_draw_hover_reasons(map)
 	_draw_plots(map)
 	# Every sprite: canvas bounds (cyan), footprint on the grid (orange), sort line = bottom of the
@@ -144,6 +154,17 @@ func _draw_hover_reasons(map: IslandMap) -> void:
 	var at := map.anchor(c) + Vector2(8, -10)
 	for i in lines.size():
 		draw_string(font, at + Vector2(0, i * 7), lines[i], HORIZONTAL_ALIGNMENT_LEFT, -1, 6, Color(1, 1, 0.6))
+
+
+func _draw_claims(map: IslandMap) -> void:
+	var font := ThemeDB.fallback_font
+	var cells := terrarium.soft.debug_cells()
+	for c in cells:
+		var rv: Array = cells[c]
+		var col := Color(0.3, 0.55, 1.0, 0.55) if rv[1] == 0 else (Color(1.0, 0.6, 0.2, 0.55) if rv[0] == 0 else Color(1.0, 0.2, 0.2, 0.6))
+		draw_colored_polygon(map.cell_polygon(c), col)
+		draw_string(font, map.anchor(c) + Vector2(-2, -2), "%dr%dv" % [rv[0], rv[1]], HORIZONTAL_ALIGNMENT_LEFT, -1, 5, Color.WHITE)
+	draw_string(font, map.bounds.position + Vector2(2, 1), terrarium.soft.debug_text(), HORIZONTAL_ALIGNMENT_LEFT, -1, 6, Color(0.6, 0.8, 1.0))
 
 
 func _draw_occupancy(map: IslandMap) -> void:

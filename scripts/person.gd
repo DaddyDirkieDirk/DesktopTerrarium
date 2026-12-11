@@ -125,6 +125,7 @@ func _on_period(_period: int) -> void:
 
 
 func _exit_tree() -> void:
+	_soft_release()
 	_release_target()
 	_release_job_lantern()
 	_release_worksite_task()
@@ -143,6 +144,12 @@ func _exit_tree() -> void:
 
 ## Walks to `pos` (island-local); `then` is called on arrival.
 func walk_to(pos: Vector2, then := Callable()) -> void:
+	_soft_release()  # a walk that is not "stand around here" gives up the soft tile claim
+	_walk_raw(pos, then)
+
+
+## The walk itself (no claim handling: the caller holds, or has deliberately dropped, a soft claim).
+func _walk_raw(pos: Vector2, then := Callable()) -> void:
 	_then = then
 	_path = terrarium.find_path(position, pos)
 	if _path.is_empty():
@@ -153,6 +160,68 @@ func walk_to(pos: Vector2, then := Callable()) -> void:
 	_target = _path[0]
 	_moving = true
 	set_process(true)
+
+
+# ------------------------------------------------------------------ soft tile claims (see scripts/soft_claims.gd)
+
+var _share_off := 0  # whole pixels this character is drawn sideways while sharing a tile (visual only)
+var _yield_timer: Timer
+
+
+## Should this character hold a soft tile claim right now? Not indoors, not on the way to the bus.
+func holds_claim() -> bool:
+	return not _inside and not _leaving and _sleep != Sleep.ASLEEP_INSIDE
+
+
+func _soft_release() -> void:
+	if terrarium != null and terrarium.soft != null:
+		terrarium.soft.release(self)
+
+
+func _set_share_offset(px: int) -> void:
+	if px != _share_off:
+		_share_off = px
+		queue_redraw()
+
+
+## Walks to a tile near `target` that nobody else stands on or is walking to (soft claim, residents first), then `then`.
+func _walk_stand(target: Vector2i, then: Callable) -> void:
+	var soft := terrarium.soft
+	var c := soft.pick(self, target)
+	soft.claim(self, c)
+	_walk_raw(terrarium.map.anchor(c), then)
+
+
+## A resident took the tile this visitor holds: after a small random delay they step aside (see `_soft_yield`).
+func _soft_yield_later() -> void:
+	if _yield_timer == null:
+		_yield_timer = Timer.new()
+		_yield_timer.one_shot = true
+		_yield_timer.timeout.connect(_soft_yield)
+		add_child(_yield_timer)
+	if _yield_timer.is_stopped():
+		_yield_timer.start(randf_range(Tuning.CLAIM_YIELD_DELAY.x, Tuning.CLAIM_YIELD_DELAY.y))
+
+
+func _soft_yield() -> void:
+	var soft := terrarium.soft
+	if not holds_claim() or not soft.contested_by_higher(self):
+		return
+	var from := soft.cell_of(self)
+	var to := soft.pick(self, from)
+	if to == from:
+		soft.shares += 1  # nowhere better in range: they share
+		return
+	soft.yields += 1
+	soft.claim(self, to)
+	if _moving:  # still on their way: carry on to the new tile with the same plan
+		_walk_raw(terrarium.map.anchor(to), _then)
+	elif not _timer.is_stopped():  # standing: step over and carry on waiting for what is left of the time
+		var left := _timer.time_left
+		_timer.stop()
+		_walk_raw(terrarium.map.anchor(to), func() -> void:
+			_timer.start(maxf(left, 0.05))
+			queue_redraw())
 
 
 func start_wandering() -> void:
@@ -169,8 +238,7 @@ func wander_then(game_seconds: float, then: Callable) -> void:
 	if walk.is_empty():
 		arrive.call()
 		return
-	var c: Vector2i = walk[randi_range(0, walk.size() - 1)]
-	walk_to(terrarium.map.anchor(c), arrive)
+	_walk_stand(walk[randi_range(0, walk.size() - 1)], arrive)
 
 
 ## A shrug (the shop has nothing to sell): a "?" over their head and the "other" frame, then `then`.
@@ -219,6 +287,7 @@ func leave() -> void:
 	if _leaving:
 		return
 	_leaving = true
+	_soft_release()
 	_timer.stop()
 	_cancel_hop()
 	if _sleep != Sleep.AWAKE:  # moving out in their sleep: up and out
@@ -271,8 +340,7 @@ func _on_wait_done() -> void:
 	if walk.is_empty():
 		_begin_wait(4.0)
 		return
-	var c: Vector2i = walk[randi_range(0, walk.size() - 1)]
-	walk_to(terrarium.map.anchor(c), func() -> void: _begin_wait(randf_range(3.0, 9.0)))
+	_walk_stand(walk[randi_range(0, walk.size() - 1)], func() -> void: _begin_wait(randf_range(3.0, 9.0)))
 
 
 # ------------------------------------------------------------------ a resident's day
@@ -487,6 +555,7 @@ func place_by_clock() -> void:
 		position = map.anchor(map.entrance)
 		cell = map.entrance
 	if _can_sleep_inside():
+		_soft_release()
 		_sleep = Sleep.ASLEEP_INSIDE
 		_inside = true
 		visible = false
@@ -605,7 +674,7 @@ func _transition(name: String) -> void:
 
 ## An activity id from this resident's preferences, weighted by preference x time-of-day suitability x
 ## mood (happy: lively activities, low: calm ones). "idle" if nothing fits.
-func _pick_activity() -> String:
+func _pick_activity(exclude_spots: Array = []) -> String:
 	var prefs: Dictionary = _data().get("activities", {})
 	if prefs.is_empty():  # no preferences filled in yet: every activity, equally likely (residents.json explains)
 		prefs = {}
@@ -617,9 +686,9 @@ func _pick_activity() -> String:
 	var total := 0.0
 	for id in prefs:
 		var a := Residents.activity(str(id))
-		if a.is_empty():
-			continue
-		var w := float(prefs[id]) * Residents.suitability(a, period)
+		if a.is_empty() or str(a.get("spot", "")) in exclude_spots or not Residents.activity_available(a, terrarium):
+			continue  # unknown, tried and full, or its requirements are not met: skipped, the rest renormalise
+		var w := float(prefs[id]) * Residents.favourite_weight(archetype, str(id)) * Residents.suitability(a, period)
 		w *= maxf(0.1, 1.0 + (m - 0.5) * (float(a.get("energy", 0.5)) - 0.5) * 2.0 * Tuning.MOOD_ACTIVITY_EFFECT)
 		if w > 0.0:
 			weights[str(id)] = w
@@ -635,8 +704,16 @@ func _pick_activity() -> String:
 
 
 ## Starts a leisure activity. `hop`: the resident has just finished work, so they hop once (standing up) and then walk to it.
-func _start_activity(id: String, hop := false) -> void:
+func _start_activity(id: String, hop := false, depth := 0) -> void:
 	var a := Residents.activity(id)
+	# Single-holder spots (cliff edge, dock edge, beside the coop): none free -> another activity, then just standing here.
+	var spot := str(a.get("spot", "anywhere"))
+	if spot in SINGLE_SPOTS and _free_spots(spot).is_empty():
+		if depth == 0:
+			_start_activity(_pick_activity(SINGLE_SPOTS), hop, 1)
+		else:
+			_start_activity("idle", hop, 2)
+		return
 	_activity = id
 	_status = str(a.get("status", id.capitalize()))
 	_anim_slot = str(a.get("anim", "idle"))
@@ -646,7 +723,12 @@ func _start_activity(id: String, hop := false) -> void:
 		if str(a.get("place", "outdoor")) == "indoor":
 			_go_to_spot("door", func() -> void: _enter_building(dur))
 		else:
-			_go_to_spot(str(a.get("spot", "anywhere")), func() -> void: _begin_wait(dur))
+			_go_to_spot(spot, func() -> void:
+				if a.has("sound"):
+					Sfx.play(str(a["sound"]))  # sound hook: res://audio/sfx/<id>.ogg when it exists
+				if spot == "coop_side":
+					Animals.call_chickens(cell)  # one-shot: the chickens come to see
+				_begin_wait(dur))
 	if hop and _can_hop():
 		_play_hop(1, go)
 	else:
@@ -659,7 +741,7 @@ func _go_to_spot(spot: String, then: Callable) -> void:
 	var map := terrarium.map
 	match spot:
 		"here":
-			then.call()
+			_walk_stand(cell, then)  # stand about here, but not on top of someone
 		"lantern":  # nothing to light right now: just stroll about on duty
 			_go_to_spot("anywhere", then)
 		"door":
@@ -667,31 +749,113 @@ func _go_to_spot(spot: String, then: Callable) -> void:
 				walk_to(map.anchor(map.entrance), then)
 				return
 			_go_to_spot("anywhere", then)
-		"edge":
-			var free_spots: Array[Dictionary] = []
-			for fs in map.fish_spots:
-				if map.occ.claimed_by(fs["cell"]) == null:
-					free_spots.append(fs)
+		"edge", "dock_edge", "cliff_edge", "coop_side":
+			var free_spots := _free_spots(spot)
 			if not free_spots.is_empty():
 				var s: Dictionary = free_spots.pick_random()
 				var f := float(s["facing"])
-				walk_to(s["pos"], func() -> void:
+				terrarium.soft.claim(self, s["cell"])  # one person per spot, first come first served
+				_walk_raw(s["pos"], func() -> void:
 					_facing = f
 					then.call())
 				return
 			_go_to_spot("anywhere", then)
+		"feathers":
+			_feather_walk(then)
 		_:
 			var walk := map.walkable_cells()
 			if walk.is_empty():
 				then.call()
 				return
-			var c: Vector2i = walk[randi_range(0, walk.size() - 1)]
-			walk_to(map.anchor(c), then)
+			_walk_stand(walk[randi_range(0, walk.size() - 1)], then)
+
+
+## Spots only one person may use at a time (soft claim, first come first served; fallback: another free one, another activity, then here).
+const SINGLE_SPOTS := ["edge", "dock_edge", "cliff_edge", "coop_side"]
+
+
+## The free spots of a single-holder kind: {cell, pos, facing}. Never the bus stop, the dock approach, a tile a fisher has reserved
+## or a tile somebody else holds.
+func _free_spots(spot: String) -> Array[Dictionary]:
+	var map := terrarium.map
+	var out: Array[Dictionary] = []
+	if spot == "coop_side":
+		var seen := {}
+		for ws in Worksites.instances:
+			if ws.id != "coop":
+				continue
+			for c in ws.cells:
+				for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+					var n: Vector2i = c + d
+					if ws.cells.has(n) or seen.has(n) or not _spot_free(n):
+						continue
+					seen[n] = true
+					var fx := signf(map.anchor(c).x - map.anchor(n).x)
+					out.append({"cell": n, "pos": map.anchor(n), "facing": fx if fx != 0.0 else 1.0})
+		return out
+	var src: Array[Dictionary] = map.fishing_spots if spot == "dock_edge" else map.fish_spots
+	for fs in src:
+		if spot == "dock_edge" and str(fs.get("kind", "")) != "dock":
+			continue
+		var c: Vector2i = fs["cell"]
+		if map.occ.has_tag(c, Occupancy.Tag.BUS_STOP) or map.occ.has_tag(c, Occupancy.Tag.DOCK_APPROACH):
+			continue
+		if map.occ.claimed_by(c) != null or not terrarium.soft.is_free_for(self, c):
+			continue
+		out.append(fs)
+	return out
+
+
+func _spot_free(c: Vector2i) -> bool:
+	var map := terrarium.map
+	return map.is_walkable(c) and not map.occ.has_any_ground(c) and not map.occ.has_any_tag(c) \
+		and map.occ.claimed_by(c) == null and terrarium.soft.is_free_for(self, c)
+
+
+## Feather collecting: 2 to 4 open tiles close to the cliff edge, visited in a row with a short pause (and a feather pop) at each.
+func _feather_walk(then: Callable) -> void:
+	var map := terrarium.map
+	var near: Array[Vector2i] = []
+	var seen := {}
+	var r := Tuning.FEATHER_EDGE_RADIUS
+	for fs in map.fish_spots:
+		var base: Vector2i = fs["cell"]
+		for dx in range(-r, r + 1):
+			for dy in range(-r, r + 1):
+				var c := base + Vector2i(dx, dy)
+				if not seen.has(c):
+					seen[c] = true
+					if terrarium.soft.standable(map, c):
+						near.append(c)
+	if near.is_empty():
+		_go_to_spot("anywhere", then)
+		return
+	var list: Array[Vector2i] = [near.pick_random()]
+	var stops := randi_range(Tuning.FEATHER_STOPS.x, Tuning.FEATHER_STOPS.y)
+	while list.size() < stops:
+		var last: Vector2i = list.back()
+		var opts := near.filter(func(c: Vector2i) -> bool:
+			return not list.has(c) and maxi(absi(c.x - last.x), absi(c.y - last.y)) <= 2)
+		if opts.is_empty():
+			break
+		list.append(opts.pick_random())
+	_feather_step(list, 0, then)
+
+
+func _feather_step(list: Array[Vector2i], i: int, then: Callable) -> void:
+	_walk_stand(list[i], func() -> void:
+		terrarium.spawn_fx("feather", position + Vector2(0, -10))
+		if i + 1 >= list.size():
+			then.call()
+			return
+		_after_wait = func() -> void: _feather_step(list, i + 1, then)
+		_begin_wait(Tuning.FEATHER_PAUSE))
 
 
 ## Indoor activities: at the door the resident fades out ("goes in"), is out of sight for `dur` game
 ## seconds, then comes back out. Nothing is simulated inside.
 func _enter_building(dur: float) -> void:
+	_soft_release()  # indoors holds no tile
 	_fade_to(0.0, func() -> void:
 		_inside = true
 		visible = false
@@ -884,6 +1048,8 @@ func _anim_name() -> String:
 			return "sit"
 		if _anim_slot == "lie":
 			return "lie"
+		if _anim_slot == "job_idle":
+			return "job_idle"
 	return "idle"
 
 
@@ -1044,7 +1210,7 @@ func _draw() -> void:
 	var step := int(_t * 6.0) % 2 if _moving else 0
 	var f := _facing
 	if _has_character_sheet():
-		draw_set_transform(Vector2(0, -_hop_off))
+		draw_set_transform(Vector2(0 if _moving else _share_off, -_hop_off))
 		_draw_character(f)
 		if not _fish_spot.is_empty() and not _moving and _activity == "job" and not _hop_active:
 			_draw_rod(f)
@@ -1304,3 +1470,13 @@ func _start_weed_cycle(job: Dictionary, dur: float) -> void:
 			_release_target()
 			_finish_cycle(job)
 		_begin_wait(dur))
+
+
+## Debug: stop what they are doing and go stand near `c` for a while (soft claim like any "stand around" choice).
+func debug_stand_near(c: Vector2i, game_seconds := 12.0) -> void:
+	if _leaving:
+		return
+	_timer.stop()
+	_after_wait = Callable()
+	_end_inside()
+	_walk_stand(c, func() -> void: _begin_wait(game_seconds))
