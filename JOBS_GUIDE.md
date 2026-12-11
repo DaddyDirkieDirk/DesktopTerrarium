@@ -299,3 +299,10 @@ the target above choose a type by its `weight`.
 3. Start it with `terrarium.placement.start("<id>")` (the book's Buy button will do this; the F10 panel has Place buttons that cost nothing).
 4. Rules are in `IslandMap.can_place_plus`: land, not the dock, no interaction tag, no occupant (weeds are removed), access tiles free and walkable, no path to an entrance or a working spot may be blocked, and anyone standing there must have room to step aside. Characters standing in the footprint step aside after placing (residents first).
 5. Placement mode costs nothing while inactive; while active the answer is cached per tile and orientation and re-checked at the click.
+
+
+## Shopkeeping and building residents (Phase 5)
+
+- A **building resident** is listed under `building_residents` in residents.json (same fields as a pool entry plus `building`, the placeable he works at). He appears when that building is placed and goes when it is removed. He never arrives by bus, is not offered, does not count towards the resident cap, and cannot be asked to leave.
+- The job `shopkeeping` (jobs.json, kind `shop`) is a shift at the stall: walk to the stand tile behind the counter, stay for the cycle, then do something else (activities, bed). He only works while a stall exists. While he is away from the post, asleep, or on a restock trip, the stall shows the matching sign and customers cannot buy.
+- Restock trip: when the shelf is at or under `Tuning.KIOSK_RESTOCK_FRACTION` of its cap and the store has stock, he finishes any sale in progress, walks to the delivery point, takes the smallest of his carry capacity, the shelf's free space and the store's stock, and walks back. Nothing is checked on a timer: the checks run when stock changes or a sale ends.

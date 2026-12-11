@@ -8,6 +8,11 @@
 			"activities": {}, "tags": ["calm", "content"], "description": "The island's first resident, taking fishing and naps equally seriously.", "favourites": ["napping", "bench_sitting", "cloud_watching"]
 		}
 	},
+	"building_residents": {
+		"_note": "People who belong to a building, not to the island's resident list: they appear when the building is placed and go when it is removed. They never arrive by bus, are not offered, do not count towards the resident cap and cannot be asked to leave. Same fields as a pool entry; 'building' says which placeable they work at. PLACEHOLDER texts: to be rewritten.",
+		"dirk": {"name": "Dirk", "sheet": "res://art/characters/spr_Dirk.png", "faces_right": true, "job": "shopkeeping", "chronotype": "day", "building": "market_stall", "visitor_allowed": false,
+			"activities": {}, "tags": ["tidy", "businesslike"], "description": "Runs the market stall and counts every coin twice. PLACEHOLDER, I will rewrite it.", "favourites": ["bench_sitting", "reading", "napping"]}
+	},
 	"pool": {
 		"barry": {"name": "Barry", "sheet": "res://art/characters/spr_Barry.png", "faces_right": true, "job": "farming", "chronotype": "day",
 			"activities": {}, "tags": ["steady", "early riser"], "description": "Up before the sun and happiest with dirt under the nails.", "favourites": ["napping", "chicken_feeding", "bench_sitting"], "arrival": {}},

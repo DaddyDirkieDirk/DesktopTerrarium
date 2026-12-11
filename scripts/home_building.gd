@@ -224,23 +224,6 @@ func _placeholder_design(layer: String, f: int, k: float) -> void:
 			var d := _scaled(_door_edge(), 1.0 / k)
 			draw_colored_polygon(PackedVector2Array([d[0], d[1], d[1] + Vector2(0, -14), d[0] + Vector2(0, -14)]),
 				Color(0.2, 0.14, 0.1))
-		"shop":
-			# The counter window: an open window with a ledge, on the south-west (+y) wall, facing out.
-			var ce := _scaled(_counter_edge(), 1.0 / k)
-			var out := Vector2(-16.0, 8.0) * 0.3  # a third of a cell outwards
-			draw_colored_polygon(PackedVector2Array([ce[0] + Vector2(0, -6), ce[1] + Vector2(0, -6),
-				ce[1] + Vector2(0, -17), ce[0] + Vector2(0, -17)]), Color(1.0, 0.88, 0.5))
-			draw_colored_polygon(PackedVector2Array([ce[0] + Vector2(0, -6), ce[1] + Vector2(0, -6),
-				ce[1] + Vector2(0, -6) + out, ce[0] + Vector2(0, -6) + out]), Color(0.45, 0.3, 0.16))
-		"shop_awning":
-			# A striped awning over the window that flutters (animated overlay: `f` is the frame).
-			var ae := _scaled(_counter_edge(), 1.0 / k)
-			var drop := Vector2(-3.5, 1.8) + Vector2(0, 1.0 if f % 2 == 0 else 2.0)
-			for i in 3:
-				var p0 := ae[0].lerp(ae[1], float(i) / 3.0) + Vector2(0, -17)
-				var p1 := ae[0].lerp(ae[1], float(i + 1) / 3.0) + Vector2(0, -17)
-				draw_colored_polygon(PackedVector2Array([p0, p1, p1 + drop, p0 + drop]),
-					Color(0.85, 0.25, 0.25) if i % 2 == 0 else Color(0.95, 0.93, 0.88))
 		"windows":
 			var lit := Color(1.0, 0.85, 0.4)
 			for sx in [-1, 1]:
@@ -298,21 +281,6 @@ func _wall_edge(face_x: bool, i: int) -> PackedVector2Array:
 func _door_edge() -> PackedVector2Array:
 	return _wall_edge(true, int(Home.layout()["door"][1]))
 
-
-## The counter window's bottom edge on the south-west wall.
-func _counter_edge() -> PackedVector2Array:
-	return _wall_edge(false, int(Home.layout()["counter"][0]))
-
-
-## True if a point (island-local) is on the shop window and its awning. Not while building.
-func shop_hit_test(local_pos: Vector2) -> bool:
-	if Home.building != "":
-		return false
-	var ce := _counter_edge()
-	var k := _design_scale()
-	var r := Rect2(Vector2(minf(ce[0].x, ce[1].x) - 4.0 * k, minf(ce[0].y, ce[1].y) - 20.0 * k),
-		Vector2(absf(ce[1].x - ce[0].x) + 6.0 * k, 24.0 * k))
-	return r.has_point(local_pos - position)
 
 
 ## Hover highlight (the mouse is over the building: clicking opens the book). A tint, no redraw.

@@ -136,9 +136,6 @@ const HOME_ENTRANCE_COLS := 1
 ## building's walls, on the +x and +y faces); serving, waiting and delivery are walkable strip cells.
 const HOME_LAYOUT_DEFAULT := {
 	"door": [3, 2],
-	"counter": [2, 3],
-	"serving": [2, 4],
-	"waiting": [[1, 4], [0, 4], [3, 4]],
 	"delivery": [4, 2],
 }
 ## DOCK (code name "pier", to keep it apart from the HUD dock): a walkable platform of PIER_SIZE
@@ -286,7 +283,7 @@ const CANDIDATE_STAY_DAYS := 3.0
 
 # -------------------------------------------------------------------- saving
 const MASK_PAD := 4.0  # px added around each upright object's canvas in the click-through window shape
-const SAVE_VERSION := 12  # 12: placed objects (decorations, later buildings and work objects); 11: weeds are data-driven types with 3 growth stages (small, medium, large); 10: Miso is a normal resident; 9: animals, sleep offsets, worksite state
+const SAVE_VERSION := 13  # 13: kiosk stock and the market stall's keeper; 12: placed objects (decorations, later buildings and work objects); 11: weeds are data-driven types with 3 growth stages (small, medium, large); 10: Miso is a normal resident; 9: animals, sleep offsets, worksite state
 const AUTOSAVE_INTERVAL := 30.0
 
 # ----------------------------------------------------------------------- characters: fishing rod and the hop
@@ -412,6 +409,17 @@ const SHOP_RETRIES := 1
 const CARRY_HARD_MAX := 12
 ## Total units sold at the shop window that set the special flag "busy_shop" (see home.json flags).
 const BUSY_SHOP_UNITS := 20
+
+## The market stall (Phase 5). The kiosk's capacity is the placeable's `stock_cap`; the keeper fetches more when it falls to RESTOCK_FRACTION of it.
+const KIOSK_RESTOCK_FRACTION := 0.3
+## A customer waits in line at most this long (game seconds) for the keeper to restock, then wanders off unhappy.
+const SHOP_PATIENCE := 40.0
+## Pooled speech bubbles (purchase / closed / sold out ...): at most this many at once, each shown for BUBBLE_SECONDS.
+const BUBBLE_CAP := 6
+const BUBBLE_SECONDS := 2.5
+## No stall yet: a buying visitor shows a purchase bubble this often (game seconds), at most NOSTALL_BUBBLE_COUNT times a visit.
+const NOSTALL_BUBBLE_REPEAT := 30.0
+const NOSTALL_BUBBLE_COUNT := 2
 
 
 # ------------------------------------------------------------------ soft tile claims (characters prefer free tiles)

@@ -72,6 +72,8 @@ func setup(t: Terrarium) -> void:
 	_place_dock()
 	t.layout_changed.connect(_place_dock)
 	t.home_clicked.connect(open_home)
+	t.building_clicked.connect(func(id: String) -> void: _book.open(id))
+	_book.terrarium = t
 	t.ui_outside_click = _on_outside_click
 	t.placement_changed.connect(func(on: bool) -> void:  # placing: the book and the debug panel step out of the way
 		if on:

@@ -5,10 +5,11 @@
 	"money": {"slot": "header_right", "icon": "coin", "color": [0.24, 0.17, 0.1]},
 	"chapters": {
 		"main": {"name": "Main building", "icon": "book_icon_main",
-			"pages": [{"id": "home", "name": "Home"}, {"id": "residents", "name": "Residents"}, {"id": "build", "name": "Build"}]}
+			"pages": [{"id": "home", "name": "Home"}, {"id": "residents", "name": "Residents"}, {"id": "build", "name": "Build"}]},
+		"market_stall": {"name": "Market stall", "icon": "book_icon_market_stall", "pages": [{"id": "stall", "name": "Stall"}]}
 	},
 	"build_list": [
-		{"id": "market_stall", "name": "Market stall", "cost": 0, "requires": "", "enabled": false, "note": "Sells to visitors, run by a shopkeeper."},
+		{"id": "market_stall", "name": "Market stall", "cost": 0, "requires": "", "enabled": true, "note": "Sells to visitors, run by a shopkeeper."},
 		{"id": "workshop", "name": "Workshop", "cost": 0, "requires": "", "enabled": false, "note": "Sells decorations."}
 	]
 }

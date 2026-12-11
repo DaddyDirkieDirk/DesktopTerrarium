@@ -61,9 +61,6 @@ var entrance := NO_CELL
 ## cells on the south-east and south-west walls), the serving spot in front of the counter, the waiting
 ## spots (in queue order) and the delivery point in front of the door. `entrance` is the delivery point.
 var door_cell := NO_CELL
-var counter_cell := NO_CELL
-var serving_cell := NO_CELL
-var waiting_cells: Array[Vector2i] = []
 ## DOCK ("pier"): the middle land cell of its approach, the approach cells, and the platform cells.
 ## The platform is open sky in the mask but walkable (nothing can walk off its outer edge).
 var pier_cell := NO_CELL
@@ -484,20 +481,12 @@ func set_layout(layout: Dictionary) -> void:
 	if home_cell == NO_CELL:
 		return
 	door_cell = IslandPlots.layout_cell(home_cell, layout["door"])
-	counter_cell = IslandPlots.layout_cell(home_cell, layout["counter"])
-	serving_cell = IslandPlots.layout_cell(home_cell, layout["serving"])
 	entrance = IslandPlots.layout_cell(home_cell, layout["delivery"])
-	waiting_cells.clear()
-	for w in layout["waiting"]:
-		waiting_cells.append(IslandPlots.layout_cell(home_cell, w))
 	# Working tiles move with the stage, so their tags are rewritten.
-	for t in [Occupancy.Tag.DOOR, Occupancy.Tag.SERVING, Occupancy.Tag.WAITING, Occupancy.Tag.DELIVERY]:
+	for t in [Occupancy.Tag.DOOR, Occupancy.Tag.DELIVERY]:  # (serving and waiting tiles belong to the market stall now)
 		occ.clear_tag(t)
 	occ.add_tag(door_cell, Occupancy.Tag.DOOR)
 	occ.add_tag(entrance, Occupancy.Tag.DELIVERY)
-	occ.add_tag(serving_cell, Occupancy.Tag.SERVING)
-	for w in waiting_cells:
-		occ.add_tag(w, Occupancy.Tag.WAITING)
 
 
 ## Places the two plots (IslandPlots finds them on the mask; the island generator made sure they
@@ -514,9 +503,6 @@ func _place_structures() -> void:
 	home_cell = NO_CELL
 	entrance = NO_CELL
 	door_cell = NO_CELL
-	counter_cell = NO_CELL
-	serving_cell = NO_CELL
-	waiting_cells.clear()
 	pier_cell = NO_CELL
 	var found := IslandPlots.find_both(mask)
 	if found.is_empty():

@@ -445,3 +445,12 @@ the denser weed target and the new objects. Worksites and their bees are only ad
 - F10 home panel, Debug section: force regrowth, set the weed target (-2/+2/auto), spawn a weed of a chosen type and stage (random tile or click a tile), set a weed's stage, force a growth step, weed counts per type and stage, add/clear litter, place/remove test plots and hives,
   add three farmers/beekeepers (clustering and no-room tests), add a gardener or sweeper, run gardener and sweeper x10.
 - F11 starts a brand-new game (deletes the save and restarts). `tools/delete_save.ps1` deletes it from outside.
+
+
+## Market stall, kiosk stock and the shopkeeper (Phase 5)
+
+- The main building has no counter window any more. Selling happens at the **market stall**, a placeable building (Build page of the book, or F10 > Build stall now). Its access tiles come from the placeable data: a serving tile and three waiting tiles in front, a stand tile behind the counter for the keeper.
+- **Kiosk** (`scripts/autoload/kiosk.gd`): the stall's own shelf (cap = the placeable's `stock_cap`). Visitors buy from the shelf; **Dirk** (a building resident: not in the pool, not counted towards the resident cap, cannot be asked to leave, sleeps inside the main building) carries units from the store to the shelf on a restock trip when it falls to `Tuning.KIOSK_RESTOCK_FRACTION` of its cap. States: none, open, restocking, closed, sold_out, asleep; a sign on the stall shows closed, back soon and sold out. Event driven: no timers of its own.
+- **Customers**: wait in line up to `Tuning.SHOP_PATIENCE` for a closed or restocking stall, then wander off unhappy with a bubble. Sold out or asleep: no queue. With no stall at all a buying visitor shows a purchase bubble (`NOSTALL_BUBBLE_COUNT` times per visit, `NOSTALL_BUBBLE_REPEAT` apart).
+- **Bubbles** (`scripts/bubbles.gd`): a pool of at most `Tuning.BUBBLE_CAP` sprites from one atlas and one coalescing timer that runs only while a bubble is visible.
+- Save version 13: `kiosk` (shelf, earnings today); the stall is in `placed`, Dirk in `residents`.

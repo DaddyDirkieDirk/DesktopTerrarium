@@ -59,3 +59,40 @@ func canvas_rect() -> Rect2:
 
 func get_state() -> Dictionary:
 	return {"id": def_id, "t": [tile.x, tile.y], "o": orientation}
+
+
+# ------------------------------------------------------------------ overlay slots (signs on buildings)
+
+var _overlays := {}  # id -> Sprite2D, made the first time that sign is shown
+var _shown := ""
+
+
+## Shows the overlay `id` from the placeable's art.overlays (a sign, a flag ...) and hides the one shown before; "" hides all. The sprite is
+## made on first use and only toggled afterwards, so a state change costs nothing and an idle object costs nothing.
+func show_overlay(id: String) -> void:
+	if id == _shown:
+		return
+	if _shown != "" and _overlays.has(_shown):
+		(_overlays[_shown] as Sprite2D).visible = false
+	_shown = id
+	if id == "":
+		return
+	if not _overlays.has(id):
+		var e: Dictionary = Content.placeables.get(def_id, {})
+		for o in (e.get("art", {}) as Dictionary).get("overlays", []):
+			if str(o.get("id", "")) != id:
+				continue
+			var s := Sprite2D.new()
+			s.texture = texture
+			s.region_enabled = true
+			var r: Array = o["rect"]
+			s.region_rect = Rect2(float(r[0]), float(r[1]), float(r[2]), float(r[3]))
+			s.centered = false
+			var at: Array = o.get("at", [0, 0])
+			s.position = Vector2(float(at[0]), float(at[1]))
+			s.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+			s.top_level = false
+			add_child(s)
+			_overlays[id] = s
+	if _overlays.has(id):
+		(_overlays[id] as Sprite2D).visible = true

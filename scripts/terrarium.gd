@@ -15,9 +15,12 @@ signal manual_placement_changed
 signal layout_changed
 ## The player clicked the home building.
 signal home_clicked
+## A placed building (the market stall) was clicked: the book opens on its chapter.
+signal building_clicked(id: String)
 ## Called on a click that is not on the UI (the HUD closes the open book with it).
 var ui_outside_click := Callable()
 var _home_hover := false
+var _stall_hover := false
 ## The shop window was clicked: the HUD shows the stock readout.
 
 const GRID := Tuning.GRID
@@ -65,6 +68,8 @@ var map := IslandMap.new()
 var soft := SoftClaims.new()
 ## Placement mode (the ghost) and what the player placed (decorations; buildings and work objects use the same).
 var placement: Placement
+## The pooled speech bubbles (purchase, closed, sold out ...).
+var bubbles: Bubbles
 var placed: Array[PlacedObject] = []
 signal placement_changed(active: bool)
 var _soft_check: Timer
@@ -111,6 +116,9 @@ func _ready() -> void:
 	Home.changed.connect(_apply_home_layout)
 	Visits.attach(self)
 	Shop.attach(self)
+	Kiosk.attach(self)
+	bubbles = Bubbles.new()
+	add_child(bubbles)
 	Residents.attach(self)
 	TimeSystem.event_fired.connect(_on_time_event)
 	Worksites.attach(self)
@@ -619,6 +627,9 @@ func find_path(from: Vector2, to: Vector2) -> PackedVector2Array:
 
 func clear_all() -> void:
 	soft.clear()
+	Kiosk.reset_scene()
+	if bubbles != null:
+		bubbles.clear()
 	if placement != null:
 		placement.cancel()
 	for po in placed:
@@ -753,6 +764,9 @@ func _input(event: InputEvent) -> void:
 		if held == null and home_building != null and home_building.visible \
 				and home_building.hit_test(get_local_mouse_position()):
 			home_clicked.emit()
+			return
+		if held == null and _stall_hit():
+			building_clicked.emit("market_stall")
 			return
 		var c := _cell_at_mouse()
 		if c != NO_CELL:
@@ -921,6 +935,8 @@ func _info_text() -> String:
 	if home_building != null and home_building.visible and not _over_ui(get_viewport().get_mouse_position()) \
 			and home_building.hit_test(get_local_mouse_position()):
 		return "%s. Click to open." % Home.current().get("name", "Home")
+	if _stall_hit() and not _over_ui(get_viewport().get_mouse_position()):
+		return "Market stall. Click to open."
 	if hover != NO_CELL:
 		var cr := creature_at(hover)
 		if cr != null:
@@ -1314,6 +1330,24 @@ func debug_claim_conflict() -> String:
 	return "visitor goes to %s, then the resident wants it too" % [c]
 
 
+## Debug: the market stall on the first tile where it fits, without the placement mode (and without paying).
+func debug_build_stall() -> bool:
+	if Kiosk.stall != null:
+		return false
+	var def := Content.placeable_def("market_stall")
+	for y in range(Tuning.GRID):
+		for x in range(Tuning.GRID):
+			var c := Vector2i(x, y)
+			if map.can_place_plus(def, c, 0, people_cells())["ok"]:
+				place_object("market_stall", c, 0)
+				return true
+	return false
+
+## The mouse is over the market stall.
+func _stall_hit() -> bool:
+	return Kiosk.stall != null and is_instance_valid(Kiosk.stall) and Kiosk.stall.canvas_rect().has_point(get_local_mouse_position())
+
+
 ## A soft highlight on the main building while the mouse is over it (and no UI is). Runs on mouse movement only and touches the
 ## building only when the answer changes, so an idle island does nothing.
 func _update_home_hover() -> void:
@@ -1323,6 +1357,11 @@ func _update_home_hover() -> void:
 		_home_hover = on
 		if home_building != null:
 			home_building.set_hover(on)
+	var st := held == null and _stall_hit() and not _over_ui(get_viewport().get_mouse_position())
+	if st != _stall_hover:
+		_stall_hover = st
+		if Kiosk.stall != null:
+			Kiosk.stall.modulate = Color(1.2, 1.2, 1.2) if st else Color.WHITE
 
 
 # ---------------------------------------------------------------- placed objects
@@ -1348,6 +1387,8 @@ func place_object(id: String, tile: Vector2i, o: int) -> PlacedObject:
 	var cells: Array[Vector2i] = r["cells"] if not (r["cells"] as Array).is_empty() else Occupancy.footprint_cells(def, tile, o)
 	var po := _create_placed(id, def, tile, o, cells)
 	_make_room(cells)
+	if id == "market_stall":
+		Kiosk.on_placed(po)
 	spawn_fx("dust", po.position)
 	SaveSystem.save_game()
 	return po
@@ -1369,6 +1410,8 @@ func _create_placed(id: String, def: Dictionary, tile: Vector2i, o: int, cells: 
 			remove_weed(weeds[c])
 	var po := PlacedObject.new()
 	po.setup(map, id, tile, o, cells)
+	if id == "market_stall":
+		Kiosk.stall = po
 	_entities.add_child(po)
 	placed.append(po)
 	for c in cells:
@@ -1386,6 +1429,8 @@ func _create_placed(id: String, def: Dictionary, tile: Vector2i, o: int, cells: 
 
 ## Removes a placed object and frees its tiles and access tags (edit mode, Phase 7).
 func remove_placed(po: PlacedObject) -> void:
+	if po == Kiosk.stall:
+		Kiosk.on_removed(po)
 	var def := Content.placeable_def(po.def_id)
 	for c in po.cells:
 		map.occ.clear_occupant(c)

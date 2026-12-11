@@ -428,6 +428,15 @@ func _build_weed_debug() -> void:
 		["Remove placed", func() -> void:
 			for po in terr.call().placed.duplicate():
 				terr.call().remove_placed(po)]],
+		[["Build stall now", func() -> void: terr.call().debug_build_stall()],
+		["Place stall", func() -> void: terr.call().placement.start("market_stall", {"free": true})],
+		["Shelf +5", func() -> void: Kiosk.add(5)],
+		["Empty shelf", func() -> void: Kiosk.take(Kiosk.stock)],
+		["Store +10", func() -> void: Economy.debug_add_stock(10)]],
+		[["Force restock", func() -> void: if Kiosk.keeper != null: Kiosk.keeper.begin_restock()],
+		["Empty store", func() -> void: Economy.take_stock(Economy.stock)],
+		["Visitors buy", func() -> void: Shop.debug_always_buy = true; Visits.debug_spawn_visitor()],
+		["Show bubbles", func() -> void: for v in Visits.visitors: terr.call().bubbles.show_bubble(v, "purchase")]],
 		[["Claims overlay", func() -> void: terr.call().get_node("DebugOverlay").toggle_claims()],
 		["Resident+visitor same tile", func() -> void: print(terr.call().debug_claim_conflict())],
 		["Claim check on/off", func() -> void: terr.call().debug_claim_check(terr.call()._soft_check == null)],

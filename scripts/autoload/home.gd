@@ -115,24 +115,11 @@ func _merged_layout(base: Dictionary, over: Dictionary, label: String) -> Dictio
 	var dd := Tuning.HOME_PLOT_D
 	var ok := true
 	var seen := {}
-	var spots: Array = [out.get("serving"), out.get("delivery")] + (out.get("waiting", []) as Array)
-	for s in spots:
-		if not (s is Array and s.size() == 2) or seen.has(str(s)):
-			ok = false
-			break
-		seen[str(s)] = true
 	if ok:
 		var door: Array = out.get("door", [])
-		var counter: Array = out.get("counter", [])
-		ok = door.size() == 2 and counter.size() == 2 \
-			and int(door[0]) == w - 1 and int(door[1]) >= 0 and int(door[1]) < dd \
-			and int(counter[1]) == dd - 1 and int(counter[0]) >= 0 and int(counter[0]) < w
-		var serving: Array = out["serving"]
-		ok = ok and int(serving[1]) == dd and int(serving[0]) >= 0 and int(serving[0]) < Tuning.HOME_PLOT_W + Tuning.HOME_ENTRANCE_COLS
-		var delivery: Array = out["delivery"]
-		ok = ok and int(delivery[0]) == w and int(delivery[1]) >= 0 and int(delivery[1]) < dd
-		for s in out["waiting"]:
-			ok = ok and int(s[1]) == dd and int(s[0]) >= 0 and int(s[0]) < Tuning.HOME_PLOT_W + Tuning.HOME_ENTRANCE_COLS
+		var delivery: Array = out.get("delivery", [])
+		ok = door.size() == 2 and int(door[0]) == w - 1 and int(door[1]) >= 0 and int(door[1]) < dd
+		ok = ok and delivery.size() == 2 and int(delivery[0]) == w and int(delivery[1]) >= 0 and int(delivery[1]) < dd
 	if not ok:
 		push_warning("Home: the layout of '%s' is not valid (see the readme in home.json); using the default." % label)
 		return base.duplicate(true)
@@ -174,7 +161,7 @@ func foot_below() -> float:
 func _count(key: String) -> int:
 	match key:
 		"residents":
-			return Residents.members.size()
+			return Residents.resident_count()
 		"weeds", "creatures":
 			if counts_provider.is_valid():
 				return int((counts_provider.call() as Dictionary).get(key, 0))

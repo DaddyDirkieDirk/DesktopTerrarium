@@ -25,8 +25,7 @@ func _check_island(s: int) -> void:
 	m.setup(IslandShape.generate(s), s)
 	var o := m.occ
 	var T := Occupancy.Tag
-	_expect(o.cells_with_tag(T.SERVING).size() == 1, "one serving tile", s)
-	_expect(o.cells_with_tag(T.WAITING).size() == m.waiting_cells.size(), "waiting tiles match", s)
+	_expect(o.cells_with_tag(T.SERVING).is_empty() and o.cells_with_tag(T.WAITING).is_empty(), "no serving or waiting tiles without a stall", s)
 	_expect(o.cells_with_tag(T.DOOR).size() == 1, "one door tile", s)
 	_expect(o.cells_with_tag(T.DELIVERY).size() == 1 and o.has_tag(m.entrance, T.DELIVERY), "delivery tile", s)
 	_expect(o.cells_with_tag(T.BUS_STOP).size() == 1, "one bus stop tile", s)

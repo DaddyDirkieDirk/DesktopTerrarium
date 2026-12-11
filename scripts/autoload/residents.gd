@@ -24,6 +24,8 @@ const PERIODS := ["night", "dawn", "day", "dusk"]
 var pool := {}
 ## The starting resident (Miso): not in the pool, so never offered, and never asked to leave.
 var starting := {}
+## Dirk and anyone else who belongs to a building (see residents.json): not in the pool, not counted as a resident.
+var building_residents := {}
 const STARTER := "miso"
 ## job id -> Dictionary, activity id -> Dictionary (the JSON entries).
 var jobs := {}
@@ -64,6 +66,7 @@ func _load() -> void:
 	activities.clear()
 	var d := _read_json(PATH)
 	starting = d.get("starting", {})
+	building_residents = d.get("building_residents", {})
 	var p: Dictionary = d.get("pool", {})
 	for id in p:
 		pool[str(id)] = p[id]
@@ -77,7 +80,10 @@ func _load() -> void:
 		activities["idle"] = {"name": "Idle", "status": "Relaxing", "place": "outdoor", "spot": "here", "duration": [6, 14]}
 	var entries := pool.duplicate()
 	entries.merge(starting)
+	entries.merge(building_residents)
 	for id in entries:
+		if str(id).begins_with("_"):
+			continue
 		var e: Dictionary = entries[id]
 		if not jobs.has(str(e.get("job", ""))):
 			push_warning("Residents: '%s' has job '%s', which is not in jobs.json." % [id, e.get("job", "")])
@@ -88,7 +94,11 @@ func _load() -> void:
 
 ## The entry (the starting resident's or a pool entry) for an archetype id; empty for visitors and unknown ids.
 func archetype(id: String) -> Dictionary:
-	return starting[id] if starting.has(id) else pool.get(id, {})
+	if starting.has(id):
+		return starting[id]
+	if building_residents.has(id):
+		return building_residents[id]
+	return pool.get(id, {})
 
 
 ## "Farmer", "Fisher", ...: what the resident is, for lists and tooltips.
@@ -171,6 +181,8 @@ func job_summary(id: String) -> String:
 	var j := job_for(id)
 	if j.is_empty():
 		return "No job"
+	if str(j.get("kind", "")) == "shop":
+		return "%s (runs the stall)" % j.get("name", "")
 	if str(j.get("kind", "")) == "service":
 		return "%s (service, appeal %.1f)" % [j.get("name", ""), float(j.get("appeal", 0.0))]
 	return "%s (resource, %d per cycle)" % [j.get("name", ""), int(j.get("yield", 1))]
@@ -188,8 +200,21 @@ func random_archetype(rng: RandomNumberGenerator) -> String:
 var declined := {}
 
 
+## Residents who count: everyone living here except the building's own people (the shopkeeper).
+func resident_count() -> int:
+	var n := 0
+	for m in members:
+		if not (m is Person and building_residents.has((m as Person).archetype)):
+			n += 1
+	return n
+
+
+func is_building_resident(arch: String) -> bool:
+	return building_residents.has(arch)
+
+
 func is_full() -> bool:
-	return members.size() >= Home.resident_cap()
+	return resident_count() >= Home.resident_cap()
 
 
 ## Whether a pool entry may be offered now: not living here, not waiting at the door, not on cooldown, and
@@ -244,7 +269,7 @@ func ask_to_leave(p: Person, now := false) -> void:
 
 ## Whether this resident can be asked to move out (everyone but the starting resident).
 func can_leave(p: Person) -> bool:
-	return not starting.has(p.archetype)
+	return not starting.has(p.archetype) and not building_residents.has(p.archetype)
 
 
 func cancel_leave(p: Person) -> void:
@@ -493,7 +518,7 @@ func spawn_person(vname: String, hue: float, arch: String, pos: Vector2, id := "
 	p.terrarium = terrarium
 	p.display_name = vname
 	p.hue = hue
-	p.archetype = arch if pool.has(arch) or starting.has(arch) else random_archetype(_rng)
+	p.archetype = arch if pool.has(arch) or starting.has(arch) or building_residents.has(arch) else random_archetype(_rng)
 	p.role = Person.Role.RESIDENT
 	p.resident_id = id if id != "" else _new_id()
 	p.position = pos
@@ -508,6 +533,14 @@ func spawn_person(vname: String, hue: float, arch: String, pos: Vector2, id := "
 	register(p)
 	p.start_wandering()
 	return p
+
+
+## The building's own person leaves with the building.
+func remove_keeper(p: Person) -> void:
+	if is_instance_valid(p):
+		p.prepare_removal()
+		unregister(p)
+		p.queue_free()
 
 
 ## Debug: a new resident of `arch` ("" = random) at the door.

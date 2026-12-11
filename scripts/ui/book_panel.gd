@@ -19,6 +19,8 @@ var chapter := "main"
 var page := 0
 ## Set by the HUD: add_child / remove_child target while opening and closing.
 var host: CanvasLayer
+## Set by the HUD: the Place button starts the placement mode here.
+var terrarium: Terrarium
 
 var _panel: NinePatchRect
 var _title: Label
@@ -141,6 +143,8 @@ func screen_rect() -> Rect2:
 ## The chapters that exist now: one per BUILT building, in build order. The main building is always there.
 func chapters() -> Array[String]:
 	var out: Array[String] = ["main"]
+	if Kiosk.stall != null:
+		out.append("market_stall")
 	return out
 
 
@@ -198,7 +202,7 @@ func turn(dir: int) -> void:
 
 
 func _connect_signals(on: bool) -> void:
-	for sig: Signal in [Home.changed, Economy.changed, Residents.changed, Visits.changed]:
+	for sig: Signal in [Home.changed, Economy.changed, Residents.changed, Visits.changed, Kiosk.changed]:
 		if on and not sig.is_connected(_soon):
 			sig.connect(_soon)
 		elif not on and sig.is_connected(_soon):
@@ -246,6 +250,8 @@ func _rebuild() -> void:
 			_page_residents()
 		"build":
 			_page_build()
+		"stall":
+			_page_stall()
 	_restore_scroll.call_deferred(keep)
 	# While the main building is under construction the progress bar needs a slow tick (the one timer, only while open).
 	if Home.building != "" and pid == "home":
@@ -325,7 +331,7 @@ func _page_home() -> void:
 	var cur := Home.current()
 	_text(str(cur.get("name", "Home")))
 	_text(str(cur.get("description", "")), true)
-	_text("Houses %d (you have %d). Carry +%d each." % [Home.resident_cap(), Residents.members.size(), Home.carry_bonus()], true)
+	_text("Houses %d (you have %d). Carry +%d each." % [Home.resident_cap(), Residents.resident_count(), Home.carry_bonus()], true)
 	_text("Stock: %d / %d %s" % [Economy.stock, Economy.capacity(), Tuning.UNIT_NAME])
 	_gap()
 	if Home.building != "":
@@ -361,14 +367,14 @@ func _option(id: String) -> void:
 
 func _page_residents() -> void:
 	var full := Residents.is_full()
-	_text("Residents: %d of %d%s" % [Residents.members.size(), Home.resident_cap(), " (full)" if full else ""])
+	_text("Residents: %d of %d%s" % [Residents.resident_count(), Home.resident_cap(), " (full)" if full else ""])
 	var cand: Person = Visits.candidate_node
 	if cand != null and is_instance_valid(cand):
 		_gap()
 		_card(cand, full)
 	_gap(4)
 	for m in Residents.members:
-		if is_instance_valid(m):
+		if is_instance_valid(m) and not (m is Person and Residents.is_building_resident((m as Person).archetype)):
 			_resident_row(m)
 
 
@@ -482,4 +488,43 @@ func _page_build() -> void:
 		if str(entry.get("requires", "")) != "":
 			_text("Needs: " + str(entry["requires"]), true)
 		var enabled := bool(entry.get("enabled", false))
-		_button("Place", func() -> void: pass, null, not enabled, "" if enabled else "Not available yet.")
+		if str(entry["id"]) == "market_stall" and Kiosk.stall != null:
+			_text("Built.", true, BookTheme.GOOD)
+		else:
+			_button("Place", func() -> void: _place(str(entry["id"])), null, not enabled or terrarium == null, "" if enabled else "Not available yet.")
+
+
+func _place(id: String) -> void:
+	if terrarium != null and terrarium.placement != null:
+		close()
+		terrarium.placement.start(id)
+
+
+# ------------------------------------------------------------------ page: Stall
+
+func _page_stall() -> void:
+	if Kiosk.stall == null:
+		_text("There is no market stall.", true)
+		return
+	var row := HBoxContainer.new()
+	_body.add_child(row)
+	var portrait := CharacterPortrait.new(1)
+	portrait.show_person(Kiosk.keeper.archetype if Kiosk.keeper != null and is_instance_valid(Kiosk.keeper) else "dirk")
+	row.add_child(portrait)
+	var col := VBoxContainer.new()
+	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(col)
+	var name_label := Label.new()
+	name_label.text = Residents.entry_name("dirk")
+	col.add_child(name_label)
+	var status := Label.new()
+	status.text = Kiosk.state_text()
+	status.add_theme_color_override("font_color", BookTheme.INK_SOFT)
+	col.add_child(status)
+	_gap(4)
+	_text("Shelf: %d of %d %s" % [Kiosk.stock, Kiosk.cap(), Tuning.UNIT_NAME])
+	_text("Store: %d %s" % [Economy.stock, Tuning.UNIT_NAME], true)
+	_text("Price: %s each" % Economy.money_text(Tuning.UNIT_PRICE))
+	_text("Earned today: %s" % Economy.money_text(Kiosk.earned_today_value()))
+	_gap(3)
+	_text(str(Residents.archetype("dirk").get("description", "")), true)

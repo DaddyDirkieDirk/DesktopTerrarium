@@ -12,6 +12,15 @@
 			"cost": 20, "appeal": 1.0, "provides_activity_spot": []},
 		"bench": {"category": "decoration", "name": "Bench", "footprint": [2, 1], "orientations": [0, 1], "blocks": true, "access": [],
 			"canvas": [32, 32], "anchor": [16, 26], "art": {"atlas": "decorations/decor_atlas.png", "rect": [48, 0, 32, 32], "overlays": []},
-			"cost": 30, "appeal": 1.0, "provides_activity_spot": ["bench_sitting"]}
+			"cost": 30, "appeal": 1.0, "provides_activity_spot": ["bench_sitting"]},
+		"market_stall": {"category": "building", "name": "Market stall", "footprint": [3, 1], "orientations": [0], "blocks": true,
+			"access": [
+				{"offset": [1, 1], "tag": "serving"}, {"offset": [0, 1], "tag": "waiting"}, {"offset": [2, 1], "tag": "waiting"}, {"offset": [1, 2], "tag": "waiting"},
+				{"offset": [1, -1], "tag": "stand"}],
+			"canvas": [64, 64], "anchor": [32, 50], "stock_cap": 12, "staff": "dirk",
+			"art": {"atlas": "buildings/market_stall.png", "rect": [0, 0, 64, 64],
+				"overlays": [{"id": "closed", "rect": [64, 0, 16, 16], "at": [-8, -34]}, {"id": "back_soon", "rect": [80, 0, 16, 16], "at": [-8, -34]}, {"id": "sold_out", "rect": [96, 0, 16, 16], "at": [-8, -34]}],
+				"coin_at": [0, -30]},
+			"cost": 0, "appeal": 0.0, "provides_activity_spot": []}
 	}
 }

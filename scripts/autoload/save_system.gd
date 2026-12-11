@@ -54,6 +54,7 @@ func save_game() -> bool:
 		"visits": Visits.get_state(),
 		"residents": Residents.get_state(),
 		"animals": Animals.get_state(),
+		"kiosk": Kiosk.get_state(),
 		"terrarium": terrarium.get_state(),
 		"window_pos": [get_window().position.x, get_window().position.y],
 	}
@@ -105,6 +106,8 @@ func load_game() -> bool:
 	Residents.ensure_starter()
 	Animals.set_state(parsed.get("animals", {}))
 	Visits.set_state(parsed.get("visits", {}))
+	Kiosk.set_state(parsed.get("kiosk", {}))
+	Kiosk.after_load()
 	return true
 
 

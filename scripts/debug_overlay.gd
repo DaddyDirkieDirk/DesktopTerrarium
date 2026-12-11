@@ -199,18 +199,9 @@ func _closed(poly: PackedVector2Array) -> PackedVector2Array:
 	return out
 
 
-## The building's working tiles for the current stage: door (red) and counter window (blue) on the walls,
-## delivery point (yellow dot), serving spot (green dot "S") and the waiting spots (green dots 1, 2, 3).
+## The building's working tiles for the current stage: the door (red) and the delivery point (yellow dot). The market stall's
+## serving, waiting and staff tiles show as the S, W and T tag letters of the occupancy layer.
 func _draw_working_tiles(map: IslandMap) -> void:
-	var font := ThemeDB.fallback_font
 	if map.door_cell != IslandMap.NO_CELL:
 		draw_polyline(_closed(map.cell_polygon(map.door_cell)), Color(1, 0.25, 0.2), 2.0)
-		draw_polyline(_closed(map.cell_polygon(map.counter_cell)), Color(0.3, 0.6, 1.0), 2.0)
 	draw_circle(map.anchor(map.entrance), 2.5, Color(1, 0.9, 0.2))
-	if map.serving_cell != IslandMap.NO_CELL:
-		draw_circle(map.anchor(map.serving_cell), 2.5, Color(0.2, 1.0, 0.3))
-		draw_string(font, map.anchor(map.serving_cell) + Vector2(-2, -4), "S", HORIZONTAL_ALIGNMENT_LEFT, -1, 6, Color.WHITE)
-	for i in map.waiting_cells.size():
-		var p := map.anchor(map.waiting_cells[i])
-		draw_circle(p, 2.0, Color(0.2, 1.0, 0.3))
-		draw_string(font, p + Vector2(-1, -4), str(i + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, 6, Color.WHITE)

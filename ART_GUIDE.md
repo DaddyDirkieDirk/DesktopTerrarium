@@ -135,10 +135,7 @@ written to disk by the tool.
 `props.broom`, `props.smoker`, `props.pan`, `props.basket`. They are drawn at the hand anchor of the current animation (mirrored when facing
 left). With no art a small placeholder is drawn. The fishing rod and line are drawn in code from the hand to `Tuning.ROD_TIP`.
 
-**The shop window and the door** are part of the home building (`home.<stage>` body art): the door is on the south-east (right-hand) wall
-and the counter window on the south-west (left-hand) wall. Their positions per stage are in `content/building/home.json` (`layout`; F3 draws
-them: door red, counter blue, delivery point yellow, serving spot "S", waiting spots 1-3). The window itself is two layers: `home.<stage>.shop`
-(static window and counter) and `home.<stage>.shop_awning` (animated overlay, 4 frames by default; same canvas and pivot as the stage).
+**The door** is part of the home building (`home.<stage>` body art): it is on the south-east (right-hand) wall. Its position per stage is in `content/building/home.json` (`layout`; F3 draws it: door red, delivery point yellow). There is NO counter window any more: selling happens at the market stall (see "THE MARKET STALL" below). `art/buildings/spr_shop_01.png` still contains the old counter window: redraw that part of it as plain wall.
 
 ## Folder map
 
@@ -531,3 +528,21 @@ Everything the player places (buildings, decorations, work objects) is one entry
 | bench | 48,0 32x32 | 32x32 | 2x1 (turns to 1x2) |
 
 Redraw any frame inside its rect and nothing else changes. The ghost uses the same frame, tinted green or red at 50% (`Tuning.GHOST_ALPHA`).
+
+
+## THE MARKET STALL, THE SHOPKEEPER AND THE BUBBLES
+
+The stall is a placeable (`market_stall` in `content/placeables/placeables.json`): footprint 3x1 tiles, canvas 64x64, anchor 32,50. Its art lives in ONE atlas, `art/buildings/market_stall.png` (128x64, placeholder drawn by `tools/make_stall_placeholders.gd`, which never overwrites a file that exists):
+
+| Frame | Rect | Notes |
+| --- | --- | --- |
+| the stall | 0,0 64x64 | counter, awning, goods; the keeper stands BEHIND it (stand tile) and customers in FRONT (serving + 3 waiting tiles) |
+| closed sign | 64,0 16x16 | shown while the keeper is away or asleep |
+| back-soon sign | 80,0 16x16 | shown while he fetches stock |
+| sold-out sign | 96,0 16x16 | shown when shelf and store are empty |
+
+The signs sit at `art.overlays[].at` (offset from the anchor; change it in the data). Nothing is drawn while the stall is open. `art.coin_at` is where the "+n" coin popup appears. The tiles (serving, waiting, stand) are the `access` offsets of the entry, so a new stall design can move them without code.
+
+Shopkeeper: Dirk, a BUILDING RESIDENT (`building_residents` in `content/residents/residents.json`): sheet `art/characters/spr_Dirk.png` (placeholder = a copy of spr_Barry.png; same 16x16 frame map as every sheet), description and tags are placeholder text.
+
+Bubbles: ONE atlas `art/ui/bubble_icons.png`, 16x16 frames in this order: purchase (0), closed (1), sold out (2), back soon (3). At most `Tuning.BUBBLE_CAP` exist at once (pooled). The stall's bookmark icon is `art/ui/book_icon_market_stall.png` (16x16).

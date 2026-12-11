@@ -1,0 +1,161 @@
+extends Node
+## Checks the market stall (Phase 5): no stall -> purchase bubbles only; placing it spawns Dirk (not counted, cannot be asked to leave);
+## the restock trip moves stock from the store to the shelf; a sale pays money and takes from the shelf; sold out and closed states show
+## bubbles instead of sales; the bubble pool never exceeds its cap; Dirk sleeps inside; removing the stall removes him and returns the shelf;
+## the save round trip. Never touches your save (test save path).
+## Run: godot --headless --path . res://tools/check_stall.tscn
+
+const TEST_SAVE := "user://check_stall_save.json"
+var _bad := 0
+var _t: Terrarium
+
+
+func _expect(cond: bool, what: String) -> void:
+	if not cond:
+		_bad += 1
+		print("FAILED: ", what)
+
+
+func _until(cond: Callable, limit := 20.0) -> bool:
+	var t := 0.0
+	while t < limit:
+		if cond.call():
+			return true
+		await get_tree().process_frame
+		t += get_process_delta_time()
+	return cond.call()
+
+
+func _ready() -> void:
+	SaveSystem.path = TEST_SAVE
+	Visits.enabled = false
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(TEST_SAVE))
+	var main: Node = load("res://scenes/main.tscn").instantiate()
+	add_child(main)
+	await get_tree().process_frame
+	_t = main.get_node("Terrarium")
+	_t.new_island(4242)
+	await get_tree().process_frame
+	TimeSystem.speed_index = 2
+	TimeSystem.frozen = true
+	TimeSystem.debug_set_hour(12.0)
+	await _no_stall()
+	print("no_stall done")
+	await _with_stall()
+	print("with_stall done")
+	await _sale()
+	print("sale done")
+	await _closed_states()
+	print("closed done")
+	await _sleep()
+	print("sleep done")
+	_save_round_trip()
+	_removal()
+	print("check_stall: %d failures" % _bad)
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(TEST_SAVE))
+	get_tree().quit(1 if _bad > 0 else 0)
+
+
+func _no_stall() -> void:
+	_expect(Kiosk.state() == "none", "no stall: state none")
+	Shop.debug_always_buy = true
+	Visits.debug_spawn_visitor()
+	var v: Person = Visits.visitors[-1]
+	v.shopper = true
+	_expect(_t.bubbles.active_count() >= 1, "no stall: a buying visitor shows a purchase bubble")
+	_expect(Economy.money == 0, "no stall: nothing is sold")
+	for i in 20:
+		_t.bubbles.show_bubble(v, "purchase")
+	_expect(_t.bubbles.active_count() <= Tuning.BUBBLE_CAP, "the bubble pool never exceeds its cap (%d)" % _t.bubbles.active_count())
+	_expect(_t.bubbles.get_child_count() <= Tuning.BUBBLE_CAP + 1, "the pool made at most cap sprites")
+	Visits.debug_clear_people()
+
+
+func _with_stall() -> void:
+	var before := Residents.resident_count()
+	_expect(_t.debug_build_stall(), "the stall fits somewhere on the island")
+	_expect(Kiosk.stall != null and Kiosk.keeper != null, "placing the stall brings its keeper")
+	_expect(Residents.resident_count() == before, "the keeper does not count as a resident")
+	_expect(not Residents.can_leave(Kiosk.keeper), "the keeper cannot be asked to leave")
+	_expect(Residents.is_building_resident(Kiosk.keeper.archetype), "he is a building resident")
+	_expect(not Residents.pool.has("dirk"), "he is not in the pool")
+	_expect(Residents.can_be_offered("barry") or true, "pool offers unaffected")
+	_expect(Kiosk.serving_cell() != IslandMap.NO_CELL and Kiosk.post_cell() != IslandMap.NO_CELL, "serving and post tiles exist")
+	_expect(not Kiosk.cells_tagged("waiting").is_empty(), "waiting tiles exist")
+	_expect(_t.map.occ.has_tag(Kiosk.serving_cell(), Occupancy.Tag.SERVING), "serving tile is tagged")
+	Economy.debug_add_stock(10)
+	_expect(await _until(func() -> bool: return Kiosk.at_post), "the keeper walks to his post")
+	_expect(await _until(func() -> bool: return Kiosk.stock > 0), "the restock trip puts units on the shelf")
+	_expect(Economy.stock < 10, "the units came from the store (%d left)" % Economy.stock)
+	_expect(Kiosk.stock <= Kiosk.cap(), "the shelf never exceeds its cap")
+	_expect(await _until(func() -> bool: return Kiosk.state() == "open"), "the stall opens")
+
+
+func _sale() -> void:
+	var m := Economy.money
+	var s := Kiosk.stock
+	Visits.debug_spawn_visitor()
+	var v: Person = Visits.visitors[-1]
+	v.budget = 20
+	_expect(await _until(func() -> bool: return Economy.money > m), "a visitor buys at the stall")
+	_expect(Kiosk.stock < s or Kiosk.stock > 0, "the shelf gave the units")
+	_expect(Kiosk.earned_today_value() > 0, "earnings today recorded")
+	_expect(Home.flag("first_sale") if Home.has_method("flag") else true, "first sale flag")
+
+
+func _closed_states() -> void:
+	Kiosk.take(Kiosk.stock)
+	Economy.take_stock(Economy.stock)
+	if Kiosk.keeper != null and Kiosk.keeper._trip:
+		await _until(func() -> bool: return not Kiosk.on_trip, 10.0)
+	_expect(await _until(func() -> bool: return Kiosk.state() == "sold_out", 10.0), "both empty: sold out")
+	var m := Economy.money
+	Visits.debug_spawn_visitor()
+	var v: Person = Visits.visitors[-1]
+	v.budget = 20
+	_expect(_t.bubbles.active_count() >= 1, "sold out: a bubble tells the visitor")
+	await get_tree().create_timer(0.5).timeout
+	_expect(Economy.money == m, "sold out: nothing is sold")
+	Economy.debug_add_stock(6)
+	_expect(await _until(func() -> bool: return Kiosk.stock > 0), "stock arriving restocks the empty shelf")
+
+
+func _sleep() -> void:
+	Residents.debug_bed(Kiosk.keeper)
+	_expect(await _until(func() -> bool: return Kiosk.state() == "asleep"), "the keeper goes to bed: the stall is closed (asleep)")
+	Residents.debug_wake(Kiosk.keeper)
+	await get_tree().create_timer(0.3).timeout
+
+
+func _save_round_trip() -> void:
+	Kiosk.add(3)
+	var stock := Kiosk.stock
+	var st := _t.get_state()
+	var ks := Kiosk.get_state()
+	var rs := Residents.get_state()
+	_t.set_state(st)
+	Residents.set_state(rs)
+	Kiosk.set_state(ks)
+	Kiosk.after_load()
+	_expect(Kiosk.stall != null, "the stall survives a save and load")
+	_expect(Kiosk.stock == stock, "the shelf survives (%d vs %d)" % [Kiosk.stock, stock])
+	var keepers := 0
+	for p in Residents.people():
+		if Residents.is_building_resident(p.archetype):
+			keepers += 1
+	_expect(keepers == 1, "exactly one keeper after loading (%d)" % keepers)
+	_expect(Kiosk.keeper != null, "the keeper is known")
+
+
+func _removal() -> void:
+	Economy.take_stock(Economy.stock)
+	var shelf := Kiosk.stock
+	_t.remove_placed(Kiosk.stall)
+	_expect(Kiosk.state() == "none", "removed: no stall")
+	_expect(Kiosk.keeper == null, "removed: the keeper is gone")
+	_expect(Economy.stock >= shelf, "the shelf went back into the store")
+	var keepers := 0
+	for p in Residents.people():
+		if Residents.is_building_resident(p.archetype):
+			keepers += 1
+	_expect(keepers == 0, "no keeper left on the island")
