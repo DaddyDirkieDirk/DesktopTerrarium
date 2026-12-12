@@ -17,10 +17,10 @@ Commit trailer: `Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>`
 | 6 | Player-placed work objects (owed / spare, bubbles, Place / Auto place), tabbed debug panel | done, committed `89e0e71` |
 | 7 | Workshop + Markus builds everything, decorations catalogue, Island page (move / put away) | done, committed `a7ea6fe` |
 | 8 | Onboarding hints (Part F) | done, committed `cf09190` |
-| 9 | Seasons and weather (Part G) | **BUILT, NOT COMMITTED.** Checks pass; the user has not tested it in Godot yet. On their OK: commit ("Phase 9: ...") |
-| 10 | Final pass (Part H): saves, debug tools, docs, placeholders and templates, full performance report | todo |
+| 9 | Seasons and weather (Part G) | done, committed `0105ccd` |
+| 10 | Final pass (Part H): saves, debug tools, docs, placeholders and templates, full performance report | **BUILT, NOT COMMITTED** (save v16: hints_seen in the save; F10 World tab; F3 asset names; prop placeholders instrument/sketchbook/seed_bucket/hammer; JOBS_GUIDE checklists; profile_idle args weather_off/rain/snow). Awaiting the user's test and OK, then commit "Phase 10: ..." |
 
-HEAD is `cf09190` (Phase 8). Save version is 15.
+HEAD is `0105ccd` (Phase 9). Save version is 16 in the working tree.
 
 ## Uncommitted right now: Phase 9 (seasons and weather)
 - `scripts/autoload/seasons.gd` (autoload `Seasons`, listed before `Wind`), data `content/world/seasons.json`, `scripts/weather_fx.gd` (one CPUParticles2D, capped), shaders `shaders/season.gdshaderinc`, `season_ground.gdshader`, and a `fragment()` added to `sway.gdshader`.

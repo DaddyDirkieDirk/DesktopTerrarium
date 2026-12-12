@@ -23,6 +23,10 @@ func _process(_d: float) -> void:
 
 func _ready() -> void:
 	SaveSystem.path = TEST_SAVE
+	Settings.persist = false  # never write the real settings file
+	var uargs := OS.get_cmdline_user_args()  # after "--": weather_off | rain | snow
+	if uargs.has("weather_off"):
+		Settings.weather_on = false
 	Visits.enabled = false
 	Worksites.auto_place_on_move_in = true
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(TEST_SAVE))
@@ -30,6 +34,10 @@ func _ready() -> void:
 	add_child(main)
 	await get_tree().process_frame
 	var t: Terrarium = main.get_node("Terrarium")
+	if uargs.has("rain"):
+		Seasons.debug_set("autumn", "rain")
+	if uargs.has("snow"):
+		Seasons.debug_set("winter", "snow")
 	var animals := get_node_or_null("/root/Animals")
 	var saved_motion: int = Settings.motion
 	var keep := Timer.new()  # the game drops to a trickle of frames when idle; pin 30 fps so every run is comparable

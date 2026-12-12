@@ -31,7 +31,6 @@ func _ready() -> void:
 		season_mode = clampi(int(cfg.get_value("world", "season_mode", 0)), 0, 4)
 		hemisphere = clampi(int(cfg.get_value("world", "hemisphere", 0)), 0, 1)
 		weather_on = bool(cfg.get_value("world", "weather_on", true))
-		hints_seen = Array(cfg.get_value("hints", "seen", []))
 		if int(cfg.get_value("display", "tile_size", 0)) == Tuning.TILE_SIZE:
 			window_scale = int(cfg.get_value("display", "window_scale", Tuning.DEFAULT_WINDOW_SCALE))
 	if not Tuning.WINDOW_SCALES.has(window_scale):
@@ -140,12 +139,10 @@ func hint_seen(id: String) -> bool:
 func mark_hint_seen(id: String) -> void:
 	if not hints_seen.has(id):
 		hints_seen.append(id)
-		_save_hints()
 
 
 func clear_hints_seen() -> void:
 	hints_seen.clear()
-	_save_hints()
 	changed.emit()
 
 
@@ -163,7 +160,6 @@ func _save_hints() -> void:
 	var cfg := ConfigFile.new()
 	cfg.load(PATH)
 	cfg.set_value("hints", "enabled", hints_enabled)
-	cfg.set_value("hints", "seen", hints_seen)
 	cfg.save(PATH)
 
 

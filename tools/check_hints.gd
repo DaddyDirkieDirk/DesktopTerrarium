@@ -74,6 +74,12 @@ func _ready() -> void:
 	_expect(Hints.current == "book_open", "a hint that answers the player skips the cooldown (%s)" % Hints.current)
 	Hints.reset_scene()
 	_expect(Hints.current == "", "a rebuilt island clears the hint")
+	# the seen list travels with the save (not settings.cfg)
+	Settings.hints_seen = ["start", "upgrade"]
+	_expect(SaveSystem.save_game(), "saved")
+	Settings.hints_seen = []
+	_expect(SaveSystem.load_game(), "loaded")
+	_expect(Settings.hints_seen.has("start") and Settings.hints_seen.has("upgrade") and Settings.hints_seen.size() == 2, "hints_seen round-trips through the save (%s)" % str(Settings.hints_seen))
 	print("check_hints: %d failures" % _bad)
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(TEST_SAVE))
 	get_tree().quit(1 if _bad > 0 else 0)

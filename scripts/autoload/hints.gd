@@ -2,7 +2,7 @@ extends Node
 ## Onboarding hints (Phase 8, content/ui/hints.json): small ONE-TIME speech bubbles from a relevant character with a soft pulse on the thing to
 ## click. One at a time, with a cooldown between hints; never blocks input. Event driven: nothing runs while no hint is showing. The game calls
 ## `fire(trigger, ctx)` when something happens; a hint shows only if it has not been seen, hints are on, and its `requires` holds. The seen list
-## lives in the player's settings file (Settings), so a new island does not repeat them; "Replay hints" clears it.
+## lives in the save (`hints_seen`, held by Settings while the game runs), so a new game shows them again; "Replay hints" clears it.
 
 var terrarium: Terrarium
 var book: BookPanel
@@ -196,6 +196,15 @@ func _next() -> void:
 		_show(q["h"], q["ctx"])
 	else:
 		_next()
+
+
+## Debug: shows one hint now, even if it was seen or hints are off.
+func debug_show(id: String) -> void:
+	if terrarium == null or not _hints.has(id):
+		return
+	if current != "":
+		_finish()
+	_show(_hints[id], {"icon": "farm_plot", "who": terrarium.home_building})
 
 
 ## Clears the seen list and starts again (Settings: Replay hints).

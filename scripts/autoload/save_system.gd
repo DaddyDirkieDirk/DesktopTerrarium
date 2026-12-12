@@ -3,6 +3,7 @@ extends Node
 ##
 ## Format version history (Tuning.SAVE_VERSION). Older saves are NOT converted: loading one shows a message
 ## and starts a fresh game (the file is replaced by the next save).
+##  16  `hints_seen` (the onboarding hints already shown) is part of the save.
 ##   9  sleep: per-resident bed/wake offsets; `animals` {list, homes}; worksite state for coops (eggs, chickens),
 ##      mushroom logs and campfires; visits remember when a candidate arrived. (No conversion from 8 or older.)
 ##   6  the single economy: `economy` {stock, money} replaces `inventory`; people have a `look` and a pool
@@ -56,6 +57,7 @@ func save_game() -> bool:
 		"animals": Animals.get_state(),
 		"kiosk": Kiosk.get_state(),
 		"workshop": Workshop.get_state(),
+		"hints_seen": Settings.hints_seen.duplicate(),
 		"terrarium": terrarium.get_state(),
 		"window_pos": [get_window().position.x, get_window().position.y],
 	}
@@ -111,6 +113,7 @@ func load_game() -> bool:
 	Kiosk.after_load()
 	Workshop.set_state(parsed.get("workshop", {}))
 	Workshop.after_load()
+	Settings.hints_seen = Array(parsed.get("hints_seen", []))
 	return true
 
 

@@ -1342,12 +1342,19 @@ func debug_claim_conflict() -> String:
 func debug_build_stall() -> bool:
 	if Kiosk.stall != null:
 		return false
-	var def := Content.placeable_def("market_stall")
+	return debug_build("market_stall")
+
+
+## Debug: puts a placeable on the first tile where it fits, at once (no order, no cost).
+func debug_build(id: String) -> bool:
+	var def := Content.placeable_def(id)
+	if def.is_empty():
+		return false
 	for y in range(Tuning.GRID):
 		for x in range(Tuning.GRID):
 			var c := Vector2i(x, y)
 			if map.can_place_plus(def, c, 0, people_cells())["ok"]:
-				place_object("market_stall", c, 0)
+				place_object(id, c, 0)
 				return true
 	return false
 

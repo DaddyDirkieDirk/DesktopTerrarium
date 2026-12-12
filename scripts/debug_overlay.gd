@@ -100,6 +100,7 @@ func _draw() -> void:
 		marks.append(["creatures." + cr.species.id, terrarium.to_local(cr.global_position)])
 	for m in marks:
 		_draw_sheet_marks(str(m[0]), m[1])
+	_draw_placed_names()
 	var font := ThemeDB.fallback_font
 	var at := map.bounds.position + Vector2(2, 8)
 	var lines := ["F3 art debug  (F6 reloads art, F8 preview island, F11 NEW GAME: deletes save)",
@@ -109,6 +110,19 @@ func _draw() -> void:
 		"hover: can a plot / hive go here (tile = origin)?"]
 	for i in lines.size():
 		draw_string(font, at + Vector2(0, i * 7), lines[i], HORIZONTAL_ALIGNMENT_LEFT, -1, 6, Color.WHITE)
+
+
+## Placed buildings and decorations: the asset file, frame rectangle, canvas and anchor, so the art can be checked against the game.
+func _draw_placed_names() -> void:
+	var font := ThemeDB.fallback_font
+	for po in terrarium.placed:
+		var e: Dictionary = Content.placeables.get(po.def_id, {})
+		var art: Dictionary = e.get("art", {})
+		var r: Array = art.get("rect", [0, 0, 0, 0])
+		var rc: Rect2 = po.canvas_rect()
+		draw_rect(rc, Color(0.3, 0.9, 1.0, 0.7), false, 1.0)
+		var txt := "%s  %s [%d,%d %dx%d]  anchor %s" % [po.def_id, art.get("atlas", "?"), r[0], r[1], r[2], r[3], str(e.get("anchor", []))]
+		draw_string(font, rc.position + Vector2(0, -2), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 5, Color(0.6, 1.0, 1.0))
 
 
 ## Canvas rectangle, footprint diamond, sort line and pivot of sheet `id`, placed by its pivot at `at`.
@@ -151,6 +165,10 @@ func _draw_hover_reasons(map: IslandMap) -> void:
 		for o in def["orientations"]:
 			var r := map.can_place(def, c, int(o))
 			lines.append("%s/%d: %s" % [id, o, "ok" if r["ok"] else str(r["reason"])])
+	for pid in Content.placeables:
+		var pdef := Content.placeable_def(str(pid))
+		var pr := map.can_place_plus(pdef, c, int(pdef["orientations"][0]), terrarium.people_cells())
+		lines.append("%s: %s" % [pid, "ok" if pr["ok"] else Placement.reason_text(str(pr["reason"]))])
 	var at := map.anchor(c) + Vector2(8, -10)
 	for i in lines.size():
 		draw_string(font, at + Vector2(0, i * 7), lines[i], HORIZONTAL_ALIGNMENT_LEFT, -1, 6, Color(1, 1, 0.6))

@@ -235,7 +235,7 @@ laid, fires lit), "Mask outline"; Campfires Idle/Cooking; Mushroom logs to stage
 bed / wake; economy (+/- stock, fill, coins, Away 1/4/12 h) with the **flow** line (units in and sold since start, per minute).
 
 ## Saves
-`Tuning.SAVE_VERSION` is 10 (character sheets: Miso is a normal resident in `people`, the old `cat` block is gone). There is NO migration: a save from an older version is not loaded, the player sees "That save is from
+`Tuning.SAVE_VERSION` is 16 (see the history at the top of `scripts/autoload/save_system.gd`). The save holds the island with its placed objects (buildings, decorations, work objects with their stand tiles), kiosk stock, the workshop queue, residents (Dirk and Markus included) and the hints-seen set. It never holds UI state, bubbles, claims, season or weather; occupancy and claims are rebuilt on load. Resident descriptions and favourites come from data. There is NO migration: a save from an older version is not loaded, the player sees "That save is from
 an older version of the game and cannot be loaded, so a new game was started." and the next save replaces the file. A save from
 a newer game is archived and ignored. When you change what is saved, bump the version and add one line to the history in
 `scripts/autoload/save_system.gd`.
@@ -314,3 +314,32 @@ the target above choose a type by its `weight`.
 - The book's Residents page lists every owed object under "Work objects": **Place** starts the ghost (`Placement.start_worksite`, same rules as any placeable; it starts where Auto place would put it, R turns it), **Auto place** puts it where the clustering logic likes it (`Worksites.place`). Until it stands, the resident does activities and now and then shows a bubble with the object's icon (`Tuning.OWED_BUBBLE_REPEAT`).
 - An object stays on the island until the player removes it (edit mode, Phase 7). When its owner moves out it becomes a SPARE (owner ""); the next resident with that job takes it over on arrival. The Residents page lists spares too.
 - Debug: F10 > "Auto-place work objects" turns the old behaviour on (the worksite checks use it), "Auto place all owed" places everything owed.
+
+
+## Checklists (Phase 10)
+
+**Add an activity**
+1. Add an entry to `content/residents/activities.json` (duration, suitability by time of day, energy, `prop`, `window_pose`, description, tags).
+2. List its id in the `activities` preferences of the residents who may do it (`residents.json`); favourites weigh it up.
+3. If it has a `prop`, draw `art/props/<prop>.png` (16x16) and register `props.<prop>` in `art/sprites_custom.json` (`tools/make_prop_placeholders.tscn` makes placeholders and never overwrites).
+4. Run `check_characters`. Debug: F10 > People > Time: "Force leisure now".
+
+**Add a building (a placeable of category `building`)**
+1. Entry in `content/placeables/placeables.json`: footprint, canvas (power of two), anchor, `access` tiles (tags stand, serving, waiting), optional `staff` (a building resident) and `overlays`.
+2. Atlas under `art/buildings/`; frame 0 is the building, overlays beside it. Placeholder script in `tools/`.
+3. Give it a book chapter in `content/ui/book.json` with a bookmark icon `art/ui/book_icon_<id>.png` (16x16).
+4. Hook `Terrarium.place_object` (see the market stall and workshop) if it needs a manager autoload; add its state to the save and bump `Tuning.SAVE_VERSION`.
+5. Test with F10 > World: "Build now" and "Place free (ghost)"; F3 shows its asset name, rect, canvas and anchor.
+
+**Add a decoration**
+1. Entry in `placeables.json` with category `decoration`, cost, appeal, optional `provides_activity_spot`.
+2. Draw its frame into `art/decorations/decor_atlas.png` at the entry's rect.
+3. It appears in the workshop catalogue automatically. Test: F10 > World, or hover tiles with F3 to see why a tile refuses it.
+
+**Add a building resident**
+1. Entry under `building_residents` in `content/residents/residents.json` with `building` set to the placeable id; sheet `art/characters/spr_<Name>.png` (128x64, 16x16 frames, same map as every sheet), description, tags, job.
+2. Set `staff` on the building's placeable entry. He appears when the building is placed and goes when it is removed; he never arrives by bus.
+3. If the job is new add it to `jobs.json` (kind `shop`, `builder` or a new one handled in `Person`). Test: F10 > World > Dirk buttons, `check_stall`, `check_workshop`.
+
+## Debug tools: the World tab (Phase 10)
+F10 > World: placeable picker with "Place free (ghost)" and "Build now"; "Build stall now" / "Build workshop now"; Dirk restock trip / start shift / end shift; money; hints (show one, replay, clear seen). The F3 overlay shows each placed object's asset, rect, canvas and anchor and, under the mouse, why each placeable is accepted or refused.

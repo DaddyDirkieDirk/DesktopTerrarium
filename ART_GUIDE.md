@@ -550,6 +550,12 @@ Bubbles: ONE atlas `art/ui/bubble_icons.png`, 16x16 frames in this order: purcha
 
 Work-object bubble icons (Phase 6): `art/ui/bubble_icons.png` is now 160x16: frames 4-8 are the icons a resident shows while their object is not placed yet (farm plot, beehive, mushroom log, campfire, coop) and frame 9 is the generic "needs an object". The ghost of a work object is only an outline (footprint, stand tiles) for now.
 
+## Props for activities and builders (Phase 10)
+16x16 each, pivot 8,15, in `art/props/`, registered as `props.<id>` in `art/sprites_custom.json`: instrument, sketchbook, seed_bucket and hammer are PLACEHOLDERS from `tools/make_prop_placeholders.tscn` (never overwrites; delete a file to regenerate it). Missing art for book, broom, kite and shears: nothing is drawn. The hammer is not wired to Markus yet. Fit notes: the instrument, sketchbook and hammer have only a few pixels of detail at 16 px.
+
+## Checking art against the game
+F3 (debug overlay) writes for every placed building and decoration: placeable id, atlas file, frame rect and anchor, with its canvas outlined in cyan. For sprites it draws canvas, footprint, sort line and pivot.
+
 ## Seasons (Phase 9)
 Seasons and weather are purely cosmetic and every hook works WITHOUT new art, so draw them whenever you like. What exists and where art can plug in:
 

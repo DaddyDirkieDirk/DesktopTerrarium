@@ -78,7 +78,7 @@ func _build_debug(col: VBoxContainer) -> void:
 	_tabs = TabContainer.new()
 	_tabs.clip_tabs = true
 	col.add_child(_tabs)
-	for tab_name in ["Build", "People", "Weeds", "Objects", "Stall", "Seasons", "Time"]:
+	for tab_name in ["Build", "People", "Weeds", "Objects", "Stall", "World", "Seasons", "Time"]:
 		var vb := VBoxContainer.new()
 		vb.name = tab_name
 		vb.add_theme_constant_override("separation", 4)
@@ -523,6 +523,7 @@ func _build_weed_debug() -> void:
 			b.pressed.connect(entry[1])
 			b.pressed.connect(_update_weed_label)
 			hb.add_child(b)
+	_build_world_debug()
 	_build_season_debug()
 
 
@@ -649,3 +650,56 @@ func _update_visitor_sheets() -> void:
 			_visitor_pick.add_item(str(Residents.archetype(id).get("name", id)))
 			_visitor_pick.set_item_metadata(_visitor_pick.item_count - 1, id)
 	_visitor_label.text = Visits.debug_sheet_text()
+
+
+## World tab (Phase 10): place or build anything for free, Dirk's state, owed work objects, hints.
+func _build_world_debug() -> void:
+	_use_tab("World")
+	var terr := func() -> Terrarium: return Worksites.terrarium
+	var pick := OptionButton.new()
+	for id in Content.placeables:
+		pick.add_item("%s (%s)" % [Content.placeables[id].get("name", id), Content.placeables[id].get("category", "")])
+		pick.set_item_metadata(pick.item_count - 1, id)
+	var row := HFlowContainer.new()
+	_debug_box.add_child(row)
+	row.add_child(pick)
+	var picked := func() -> String: return str(pick.get_item_metadata(pick.selected)) if pick.selected >= 0 else ""
+	var rows := [
+		[["Place free (ghost)", func() -> void: terr.call().placement.start(picked.call(), {"free": true})],
+		["Build now (first free tile)", func() -> void: terr.call().debug_build(picked.call())]],
+		[["Build stall now", func() -> void: terr.call().debug_build_stall()],
+		["Build workshop now", func() -> void: if not Workshop.exists(): terr.call().debug_build("workshop")]],
+		[["Dirk: restock trip", func() -> void: if Kiosk.keeper != null: Kiosk.keeper.begin_restock()],
+		["Dirk: start shift", func() -> void: if Kiosk.keeper != null: Kiosk.keeper.start_shift_now()],
+		["Dirk: end shift", func() -> void: if Kiosk.keeper != null: Kiosk.keeper._end_shift(0.0)]],
+		[["Money +100", func() -> void: Economy.add_money(100)],
+		["Money = 0", func() -> void: Economy.add_money(-Economy.money)]],
+		[["Hint: start", func() -> void: Hints.fire("start")],
+		["Clear hints and replay", func() -> void: Hints.replay()],
+		["Clear hints seen", func() -> void: Settings.clear_hints_seen()]],
+	]
+	for r in rows:
+		var hb := HFlowContainer.new()
+		_debug_box.add_child(hb)
+		for entry in r:
+			var b := Button.new()
+			b.text = entry[0]
+			b.pressed.connect(entry[1])
+			hb.add_child(b)
+	var hrow := HFlowContainer.new()
+	_debug_box.add_child(hrow)
+	var hpick := OptionButton.new()
+	for id in Hints.ids():
+		hpick.add_item(str(id))
+	hrow.add_child(hpick)
+	var hb2 := Button.new()
+	hb2.text = "Show this hint"
+	hb2.pressed.connect(func() -> void:
+		if hpick.selected >= 0:
+			Hints.debug_show(hpick.get_item_text(hpick.selected)))
+	hrow.add_child(hb2)
+	var note := Label.new()
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	note.modulate = Color(1, 1, 1, 0.8)
+	note.text = "Why a tile is refused: open the F3 overlay and hover it (it lists every placeable's can_place answer). Owed work objects: Objects tab (+farmers, +beekeepers) then Auto place all owed (Stall tab)."
+	_debug_box.add_child(note)
