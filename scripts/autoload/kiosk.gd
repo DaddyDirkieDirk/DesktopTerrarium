@@ -171,12 +171,22 @@ func check_restock() -> void:
 
 # ------------------------------------------------------------------ the sign on the stall
 
+## Which frame of the stall's stock overlay shows the shelf: 0 empty, 1 about 25%, 2 about 50%, 3 about 75% and more (any stock at all shows at least 1).
+func stock_frame() -> int:
+	if stock <= 0:
+		return 0
+	var frac := float(stock) / float(cap())
+	return 3 if frac >= 0.625 else (2 if frac >= 0.375 else 1)
+
+
 ## Shows the sign that matches the state: closed, back soon, sold out; none while open.
 func refresh_overlay() -> void:
 	if stall == null or not is_instance_valid(stall):
 		return
 	var want := ""
 	match state():
+		"open":
+			want = "open"
 		"closed", "asleep":
 			want = "closed"
 		"restocking":
@@ -184,6 +194,7 @@ func refresh_overlay() -> void:
 		"sold_out":
 			want = "sold_out"
 	stall.show_overlay(want)
+	stall.show_stock_frame(stock_frame())
 
 
 # ------------------------------------------------------------------ placing and removing the stall

@@ -67,7 +67,7 @@ var _overlays := {}  # id -> Sprite2D, made the first time that sign is shown
 var _shown := ""
 
 
-## Shows the overlay `id` from the placeable's art.overlays (a sign, a flag ...) and hides the one shown before; "" hides all. The sprite is
+## Shows the overlay `id` from the placeable's art.overlays (a sign, a flag ... each may name its own `atlas`) and hides the one shown before; "" hides all. The sprite is
 ## made on first use and only toggled afterwards, so a state change costs nothing and an idle object costs nothing.
 func show_overlay(id: String) -> void:
 	if id == _shown:
@@ -83,7 +83,7 @@ func show_overlay(id: String) -> void:
 			if str(o.get("id", "")) != id:
 				continue
 			var s := Sprite2D.new()
-			s.texture = texture
+			s.texture = atlas_texture(o) if o.has("atlas") else texture  # an overlay may come from its own sheet
 			s.region_enabled = true
 			var r: Array = o["rect"]
 			s.region_rect = Rect2(float(r[0]), float(r[1]), float(r[2]), float(r[3]))
@@ -96,6 +96,34 @@ func show_overlay(id: String) -> void:
 			_overlays[id] = s
 	if _overlays.has(id):
 		(_overlays[id] as Sprite2D).visible = true
+
+
+# ------------------------------------------------------------------ stock overlay (goods on the shelf)
+
+var _stock_sprite: Sprite2D
+var _stock_frame := 0
+
+
+## Draws frame `i` of the placeable's `art.stock_overlay` ({"atlas", "frame": [w, h]}: frames side by side, frame 0 = empty) over the body, same canvas
+## and anchor. Frame 0 shows nothing. The sprite is made on first use and only changes its region afterwards.
+func show_stock_frame(i: int) -> void:
+	if i == _stock_frame:
+		return
+	_stock_frame = i
+	var so: Dictionary = (Content.placeables.get(def_id, {}).get("art", {}) as Dictionary).get("stock_overlay", {})
+	if so.is_empty():
+		return
+	if _stock_sprite == null:
+		_stock_sprite = Sprite2D.new()
+		_stock_sprite.texture = atlas_texture(so)
+		_stock_sprite.region_enabled = true
+		_stock_sprite.centered = false
+		_stock_sprite.position = offset
+		_stock_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		add_child(_stock_sprite)
+	var f: Array = so.get("frame", [32, 32])
+	_stock_sprite.region_rect = Rect2(float(f[0]) * i, 0.0, float(f[0]), float(f[1]))
+	_stock_sprite.visible = i > 0
 
 
 # ------------------------------------------------------------------ seasonal overlays (a snow cap ...)

@@ -1,6 +1,6 @@
-[gd_scene load_steps=2 format=3]
+[gd_scene format=3 uid="uid://1muatqytm08i"]
 
-[ext_resource type="Script" path="res://tools/make_placeholders.gd" id="1"]
+[ext_resource type="Script" uid="uid://vu3qv4n75867" path="res://tools/make_placeholders.gd" id="1"]
 
-[node name="MakePlaceholders" type="Node"]
+[node name="MakePlaceholders" type="Node" unique_id=1710079069]
 script = ExtResource("1")

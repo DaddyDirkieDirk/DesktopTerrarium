@@ -550,7 +550,11 @@ Bubbles: ONE atlas `art/ui/bubble_icons.png`, 16x16 frames in this order: purcha
 
 Work-object bubble icons (Phase 6): `art/ui/bubble_icons.png` is now 160x16: frames 4-8 are the icons a resident shows while their object is not placed yet (farm plot, beehive, mushroom log, campfire, coop) and frame 9 is the generic "needs an object". The ghost of a work object is only an outline (footprint, stand tiles) for now.
 
-## Props for activities and builders (Phase 10)
+## Stall art and the stock overlay (current)
+The market stall body is `art/buildings/spr_stall.png` (32x32, frame 0; the anchor is in `placeables.json`). The goods on the shelf are `art/buildings/spr_stall_overlay.png`: 128x32, four 32x32 frames drawn ON TOP of the body with the same canvas and anchor: 0 empty (nothing drawn), 1 about 25%, 2 about 50%, 3 about 75% and more. The frame follows the shelf: under 37.5% of the cap is 1 (any stock at all shows at least 1), 37.5 to 62.5% is 2, above that 3. It is set in `art.stock_overlay` of the stall entry. The status signs sheet `art/buildings/spr_building_signs.png` (green, yellow, red 16x16) is not used by the stall now: add entries to `art.overlays` (each may name its own `atlas`) to bring them back. `art/buildings/market_stall.png` is no longer used.
+
+## Props for activities
+ and builders (Phase 10)
 16x16 each, pivot 8,15, in `art/props/`, registered as `props.<id>` in `art/sprites_custom.json`: instrument, sketchbook, seed_bucket and hammer are PLACEHOLDERS from `tools/make_prop_placeholders.tscn` (never overwrites; delete a file to regenerate it). Missing art for book, broom, kite and shears: nothing is drawn. The hammer is not wired to Markus yet. Fit notes: the instrument, sketchbook and hammer have only a few pixels of detail at 16 px.
 
 ## Checking art against the game

@@ -109,6 +109,15 @@ func _closed_states() -> void:
 	if Kiosk.keeper != null and Kiosk.keeper._trip:
 		await _until(func() -> bool: return not Kiosk.on_trip, 10.0)
 	_expect(await _until(func() -> bool: return Kiosk.state() == "sold_out", 10.0), "both empty: sold out")
+	_expect(Kiosk.stock_frame() == 0 and Kiosk.stall._stock_frame == 0, "empty shelf: stock overlay frame 0")
+	var cap0 := Kiosk.cap()
+	for pair in [[1, 1], [cap0 / 2, 2], [cap0, 3]]:
+		Kiosk.stock = int(pair[0])
+		Kiosk.refresh_overlay()
+		_expect(Kiosk.stall._stock_frame == int(pair[1]) and Kiosk.stall._stock_sprite.visible, "stock %d of %d shows overlay frame %d (got %d)" % [pair[0], cap0, pair[1], Kiosk.stall._stock_frame])
+	Kiosk.stock = 0
+	Kiosk.refresh_overlay()
+	_expect(not Kiosk.stall._stock_sprite.visible, "empty again: overlay hidden")
 	var m := Economy.money
 	Visits.debug_spawn_visitor()
 	var v: Person = Visits.visitors[-1]
