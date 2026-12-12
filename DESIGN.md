@@ -463,7 +463,7 @@ the denser weed target and the new objects. Worksites and their bees are only ad
 - Orders can be cancelled (full refund). If a spot is invalid when Markus arrives the order is refunded and a toast says why. Markus asleep: orders wait.
 - Island page (workshop chapter): Move (ghost, free) and Put away (half the price back, `Tuning.REFUND_FRACTION`) for decorations; Put away for spare work objects. Markus does the work. A move whose new spot fails puts the object back. Moving to a tile that overlaps the old footprint is refused (the old tiles still count as occupied).
 - Event driven: no timers or polling in `Workshop`; Markus's wait is the same one-shot timer the other residents use. Save version 15 (the queue is saved; removal/move orders find their object again by tile).
-- Placeholder art to redraw: `art/buildings/workshop.png`, `art/ui/book_icon_workshop.png`, `art/characters/spr_Markus.png` (copy of Barry's). `tools/make_workshop_placeholders.gd` never overwrites.
+- Placeholder art to redraw: `art/buildings/spr_workshop.png` (done, 48x48), `art/ui/book_icon_workshop.png`, `art/characters/spr_Markus.png` (copy of Barry's). `tools/make_workshop_placeholders.gd` never overwrites.
 
 ## Phase 8: onboarding hints
 - All hint data is in `content/ui/hints.json` (id, trigger, text of at most about four words, icon, who speaks, target to pulse, optional `requires`). The game fires triggers: `Hints.fire("start" | "book_open" | "no_stall" | "stall_placed" | "first_sale" | "candidate" | "owed" | "upgrade" | "workshop", ctx)`; "upgrade" is checked when money or the building changes.

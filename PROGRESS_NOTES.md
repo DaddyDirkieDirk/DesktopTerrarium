@@ -53,7 +53,7 @@ The full Part H text is in the earlier conversation transcript (search the .json
 - Check what already exists before building (the debug panel already has Build/People/Weeds/Objects/Stall/Seasons/Time tabs).
 
 ## Things to remember
-- Art the user must redraw: `art/buildings/spr_shop_01.png` (still has the old counter window), market stall atlas, workshop (`art/buildings/workshop.png`), bubble icons (160x16, work-object icons are placeholders), Dirk's and Markus's sheets (copies of Barry's), stall and workshop bookmark icons, decoration atlas, UI placeholders. `tools/make_*_placeholders.gd` never overwrite existing art EXCEPT `make_ui_placeholders.gd` (do NOT re-run it).
+- Art the user must redraw: `art/buildings/spr_shop_01.png` (still has the old counter window), market stall atlas, workshop (`art/buildings/spr_workshop.png`), bubble icons (160x16, work-object icons are placeholders), Dirk's and Markus's sheets (copies of Barry's), stall and workshop bookmark icons, decoration atlas, UI placeholders. `tools/make_*_placeholders.gd` never overwrite existing art EXCEPT `make_ui_placeholders.gd` (do NOT re-run it).
 - `art/characters/Spr_Joy.png` has a capital S: breaks in exported builds on case-sensitive systems. Not renamed.
 - Test scripts must NEVER touch the real save or settings: always set `SaveSystem.path = "user://check_xxx_save.json"` (Settings also refuses to write when the save path is not the default). Set `Settings.persist = false` in new checks.
 - After any shell edit of a JSON file, validate it (no python/node on this machine; perl/sed/bash only). Perl heredocs: do not nest `<<'EOT'` inside the edit script; append GDScript chunks with `cat >>` instead.
