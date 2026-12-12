@@ -96,3 +96,34 @@ func show_overlay(id: String) -> void:
 			_overlays[id] = s
 	if _overlays.has(id):
 		(_overlays[id] as Sprite2D).visible = true
+
+
+# ------------------------------------------------------------------ seasonal overlays (a snow cap ...)
+
+var _season_layers := {}  # overlay index -> Sprite2D
+
+
+## Overlays in art.overlays that carry a `"season": "winter"` (a snow cap on the roof ...) are shown only in that season. With no such art
+## nothing is made and nothing is shown. Called when the object appears and when the season changes (an event, never per frame).
+func apply_season(season: String) -> void:
+	var e: Dictionary = Content.placeables.get(def_id, {})
+	var overlays: Array = (e.get("art", {}) as Dictionary).get("overlays", [])
+	for i in overlays.size():
+		var o: Dictionary = overlays[i]
+		if str(o.get("season", "")) == "":
+			continue
+		var on := str(o["season"]) == season
+		if on and not _season_layers.has(i):
+			var s := Sprite2D.new()
+			s.texture = texture
+			s.region_enabled = true
+			var r: Array = o["rect"]
+			s.region_rect = Rect2(float(r[0]), float(r[1]), float(r[2]), float(r[3]))
+			s.centered = false
+			var at: Array = o.get("at", [0, 0])
+			s.position = Vector2(float(at[0]), float(at[1]))
+			s.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+			add_child(s)
+			_season_layers[i] = s
+		if _season_layers.has(i):
+			(_season_layers[i] as Sprite2D).visible = on

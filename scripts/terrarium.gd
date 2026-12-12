@@ -1436,6 +1436,7 @@ func _create_placed(id: String, def: Dictionary, tile: Vector2i, o: int, cells: 
 			remove_weed(weeds[c])
 	var po := PlacedObject.new()
 	po.setup(map, id, tile, o, cells)
+	po.apply_season(Seasons.season)
 	if id == "market_stall":
 		Kiosk.stall = po
 	if id == "workshop":

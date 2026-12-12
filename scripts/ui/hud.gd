@@ -239,6 +239,27 @@ func _build_dock() -> void:
 		Settings.set_hints_enabled(true)
 		Hints.replay())
 	sys.add_child(replay_btn)
+	var season_btn := Button.new()
+	season_btn.tooltip_text = "Season: Auto follows your calendar, or pick one. Only changes how the island looks"
+	var refresh_season := func() -> void: season_btn.text = "Season: " + Settings.season_name().capitalize()
+	refresh_season.call()
+	season_btn.pressed.connect(Settings.cycle_season)
+	Settings.changed.connect(refresh_season)
+	sys.add_child(season_btn)
+	var hemi_btn := Button.new()
+	hemi_btn.tooltip_text = "Which half of the world the seasons follow"
+	var refresh_hemi := func() -> void: hemi_btn.text = "South" if Settings.hemisphere == 1 else "North"
+	refresh_hemi.call()
+	hemi_btn.pressed.connect(Settings.toggle_hemisphere)
+	Settings.changed.connect(refresh_hemi)
+	sys.add_child(hemi_btn)
+	var weather_btn := Button.new()
+	weather_btn.tooltip_text = "Rain, snow and cloudy days. Only changes how the island looks"
+	var refresh_weather := func() -> void: weather_btn.text = "Weather: " + ("On" if Settings.weather_on else "Off")
+	refresh_weather.call()
+	weather_btn.pressed.connect(Settings.toggle_weather)
+	Settings.changed.connect(refresh_weather)
+	sys.add_child(weather_btn)
 	var scale_btn := Button.new()
 	scale_btn.tooltip_text = "Window size in whole-number multiples, so pixel art stays crisp"
 	var refresh_scale := func() -> void: scale_btn.text = "Window: %dx" % Settings.effective_scale()

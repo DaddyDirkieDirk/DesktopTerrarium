@@ -458,3 +458,9 @@ const REFUND_FRACTION := 0.5
 ## Onboarding hints (Phase 8): one at a time, on screen this long (real seconds), then this long before the next one.
 const HINT_SECONDS := 8.0
 const HINT_COOLDOWN := 20.0
+## Seasons and weather (Phase 9): a block of real time keeps one weather; the tint crossfades over WEATHER_FADE seconds; at most this many rain/snow particles.
+const WEATHER_BLOCK_HOURS := 3.0
+const WEATHER_FADE := 2.0
+const WEATHER_MAX_PARTICLES := 64
+## How often the season and weather are re-evaluated (real seconds); they also run at launch.
+const SEASON_CHECK_SECONDS := 3600.0

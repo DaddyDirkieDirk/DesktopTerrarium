@@ -54,6 +54,8 @@ func _ready() -> void:
 		_terrarium.new_island(randi() % 2000000000)
 		if message == "":
 			message = "Welcome! Your island is growing on its own. Weeds grow back on their own; the gardener keeps them in check."
+	Seasons.attach(_terrarium)
+	Seasons.mix_changed.connect(_update_tint)
 	Hints.fire("start")
 	if message != "":
 		_hud.show_toast(message, 6.0 if SaveSystem.notice == "" else 10.0)
@@ -129,6 +131,7 @@ func _update_tint() -> void:
 	# The player's lamp lifts the island's tint towards plain white, as it always did.
 	var lift := clampf(Tuning.LAMP_WEIGHT * TimeSystem.lamp * 1.4, 0.0, 1.0)
 	var tint: Color = (sky[0] as Color).lerp(Color.WHITE, lift)
+	tint = Color(tint.r * Seasons.tint_mul.r, tint.g * Seasons.tint_mul.g, tint.b * Seasons.tint_mul.b)  # season and weather (Phase 9)
 	# Skip tiny changes: every change repaints the whole island.
 	if absf(tint.r - _modulate.color.r) + absf(tint.g - _modulate.color.g) \
 			+ absf(tint.b - _modulate.color.b) > 0.012:

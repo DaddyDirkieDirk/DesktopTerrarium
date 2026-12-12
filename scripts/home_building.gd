@@ -115,6 +115,8 @@ func _shown(l: Dictionary) -> bool:
 			return not Residents.lit_inside(who)
 		"asleep":
 			return Residents.asleep_inside(who)
+		"spring", "summer", "autumn", "winter":
+			return Seasons.season == str(l["when"])  # a seasonal layer (a snow cap on the roof ...)
 	return true
 
 

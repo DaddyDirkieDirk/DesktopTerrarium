@@ -549,3 +549,19 @@ Bubbles: ONE atlas `art/ui/bubble_icons.png`, 16x16 frames in this order: purcha
 
 
 Work-object bubble icons (Phase 6): `art/ui/bubble_icons.png` is now 160x16: frames 4-8 are the icons a resident shows while their object is not placed yet (farm plot, beehive, mushroom log, campfire, coop) and frame 9 is the generic "needs an object". The ghost of a work object is only an outline (footprint, stand tiles) for now.
+
+## Seasons (Phase 9)
+Seasons and weather are purely cosmetic and every hook works WITHOUT new art, so draw them whenever you like. What exists and where art can plug in:
+
+| Slot | What to draw | Fallback (what you see now) |
+|---|---|---|
+| Ground | (planned) a winter, autumn... copy of `art/tiles/tiles_atlas.png` with the SAME layout, swapped once when the season changes | the palette swap below |
+| Palette swap | per season in `content/world/seasons.json`: `ramp`, four colours dark to light | every green-dominant pixel of the ground and of the weeds/grass (the sway shader) is replaced by the ramp colour of its brightness step: stepped, never blended, pixel-crisp. Spring and summer have `ramp: []` (no swap). Flowers, stone and cliffs keep their colours because they are not green-dominant |
+| Weeds | optional season frames in free rows of `spr_weeds.png`, listed in the weed data | the same palette swap |
+| Buildings, stall, workshop, decorations | an overlay frame in the placeable's `art.overlays` with `"season": "winter"`, `rect` and `at` (a snow cap on the roof). It is shown only in that season | nothing is shown |
+| Main building | a layer in the stage's `layers` with `"when": "winter"` (or spring, summer, autumn) | nothing is shown |
+| Work objects (coop ...) | same idea as the main building layers (not wired yet for worksites; draw the frames, tell me, and I wire them) | nothing |
+| Rain and snow | `art/effects/weather_particles.png`: ONE small texture (for example 2x4) used for rain AND snow; the colour and size come from `particles` in the data | a generated 1x3 / 2x2 pixel |
+| Characters | nothing | unchanged |
+
+Layout rules: seasonal overlays use the same canvas and anchor as the base art; keep nearest-neighbour filtering and no blending between palette colours. Suggested order: the winter ground atlas, then snow overlays for the main building, market stall, workshop and coop.

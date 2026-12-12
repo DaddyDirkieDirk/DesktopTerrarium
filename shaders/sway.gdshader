@@ -1,4 +1,5 @@
 shader_type canvas_item;
+#include "res://shaders/season.gdshaderinc"
 // Wind sway for grass, flowers and light foliage.
 //
 // Needs no texture and no UV: a vertex's weight is its height above the node's origin
@@ -80,4 +81,9 @@ void vertex() {
 	// keeps the art on the pixel grid. Tuning.WIND_SNAP_PIXELS picks stepped or smooth.
 	offset = mix(offset, round(offset), wind_snap);
 	VERTEX += offset;
+}
+
+// Seasonal palette swap for the greens (see season.gdshaderinc).
+void fragment() {
+	COLOR.rgb = season_swap(COLOR.rgb);
 }

@@ -78,7 +78,7 @@ func _build_debug(col: VBoxContainer) -> void:
 	_tabs = TabContainer.new()
 	_tabs.clip_tabs = true
 	col.add_child(_tabs)
-	for tab_name in ["Build", "People", "Weeds", "Objects", "Stall", "Time"]:
+	for tab_name in ["Build", "People", "Weeds", "Objects", "Stall", "Seasons", "Time"]:
 		var vb := VBoxContainer.new()
 		vb.name = tab_name
 		vb.add_theme_constant_override("separation", 4)
@@ -523,6 +523,44 @@ func _build_weed_debug() -> void:
 			b.pressed.connect(entry[1])
 			b.pressed.connect(_update_weed_label)
 			hb.add_child(b)
+	_build_season_debug()
+
+
+## Seasons tab (Phase 9): override the season and the weather, move the date forward, read the current hash result.
+func _build_season_debug() -> void:
+	_use_tab("Seasons")
+	var readout := Label.new()
+	readout.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	readout.modulate = Color(1, 1, 1, 0.8)
+	_debug_box.add_child(readout)
+	var refresh := func() -> void: readout.text = Seasons.debug_text() + (" Particles: %d." % Seasons.particle_count())
+	refresh.call()
+	Seasons.changed.connect(refresh)
+	var row := HFlowContainer.new()
+	_debug_box.add_child(row)
+	var sp := OptionButton.new()
+	sp.add_item("Season: real")
+	for n in Seasons.SEASONS:
+		sp.add_item(n.capitalize())
+	row.add_child(sp)
+	var wp := OptionButton.new()
+	wp.add_item("Weather: real")
+	for n in Seasons.WEATHERS:
+		wp.add_item(n.capitalize())
+	row.add_child(wp)
+	var apply := func(_i: int) -> void:
+		Seasons.debug_set("" if sp.selected == 0 else Seasons.SEASONS[sp.selected - 1], "" if wp.selected == 0 else Seasons.WEATHERS[wp.selected - 1])
+	sp.item_selected.connect(apply)
+	wp.item_selected.connect(apply)
+	var drow := HFlowContainer.new()
+	_debug_box.add_child(drow)
+	for e in [["Date +1 day", 1], ["+7 days", 7], ["+30 days", 30], ["Date reset", 0]]:
+		var b := Button.new()
+		b.text = e[0]
+		var n: int = e[1]
+		b.pressed.connect(func() -> void: Seasons.debug_add_days(n))
+		drow.add_child(b)
+
 
 
 func _picked_weed_type() -> String:

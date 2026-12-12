@@ -55,6 +55,7 @@ func _ready() -> void:
 	_pulse = _Pulse.new()
 	add_child(_pulse)
 	Settings.changed.connect(_apply_motion)
+	Seasons.changed.connect(_apply_motion)
 	_apply_motion()
 
 
@@ -64,7 +65,7 @@ func _apply_motion() -> void:
 	enabled = amount > 0.0
 	if not enabled:
 		_kick = 0.0
-	RenderingServer.global_shader_parameter_set("wind_sway_pixels", Tuning.WIND_SWAY_PIXELS * amount)
+	RenderingServer.global_shader_parameter_set("wind_sway_pixels", Tuning.WIND_SWAY_PIXELS * amount * Seasons.wind_mult)
 	RenderingServer.global_shader_parameter_set("push_pixels", Tuning.PUSH_PIXELS * Tuning.PUSH_STRENGTH * amount)
 	_refresh()
 

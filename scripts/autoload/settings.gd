@@ -12,6 +12,10 @@ var motion := 0
 ## different tile size is dropped (see _ready), since the window base size changes with it.
 var window_scale := Tuning.DEFAULT_WINDOW_SCALE
 ## Onboarding hints (Phase 8): on or off, and the ids already seen. Kept here (not in the game save) so a new island does not repeat them.
+## Seasons and weather (Phase 9): 0 = Auto (the real date), 1..4 = a fixed season (spring, summer, autumn, winter); hemisphere 0 north, 1 south; weather on or off.
+var season_mode := 0
+var hemisphere := 0
+var weather_on := true
 var hints_enabled := true
 var hints_seen: Array = []
 ## Tests turn this off so they never touch the player's settings file.
@@ -24,6 +28,9 @@ func _ready() -> void:
 		motion = clampi(int(cfg.get_value("display", "motion", 0)), 0, Tuning.MOTION_LEVELS.size() - 1)
 		clock_mode = clampi(int(cfg.get_value("display", "clock_mode", Tuning.DEFAULT_CLOCK_MODE)), 0, Tuning.CLOCK_MODES.size() - 1)
 		hints_enabled = bool(cfg.get_value("hints", "enabled", true))
+		season_mode = clampi(int(cfg.get_value("world", "season_mode", 0)), 0, 4)
+		hemisphere = clampi(int(cfg.get_value("world", "hemisphere", 0)), 0, 1)
+		weather_on = bool(cfg.get_value("world", "weather_on", true))
 		hints_seen = Array(cfg.get_value("hints", "seen", []))
 		if int(cfg.get_value("display", "tile_size", 0)) == Tuning.TILE_SIZE:
 			window_scale = int(cfg.get_value("display", "window_scale", Tuning.DEFAULT_WINDOW_SCALE))
@@ -157,4 +164,39 @@ func _save_hints() -> void:
 	cfg.load(PATH)
 	cfg.set_value("hints", "enabled", hints_enabled)
 	cfg.set_value("hints", "seen", hints_seen)
+	cfg.save(PATH)
+
+
+# ------------------------------------------------------------------ seasons and weather
+
+func season_name() -> String:
+	return Seasons.SEASONS[season_mode - 1] if season_mode > 0 else "auto"
+
+
+func cycle_season() -> void:
+	season_mode = (season_mode + 1) % 5
+	_save_world()
+	changed.emit()
+
+
+func toggle_hemisphere() -> void:
+	hemisphere = 1 - hemisphere
+	_save_world()
+	changed.emit()
+
+
+func toggle_weather() -> void:
+	weather_on = not weather_on
+	_save_world()
+	changed.emit()
+
+
+func _save_world() -> void:
+	if not persist or SaveSystem.path != SaveSystem.PATH:
+		return
+	var cfg := ConfigFile.new()
+	cfg.load(PATH)
+	cfg.set_value("world", "season_mode", season_mode)
+	cfg.set_value("world", "hemisphere", hemisphere)
+	cfg.set_value("world", "weather_on", weather_on)
 	cfg.save(PATH)
