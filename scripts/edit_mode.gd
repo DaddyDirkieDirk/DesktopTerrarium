@@ -314,6 +314,11 @@ func undo() -> bool:
 			for p in Residents.people():
 				if p.archetype == owner:
 					here = true
+			if here and not Worksites.owed(owner).has(str(d["id"])):  # already replaced (placed again or ordered): a second one would be a free copy, and its chickens
+				terrarium.toast.emit("They already have a replacement.")
+				if active() and not _suspended:
+					_refresh()
+				return false
 			var ws := terrarium.place_worksite(str(d["id"]), owner if here else "", tile, o, r)
 			ws.restore(d["state"])
 			ws.refresh_views()

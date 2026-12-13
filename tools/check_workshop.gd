@@ -164,25 +164,13 @@ func _po(id: String) -> PlacedObject:
 
 
 func _edit() -> void:
-	var plant := _po("potted_plant")
-	_expect(plant != null, "a plant to put away")
-	var money := Economy.money
-	var j := Workshop.queue_remove_placed(plant)
-	_expect(Workshop.targeted(plant) and not j.is_empty(), "the removal is queued")
-	_expect(Workshop.queue_remove_placed(plant).is_empty(), "no second order on the same object")
-	_expect(await _until(func() -> bool: return _placed_count("potted_plant") == 0), "Markus takes it away")
-	_expect(Economy.money == money + int(floor(float(Content.placeables["potted_plant"]["cost"]) * Tuning.REFUND_FRACTION)), "half the price comes back")
+
 	var sign := _po("signpost")
 	var to := _free_spot("signpost", [sign.tile])
-	money = Economy.money
+	var money := Economy.money
 	Workshop.queue_move(sign, to, 0)
 	_expect(await _until(func() -> bool: return _po("signpost") != null and _po("signpost").tile == to), "Markus moves the signpost")
 	_expect(_placed_count("signpost") == 1 and Economy.money == money, "a move costs nothing")
-	Worksites.release_owner("barry")
-	var before := Worksites.instances.size()
-	var spare: Worksite = Worksites.spares()[0]
-	_expect(not Workshop.queue_remove_worksite(spare).is_empty(), "a spare work object can be put away")
-	_expect(await _until(func() -> bool: return Worksites.instances.size() == before - 1), "Markus removes the spare plot")
 	await _until(func() -> bool: return Workshop.at_post and not Workshop.on_trip)
 
 

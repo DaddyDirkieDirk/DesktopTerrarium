@@ -164,10 +164,7 @@ func _queue(job: Dictionary) -> Dictionary:
 	_next_uid += 1
 	var cells: Array[Vector2i] = Occupancy.footprint_cells(def_of(job), job["tile"], int(job["o"]))
 	job["cells"] = cells
-	if str(job["kind"]) != "remove":
-		_reserve(job)
-	else:
-		job["from_cells"] = cells
+	_reserve(job)
 	jobs.append(job)
 	changed.emit()
 	check_jobs()
@@ -237,20 +234,6 @@ func stand_for(job: Dictionary, from: Vector2i, at_old_spot := false) -> Vector2
 				best = n
 	return best
 
-## Put a decoration away: Markus walks over, takes it up and half its price comes back.
-func queue_remove_placed(po: PlacedObject) -> Dictionary:
-	if not exists() or targeted(po):
-		return {}
-	return _queue({"kind": "remove", "what": "place", "id": po.def_id, "owner": "", "tile": po.tile, "o": po.orientation, "cost": 0, "target": po})
-
-
-## Put a spare work object away (the ones nobody owns). No refund; it was free.
-func queue_remove_worksite(ws: Worksite) -> Dictionary:
-	if not exists() or targeted(ws) or ws.owner != "":
-		return {}
-	return _queue({"kind": "remove", "what": "worksite", "id": ws.id, "owner": "", "tile": ws.tile, "o": ws.orientation, "cost": 0, "target": ws})
-
-
 ## Move a decoration or a work object: Markus walks to it, picks it up (it keeps its state), carries it and puts it down at the new spot. Free; if the new spot is no
 ## longer valid when he gets there it goes back where it was. Until he has picked it up it stays where it is, and the new tiles are reserved.
 func queue_move(obj: Object, tile: Vector2i, o: int) -> Dictionary:
@@ -282,34 +265,20 @@ func pickup(job: Dictionary) -> void:
 		_release(job)
 		changed.emit()
 		return
-	if str(job["kind"]) == "move":  # lifted, not destroyed: stock, crops, chickens' home all stay with it
-		if is_work(job):
-			Worksites.lift(tgt as Worksite)
-		else:
-			terrarium.lift_placed(tgt as PlacedObject)
-			terrarium.spawn_fx("dust", (tgt as PlacedObject).position)
-		job["held"] = tgt
-	elif is_work(job):
-		Worksites.remove(tgt as Worksite)
+	# lifted, not destroyed: stock, crops and a coop's chickens all stay with it
+	if is_work(job):
+		Worksites.lift(tgt as Worksite)
 	else:
-		var po := tgt as PlacedObject
-		var back := int(floor(float(int(Content.placeables.get(po.def_id, {}).get("cost", 0))) * Tuning.REFUND_FRACTION))
-		terrarium.remove_placed(po)
-		terrarium.spawn_fx("dust", po.position)
-		if str(job["kind"]) == "remove" and back > 0:
-			Economy.add_money(back)
-	if str(job["kind"]) == "remove":
-		jobs.erase(job)
-		_release(job)
-		SaveSystem.save_game()
-	else:
-		job["picked"] = true
-		job.erase("target")
+		terrarium.lift_placed(tgt as PlacedObject)
+		terrarium.spawn_fx("dust", (tgt as PlacedObject).position)
+	job["held"] = tgt
+	job["picked"] = true
+	job.erase("target")
 	changed.emit()
 
 
 func needs_pickup(job: Dictionary) -> bool:
-	return (str(job["kind"]) == "remove" or str(job["kind"]) == "move") and not bool(job.get("picked", false))
+	return str(job["kind"]) == "move" and not bool(job.get("picked", false))
 
 
 ## Markus reached the spot and finished: the object appears (or, if the spot is no longer valid, the order is refunded).
@@ -492,7 +461,7 @@ func after_load() -> void:
 	for d in saved:
 		var job := {"kind": str(d.get("kind", "place")), "id": str(d.get("id", "")), "owner": str(d.get("owner", "")),
 			"tile": Vector2i(int(d["tile"][0]), int(d["tile"][1])), "o": int(d.get("o", 0)), "cost": int(d.get("cost", 0)), "inv": bool(d.get("inv", false))}
-		if job["kind"] == "remove" or job["kind"] == "move":
+		if job["kind"] == "move":
 			_load_edit_job(job, d)
 			continue
 		var ok := exists() and terrarium != null and (Worksites.defs.has(job["id"]) if is_work(job) else Content.placeables.has(job["id"]))
@@ -559,7 +528,7 @@ func reset_scene() -> void:
 func get_state() -> Dictionary:
 	var out := []
 	for j in jobs:
-		if str(j["kind"]) == "remove" or str(j["kind"]) == "move":
+		if str(j["kind"]) == "move":
 			if not is_instance_valid(j.get("held")) and not is_instance_valid(j.get("target")):
 				continue
 			var t: Vector2i = j["from_tile"] if j.has("from_tile") else j["tile"]

@@ -515,3 +515,22 @@ New timers since the last report (all event-driven or slow): one hourly `Seasons
 only for `Tuning.WEATHER_FADE` s after a weather change, the hint cooldown and hint lifetime as one-shot SceneTreeTimers, one coalescing book
 refresh Timer (runs only while a bubble or the book is visible), Markus's one-shot waits. No per-frame polling was added.
 GPU load was not measured separately (no profiler capture); draw calls and video memory above are the proxy.
+
+
+## UI / flow overhaul: final performance report (Phases 2-7)
+
+Windowed `tools/benchmark.tscn`, 3 s settle, nobody interacting, editor possibly open.
+
+| point | mode | frames drawn/s | process ms | draw calls | nodes | static MB | video MB |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| before (end of Phase 10) | normal | 24.0 | ~10.8 | 245 | 590 | 103.7 | 30.0 |
+| before (end of Phase 10) | reduce motion | 12.0 | ~10.5 | 244 | 590 | 103.7 | 30.0 |
+| after (Phase 7) | normal | 25.1 | 9.3 | 245 | 601 | 102.5 | 19.4 |
+| after (Phase 7) | reduce motion | 12.0 | 9.8 | 245 | 601 | 102.5 | 19.4 |
+
+- Redraw rates are unchanged (24 / 12 per second); reduce motion still halves them.
+- Nodes +11 (the edit-mode node, its dim, the undo bubble and the new `Residents.fresh` data are not nodes; the rest is not itemised). Draw calls are unchanged.
+- The book pages (grid, card, workshop list, building list) exist only while the book is open and are freed on close; no new timers, no per-frame work. Edit mode adds one full-window dim and raises the affected nodes only while active.
+- Process ms moves 7-10 between runs on this machine (editor open or not); treat differences under 3 ms as noise.
+- Save version 17. Old saves show the old-version message and start fresh (no migration code, as required).
+- Click paths (before -> after): place a building 3 -> 2, place a work object 3 -> 2, ask to leave 4 -> 5, see a resident 2 -> 3; the rest unchanged.

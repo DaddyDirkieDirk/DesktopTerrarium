@@ -575,3 +575,25 @@ Seasons and weather are purely cosmetic and every hook works WITHOUT new art, so
 | Characters | nothing | unchanged |
 
 Layout rules: seasonal overlays use the same canvas and anchor as the base art; keep nearest-neighbour filtering and no blending between palette colours. Suggested order: the winter ground atlas, then snow overlays for the main building, market stall, workshop and coop.
+
+
+## UI: icons, the resident grid, scrolling and mirroring (overhaul, Phases 2-6)
+
+**Icon sizes (game pixels, nearest filter, whole-number scale only):**
+
+| Size | Used for | Where |
+| --- | --- | --- |
+| 16x16 | standard icons: items and buildings (`icons/icon_<id>.png`), remove / move, job and activity icons (`residents/job_<id>.png`, `act_<id>.png`) | `art/ui/`, `art/ui/icons/`, `art/ui/residents/` |
+| 8x8 | small icons: coin, flip, lock, tick, badges (`badge_work`, `badge_new`), scroll indicator | `art/ui/`, `art/ui/residents/` |
+| 32x32 | portraits (a 16x16 idle frame 0 shown at zoom 2; zoom 4 on the card) | drawn from the character sheets |
+| 36x36 | resident slot frames: `slot_frame`, `slot_empty` (silhouette), `slot_candidate` (waiting arrival) | `art/ui/residents/` |
+
+Placeholders are written by `tools/make_ui_icons_placeholders.gd`, `tools/make_item_icon_placeholders.gd` and `tools/make_resident_ui_placeholders.gd`; they never overwrite a file that exists, so replace any PNG with art of the SAME size.
+
+**Resident grid (Main building, Residents page):** 4 columns x 2 rows of 36 px slots (about 150x74 px; the same at every window scale because the book is drawn in game pixels). Building residents (Dirk, Markus) are not shown. Free places up to the cap are silhouettes. A waiting arrival takes a slot with the candidate frame. At most two badges per slot: needs a work object, new arrival.
+
+**Detail card:** opens inside the same panel with a "< Back" button: large portrait, name, job icon and name, three favourite activity icons (names on hover), description, then Place (only once the workshop exists), Find and Ask to leave (with a Sure? step). An arrival's card has Invite and Decline.
+
+**Scroll rules:** a page may be up to about 1.5 panel heights. It scrolls with the wheel and by dragging empty space; the thin bar shows only when the content is taller than the panel. Nothing runs per frame.
+
+**Mirroring (market stall, workshop):** buildings are normal or mirrored only (`orientations [0, 1]`, saved as `"o"`). On the isometric grid a left-right screen mirror is the grid axis swap (x, y) -> (y, x) with the footprint w x h -> h x w, not x -> w-1-x (`Occupancy.turned_offset`). Draw buildings **facing south** (the normal view). Put any **text or sign in its own layer with `"mirror": false`**: the layer moves with the mirrored building but is not flipped, so lettering stays readable. Layers without the flag are flipped with the sprite around the anchor.
