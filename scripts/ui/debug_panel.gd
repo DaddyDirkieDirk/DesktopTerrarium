@@ -446,8 +446,8 @@ func _build_weed_debug() -> void:
 		[["Place plot", func() -> void: Worksites.debug_place("farm_plot")],
 		["Place hive", func() -> void: Worksites.debug_place("beehive")],
 		["Remove placed", func() -> void: Worksites.debug_remove_all()]],
-		[["+3 farmers", func() -> void: for i in 3: Residents.debug_add("barry")],
-		["+3 beekeepers", func() -> void: for i in 3: Residents.debug_add("bill")],
+		[["+3 farmers", func() -> void: for a in ["barry", "debby", "ronald"]: Residents.debug_add(a)],  # three different people: owed objects are counted per person kind
+		["+2 beekeepers", func() -> void: for a in ["bill", "morgan"]: Residents.debug_add(a)],
 		["+gardener", func() -> void: Residents.debug_add("floris")],
 		["+sweeper", func() -> void: Residents.debug_add("flemming")]],
 		"Stall",

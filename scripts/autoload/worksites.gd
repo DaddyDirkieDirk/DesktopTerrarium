@@ -137,9 +137,11 @@ func owed(archetype: String) -> Array[String]:
 ## Everything owed on the island now: [{archetype, def_id}], residents in list order.
 func owed_all() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
+	var seen := {}  # owed is counted per archetype (a job needs N objects per person KIND), so two of the same archetype must not list it twice
 	for p in Residents.people():
-		if p.role != Person.Role.RESIDENT:
+		if p.role != Person.Role.RESIDENT or seen.has(p.archetype):
 			continue
+		seen[p.archetype] = true
 		for def_id in owed(p.archetype):
 			out.append({"archetype": p.archetype, "def_id": def_id})
 	return out

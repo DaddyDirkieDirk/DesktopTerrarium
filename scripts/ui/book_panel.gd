@@ -260,8 +260,6 @@ func _rebuild() -> void:
 			_page_stall()
 		"workshop":
 			_page_workshop()
-		"catalogue":
-			_page_catalogue()
 	_restore_scroll.call_deferred(keep)
 	_apply_pulse()
 	# While the main building is under construction the progress bar needs a slow tick (the one timer, only while open).
@@ -605,77 +603,193 @@ func _page_stall() -> void:
 	_text(str(Residents.archetype("dirk").get("description", "")), true)
 
 
-# ------------------------------------------------------------------ pages: Workshop and Catalogue
+# ------------------------------------------------------------------ page: Workshop (the one page of the workshop chapter)
+
+const ICON_DIR := "res://art/ui/icons/"
+const CELL_W := 30  ## width of one decoration cell: a 16 px icon with its price under it (7 fit a 232 px page)
+
+
+## The 16x16 icon of a placeable or work object (`art/ui/icons/icon_<id>.png`; a placeholder tile when none is drawn yet).
+static func item_icon(id: String) -> Texture2D:
+	var path := ICON_DIR + "icon_%s.png" % id
+	if not ResourceLoader.exists(path):
+		path = ICON_DIR + "icon_unknown.png"
+	return load(path) as Texture2D if ResourceLoader.exists(path) else null
+
+
+## A price: the coin and the number, or the small word "free".
+func _price(parent: Node, cost: int) -> HBoxContainer:
+	var hb := HBoxContainer.new()
+	hb.alignment = BoxContainer.ALIGNMENT_CENTER
+	hb.add_theme_constant_override("separation", 1)
+	if cost <= 0:
+		var l := _tiny("free")
+		hb.add_child(l)
+	else:
+		var coin := TextureRect.new()
+		coin.texture = load("res://art/ui/coin.png") as Texture2D
+		coin.custom_minimum_size = Vector2(8, 8)
+		coin.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		hb.add_child(coin)
+		hb.add_child(_tiny(str(cost)))
+	parent.add_child(hb)
+	return hb
+
+
+func _tiny(text: String) -> Label:
+	var l := Label.new()
+	l.text = text
+	l.add_theme_font_size_override("font_size", 10)
+	l.add_theme_color_override("font_color", BookTheme.INK_SOFT)
+	return l
+
+
+## An icon button, 16x16 art with a little room around it.
+func _icon_button(tex: Texture2D, tip: String, cb: Callable, parent: Node) -> Button:
+	var b := Button.new()
+	b.icon = tex
+	b.flat = true
+	b.tooltip_text = tip
+	b.custom_minimum_size = Vector2(22, 22)
+	b.pressed.connect(cb)
+	parent.add_child(b)
+	return b
+
 
 func _page_workshop() -> void:
 	if not Workshop.exists():
 		_text("There is no workshop.", true)
 		return
-	_edit_buttons()
-	var row := HBoxContainer.new()
-	_body.add_child(row)
-	var portrait := CharacterPortrait.new(1)
-	portrait.show_person(Workshop.keeper.archetype if Workshop.keeper != null and is_instance_valid(Workshop.keeper) else "markus")
-	row.add_child(portrait)
-	var col := VBoxContainer.new()
-	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.add_child(col)
-	var name_label := Label.new()
-	name_label.text = Residents.entry_name("markus")
-	col.add_child(name_label)
-	var status := Label.new()
-	status.text = Workshop.state_text()
-	status.add_theme_color_override("font_color", BookTheme.INK_SOFT)
-	col.add_child(status)
-	_gap(4)
-	_text("Markus builds everything you place, one spot at a time.", true)
-	if Workshop.jobs.is_empty():
-		_text("No orders waiting.", true)
-	else:
-		_gap(3)
-		_text("Orders (%d)" % Workshop.jobs.size(), false, BookTheme.GOOD)
-		for j in Workshop.jobs.duplicate():
-			var r := HBoxContainer.new()
-			_body.add_child(r)
-			var l := Label.new()
-			l.text = str(Workshop.job_name(j)).capitalize()
-			l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			r.add_child(l)
-			_button("Cancel", func() -> void: Workshop.cancel_job(j), r, false, "Refunds the price." if int(j["cost"]) > 0 else "")
-	_work_objects_section()
-	_gap(3)
-	_text(str(Residents.archetype("markus").get("description", "")), true)
+	var top := HBoxContainer.new()
+	_body.add_child(top)
+	_edit_buttons(top)
+	var st := _tiny(Workshop.state_text())
+	st.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	top.add_child(st)
+	_gap(2)
+	_decoration_grid()
+	_work_object_rows()
+	_order_icons()
 
 
-func _page_catalogue() -> void:
-	if not Workshop.exists():
-		_text("There is no workshop.", true)
+## Decorations: icon with the price under it. A click places one at once (from the inventory when one is in stock, else an order Markus builds). Unaffordable ones are dim.
+func _decoration_grid() -> void:
+	var ids := Workshop.catalogue()
+	if ids.is_empty():
 		return
-	_text("Decorations. Pick a spot and Markus builds it.", true)
-	for id in Workshop.catalogue():
+	_text("Decorations", false, BookTheme.GOOD)
+	var grid := GridContainer.new()
+	grid.columns = maxi(1, _cw / CELL_W)
+	grid.add_theme_constant_override("h_separation", 2)
+	grid.add_theme_constant_override("v_separation", 2)
+	_body.add_child(grid)
+	for id in ids:
 		var e: Dictionary = Content.placeables[id]
-		_gap(3)
 		var cost := int(e.get("cost", 0))
-		_text("%s - %s" % [e.get("name", id), "free" if cost <= 0 else Economy.money_text(cost)])
-		_text("Appeal +%.1f" % float(e.get("appeal", 0.0)), true)
-		var have := Workshop.inv_count(str(id))
-		if have > 0:
-			_button("Place (%d in stock)" % have, func() -> void: _place_from_inventory(str(id)), null, terrarium == null)
-		_button("Order", func() -> void: _place(str(id)), null, terrarium == null or not Economy.can_afford(cost), "" if Economy.can_afford(cost) else "Not enough money.")
+		var have := Workshop.inv_count(id)
+		var can := have > 0 or Economy.can_afford(cost)
+		var cell := VBoxContainer.new()
+		cell.custom_minimum_size = Vector2(CELL_W, 0)
+		cell.add_theme_constant_override("separation", 0)
+		cell.modulate.a = 1.0 if can else 0.4
+		grid.add_child(cell)
+		var holder := Control.new()
+		holder.custom_minimum_size = Vector2(CELL_W, 22)
+		cell.add_child(holder)
+		var b := _icon_button(item_icon(str(id)), str(e.get("name", id)), func() -> void: _choose_decoration(str(id)), holder)
+		b.position = Vector2((CELL_W - 22) * 0.5, 0)
+		if have > 0:  # bought but not placed: a count badge
+			var badge := _tiny(str(have))
+			badge.add_theme_color_override("font_color", BookTheme.GOOD)
+			badge.position = Vector2(CELL_W - 10, 8)
+			badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			holder.add_child(badge)
+		_price(cell, 0 if have > 0 else cost)
 
 
-## The two edit buttons of the workshop chapter: Remove (trash) and Move (hand). Each closes the book and starts its mode (EditMode).
-func _edit_buttons() -> void:
-	var row := HBoxContainer.new()
-	_body.add_child(row)
+func _choose_decoration(id: String) -> void:
+	if terrarium == null:
+		return
+	if Workshop.inv_count(id) > 0:
+		_place_from_inventory(id)
+	elif Economy.can_afford(int(Content.placeables[id].get("cost", 0))):
+		_place(id)
+	else:
+		terrarium.toast.emit("Not enough money.")
+
+
+## Work objects: one row per object: icon, name, price, and a small Auto place icon. Rows are the ones residents are waiting for (a click places it) and the spare
+## ones already standing (a click moves it). Work objects are free unless the data gives a `cost`.
+func _work_object_rows() -> void:
+	var owed := Worksites.owed_all()
+	var spares := Worksites.spares()
+	if owed.is_empty() and spares.is_empty():
+		return
+	_gap(3)
+	_text("Work objects", false, BookTheme.GOOD)
+	for e in owed:
+		var def_id := str(e["def_id"])
+		var arch := str(e["archetype"])
+		var d: Dictionary = Worksites.defs[def_id]
+		var row := HBoxContainer.new()
+		_body.add_child(row)
+		var b := Button.new()
+		b.icon = item_icon(def_id)
+		b.text = str(d.get("name", def_id))
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.flat = true
+		b.tooltip_text = "For %s. Click to place it." % Residents.entry_name(arch)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.disabled = terrarium == null
+		b.pressed.connect(func() -> void: _place_work(def_id, arch))
+		row.add_child(b)
+		_price(row, int(d.get("cost", 0)))
+		_icon_button(load(ICON_DIR + "icon_auto.png") as Texture2D, "Auto place", func() -> void: _auto_place_work(def_id, arch), row).disabled = terrarium == null
+	for ws in spares:
+		var row := HBoxContainer.new()
+		_body.add_child(row)
+		var b := Button.new()
+		b.icon = item_icon(ws.id)
+		b.text = str(ws.def.get("name", ws.id))
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.flat = true
+		b.modulate.a = 0.7
+		b.tooltip_text = "Spare, waiting for someone who needs one. Click to move it."
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.disabled = terrarium == null or Workshop.targeted(ws)
+		b.pressed.connect(func() -> void:
+			if terrarium != null and Worksites.is_live(ws):
+				close()
+				terrarium.placement.start_worksite(ws.id, "", {"move": ws, "deferred": true}))
+		row.add_child(b)
+
+
+## Orders waiting for Markus: one icon each, click to cancel.
+func _order_icons() -> void:
+	if Workshop.jobs.is_empty():
+		return
+	_gap(3)
+	_text("Orders", false, BookTheme.GOOD)
+	var fl := HFlowContainer.new()
+	_body.add_child(fl)
+	for j in Workshop.jobs.duplicate():
+		var tip := "Cancel: %s%s" % [Workshop.job_name(j), " (move)" if str(j["kind"]) == "move" else ""]
+		_icon_button(item_icon(str(j["id"])), tip, func() -> void: Workshop.cancel_job(j), fl)
+
+
+## The two edit buttons: Remove (trash) and Move (hand). Each closes the book and starts its mode (EditMode).
+func _edit_buttons(parent: Node) -> void:
 	for m in [["remove", "Remove: take decorations and work objects away", "icon_remove"], ["move", "Move: pick things up and put them somewhere else", "icon_move"]]:
 		var mode: String = m[0]
-		var b := _button("" if ResourceLoader.exists("res://art/ui/%s.png" % m[2]) else mode.capitalize(), func() -> void:
+		var path := "res://art/ui/%s.png" % m[2]
+		var cb := func() -> void:
 			if terrarium != null and terrarium.edit != null:
 				close()
-				terrarium.edit.start(mode), row, terrarium == null, m[1])
-		if ResourceLoader.exists("res://art/ui/%s.png" % m[2]):
-			b.icon = load("res://art/ui/%s.png" % m[2])
+				terrarium.edit.start(mode)
+		if ResourceLoader.exists(path):
+			_icon_button(load(path) as Texture2D, m[1], cb, parent).disabled = terrarium == null
+		else:
+			_button(mode.capitalize(), cb, parent, terrarium == null, m[1])
 
 
 ## Onboarding hint: pulse the right arrow until the Build page is open, then the stall's Place button.
