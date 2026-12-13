@@ -652,6 +652,9 @@ func _update_visitor_sheets() -> void:
 	_visitor_label.text = Visits.debug_sheet_text()
 
 
+const CLICK_PATHS := "Click paths (clicks from the world view, the tile click that places not counted):\n  check stock: main building (1) | check shelf or earnings: stall (1)\n  upgrade: main building, Build (2) | invite or decline: the arrival, button (2)\n  ask to leave: main building, Residents, Ask to leave, Sure (4)\n  place a building: main building, Build, Place (3) | place a work object: main building, Residents, Place (3)\n  place a decoration: workshop, Order (2) | remove or move: workshop, Remove or Move icon (2), then the click on the thing"
+
+
 ## World tab (Phase 10): place or build anything for free, Dirk's state, owed work objects, hints.
 func _build_world_debug() -> void:
 	_use_tab("World")
@@ -672,6 +675,12 @@ func _build_world_debug() -> void:
 		[["Dirk: restock trip", func() -> void: if Kiosk.keeper != null: Kiosk.keeper.begin_restock()],
 		["Dirk: start shift", func() -> void: if Kiosk.keeper != null: Kiosk.keeper.start_shift_now()],
 		["Dirk: end shift", func() -> void: if Kiosk.keeper != null: Kiosk.keeper._end_shift(0.0)]],
+		[["Remove mode", func() -> void: terr.call().edit.start("remove")],
+		["Move mode", func() -> void: terr.call().edit.start("move")],
+		["Hit tile in the info line", func() -> void: terr.call().edit.debug_hit = not terr.call().edit.debug_hit],
+		["Mirror stall", func() -> void: terr.call().debug_mirror(Kiosk.stall)],
+		["Mirror workshop", func() -> void: terr.call().debug_mirror(Workshop.building)]],
+		[["Print click paths", func() -> void: print(CLICK_PATHS)]],
 		[["Money +100", func() -> void: Economy.add_money(100)],
 		["Money = 0", func() -> void: Economy.add_money(-Economy.money)]],
 		[["Hint: start", func() -> void: Hints.fire("start")],

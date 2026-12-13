@@ -18,6 +18,8 @@ var stand := Vector2i(-1, -1)  # the worker's stand tile (tagged STAND)
 var crops: Array[Dictionary] = []
 ## The nodes that draw it (CropView per tile, or the body of an upright object): they all have refresh().
 var views: Array = []
+## Taken up while the player moves it (Worksites.lift): not on the island for the moment, nobody can use it.
+var lifted := false
 ## Working state of the 'collect' behaviour: {"fill": seconds since last collected}.
 var state := {}
 

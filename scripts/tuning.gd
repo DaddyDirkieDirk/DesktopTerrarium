@@ -283,7 +283,7 @@ const CANDIDATE_STAY_DAYS := 3.0
 
 # -------------------------------------------------------------------- saving
 const MASK_PAD := 4.0  # px added around each upright object's canvas in the click-through window shape
-const SAVE_VERSION := 16  # 16: the hints-seen set lives in the save (not settings.cfg); 15: the workshop, its build queue and Markus; 14: work objects are placed by the player and may be unowned; 13: kiosk stock and the market stall's keeper; 12: placed objects (decorations, later buildings and work objects); 11: weeds are data-driven types with 3 growth stages (small, medium, large); 10: Miso is a normal resident; 9: animals, sleep offsets, worksite state
+const SAVE_VERSION := 17  # 17: the decoration inventory (removed or bought but unplaced decorations) is part of the workshop state; 16: the hints-seen set lives in the save (not settings.cfg); 15: the workshop, its build queue and Markus; 14: work objects are placed by the player and may be unowned; 13: kiosk stock and the market stall's keeper; 12: placed objects (decorations, later buildings and work objects); 11: weeds are data-driven types with 3 growth stages (small, medium, large); 10: Miso is a normal resident; 9: animals, sleep offsets, worksite state
 const AUTOSAVE_INTERVAL := 30.0
 
 # ----------------------------------------------------------------------- characters: fishing rod and the hop
@@ -455,6 +455,12 @@ const GHOST_ALPHA := 0.5
 ## The workshop (Phase 7): the builder works this long (game seconds) at each spot, and a put-away or moved object refunds this share of its price.
 const BUILD_SECONDS := 6.0
 const REFUND_FRACTION := 0.5
+## Remove mode (Phase 3): how long the "Undo" bubble stays next to the tile of the thing you just removed, in real seconds.
+const UNDO_SECONDS := 6.0
+## Edit modes: the dim sits at this z, the objects you can click are raised just above it, the highlight above them (all absolute).
+const EDIT_DIM_Z := 144
+const EDIT_RAISE_Z := 145
+const EDIT_HIGHLIGHT_Z := 146
 ## Onboarding hints (Phase 8): one at a time, on screen this long (real seconds), then this long before the next one.
 const HINT_SECONDS := 8.0
 const HINT_COOLDOWN := 20.0

@@ -213,6 +213,17 @@ func on_placed(po: PlacedObject, with_effect := true) -> void:
 		Hints.fire("stall_placed")
 
 
+## The stall was moved (Phase 3): same stall, same shelf, same keeper; he goes to the new post.
+func on_moved(po: PlacedObject) -> void:
+	if po != stall:
+		return
+	at_post = false
+	refresh_overlay()
+	changed.emit()
+	if keeper != null and is_instance_valid(keeper):
+		keeper.start_shift_now()
+
+
 ## The stall is being removed: the keeper goes, the shelf goes back into the store.
 func on_removed(po: PlacedObject) -> void:
 	if po != stall:

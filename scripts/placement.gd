@@ -27,7 +27,12 @@ var tile := NO
 var free := false  ## debug: costs nothing
 var is_worksite := false  ## placing a resident's work object (farm plot ...), not a placeable
 var worksite_owner := ""  ## the resident (archetype id) who will own it
-var move_target: PlacedObject = null  ## moving this decoration (Markus takes it up and builds it again)
+var move_target: PlacedObject = null  ## moving this decoration or building (taken up with Terrarium.lift_placed; Esc puts it back)
+var move_ws: Worksite = null  ## moving this work object (taken up with Worksites.lift)
+var use_inventory := false  ## placing a decoration from the workshop inventory: free, and one item is used up
+var move_deferred := false  ## the move is carried out by Markus (the object stays where it is until he picks it up); false: it is lifted now and dropped on confirm (buildings)
+var _from_tile := NO
+var _from_o := 0
 var _cache := {}  ## Vector3i(x, y, orientation) -> can_place_plus answer
 var _result := {}
 var _message := ""  ## shown instead of the reason for a moment after a refused click
@@ -48,12 +53,18 @@ func start(id: String, opts := {}) -> bool:
 	cancel()
 	is_worksite = false
 	worksite_owner = ""
+	move_ws = null
 	move_target = opts.get("move", null)
+	move_deferred = bool(opts.get("deferred", false))
 	def_id = id
 	entry = Content.placeables[id]
 	def = Content.placeable_def(id)
-	orientation = 0
-	free = bool(opts.get("free", false))
+	orientation = int(opts.get("orientation", 0))
+	use_inventory = bool(opts.get("inventory", false))
+	free = bool(opts.get("free", false)) or use_inventory
+	if move_target != null:
+		_from_tile = move_target.tile
+		_from_o = move_target.orientation
 	_cache.clear()
 	_message = ""
 	active = true
@@ -68,12 +79,15 @@ func start(id: String, opts := {}) -> bool:
 
 ## Starts placing a work object (a worksite def of content/worksites/worksites.json) for the resident `owner_arch`. The ghost starts at the
 ## spot "Auto place" would choose. Same rules, same cache, same confirm and cancel as any placeable; free of charge.
-func start_worksite(wid: String, owner_arch: String) -> bool:
+func start_worksite(wid: String, owner_arch: String, opts := {}) -> bool:
 	if not Worksites.defs.has(wid):
 		return false
 	cancel()
 	is_worksite = true
 	move_target = null
+	use_inventory = false
+	move_ws = opts.get("move", null)
+	move_deferred = bool(opts.get("deferred", false))
 	worksite_owner = owner_arch
 	def_id = wid
 	var wd: Dictionary = Worksites.defs[wid]
@@ -85,8 +99,13 @@ func start_worksite(wid: String, owner_arch: String) -> bool:
 	_message = ""
 	active = true
 	visible = true
-	var s := Worksites.suggest(wid)
-	if not s.is_empty():
+	var s := Worksites.suggest(wid) if move_ws == null else {}
+	if move_ws != null:
+		_from_tile = move_ws.tile
+		_from_o = move_ws.orientation
+		tile = move_ws.tile
+		orientation = move_ws.orientation
+	elif not s.is_empty():
 		tile = s["tile"]
 		orientation = int(s["o"])
 	else:
@@ -102,9 +121,27 @@ func suggested_tile() -> Vector2i:
 	return NO
 
 
+## Esc or a right-click while moving something puts it back exactly where it was.
+func _put_back() -> void:
+	if move_deferred:  # nothing was lifted
+		move_target = null
+		move_ws = null
+		move_deferred = false
+		return
+	if move_target != null and is_instance_valid(move_target):
+		terrarium.drop_placed(move_target, _from_tile, _from_o)
+	elif move_ws != null and Worksites.is_instance(move_ws):
+		var r := terrarium.map.can_place(Worksites.place_def(move_ws.id), _from_tile, _from_o)
+		if r["ok"]:
+			Worksites.drop(move_ws, _from_tile, _from_o, r)
+	move_target = null
+	move_ws = null
+
+
 func cancel() -> void:
 	if not active:
 		return
+	_put_back()
 	active = false
 	visible = false
 	_cache.clear()
@@ -175,6 +212,24 @@ func confirm() -> bool:
 		_message = reason_text(str(r["reason"]))
 		queue_redraw()
 		return false
+	if move_deferred and (move_ws != null or move_target != null):
+		Workshop.queue_move(move_ws if move_ws != null else move_target, tile, orientation)
+		move_ws = null
+		move_target = null
+		move_deferred = false
+		SaveSystem.save_game()
+		_finish()
+		placed.emit(null)
+		return true
+	if is_worksite and move_ws != null:
+		Worksites.drop(move_ws, tile, orientation, r)
+		terrarium._make_room(r["cells"])
+		terrarium.spawn_fx("dust", terrarium.map.anchor((r["cells"] as Array)[0]))
+		move_ws = null
+		SaveSystem.save_game()
+		_finish()
+		placed.emit(null)
+		return true
 	if is_worksite:
 		if Workshop.exists():
 			Workshop.queue_worksite(def_id, worksite_owner, tile, orientation)  # Markus builds it
@@ -188,23 +243,23 @@ func confirm() -> bool:
 		placed.emit(null)
 		return true
 	if move_target != null:
-		Workshop.queue_move(move_target, tile, orientation)
+		terrarium.drop_placed(move_target, tile, orientation)
 		move_target = null
-		SaveSystem.save_game()
-		active = false
-		visible = false
-		_cache.clear()
-		changed.emit(false)
+		_finish()
 		placed.emit(null)
 		return true
 	var cost := 0 if free else int(entry.get("cost", 0))
+	if use_inventory and not Workshop.inv_take(def_id):
+		_message = "None left"
+		queue_redraw()
+		return false
 	if cost > 0 and not Economy.spend(cost):
 		_message = reason_text("not_enough_money")
 		queue_redraw()
 		return false
 	var obj: PlacedObject = null
 	if Workshop.handles(def_id):
-		Workshop.queue_place(def_id, tile, orientation, cost)  # Markus builds it; cancelling the order refunds
+		Workshop.queue_place(def_id, tile, orientation, cost, use_inventory)  # Markus builds it; cancelling the order refunds (or returns the inventory item)
 		SaveSystem.save_game()
 	else:
 		obj = terrarium.place_object(def_id, tile, orientation)
@@ -214,6 +269,14 @@ func confirm() -> bool:
 	changed.emit(false)
 	placed.emit(obj)
 	return true
+
+
+## Ends placement after a confirmed move (nothing to put back).
+func _finish() -> void:
+	active = false
+	visible = false
+	_cache.clear()
+	changed.emit(false)
 
 
 ## Plain words for a can_place reason.

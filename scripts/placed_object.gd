@@ -8,6 +8,7 @@ var def_id := ""
 var tile := Vector2i.ZERO  # the footprint's origin (smallest x and y)
 var orientation := 0
 var mirrored := false  ## a building placed mirrored (orientation 1): the sprite and every layer flip around the anchor
+var lifted := false  ## taken up while it is being moved (Terrarium.lift_placed): hidden, not on the island for the moment
 var cells: Array[Vector2i] = []
 
 static var _atlases := {}  # atlas path -> Texture2D (loaded once, shared by every object and the ghost)
@@ -63,6 +64,21 @@ func canvas_rect() -> Rect2:
 
 func get_state() -> Dictionary:
 	return {"id": def_id, "t": [tile.x, tile.y], "o": orientation}
+
+
+## After a move (a mirror state may have changed): drops every layer sprite so they are made again, positioned and flipped for the new state.
+func reset_layers() -> void:
+	for s in _overlays.values():
+		(s as Node).queue_free()
+	_overlays.clear()
+	_shown = ""
+	for s in _season_layers.values():
+		(s as Node).queue_free()
+	_season_layers.clear()
+	if _stock_sprite != null:
+		_stock_sprite.queue_free()
+		_stock_sprite = null
+	_stock_frame = 0
 
 
 ## Puts an overlay layer (top-left `at` from the anchor, size `r`) where it belongs when this building is mirrored: it moves to the mirrored position and,

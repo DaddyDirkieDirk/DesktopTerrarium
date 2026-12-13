@@ -262,8 +262,6 @@ func _rebuild() -> void:
 			_page_workshop()
 		"catalogue":
 			_page_catalogue()
-		"island":
-			_page_island()
 	_restore_scroll.call_deferred(keep)
 	_apply_pulse()
 	# While the main building is under construction the progress bar needs a slow tick (the one timer, only while open).
@@ -564,6 +562,12 @@ func _page_build() -> void:
 				_stall_place_btn = pb
 
 
+func _place_from_inventory(id: String) -> void:
+	if terrarium != null and terrarium.placement != null:
+		close()
+		terrarium.placement.start(id, {"inventory": true})
+
+
 func _place(id: String) -> void:
 	Hints.target_clicked("book_build")
 	if terrarium != null and terrarium.placement != null:
@@ -607,6 +611,7 @@ func _page_workshop() -> void:
 	if not Workshop.exists():
 		_text("There is no workshop.", true)
 		return
+	_edit_buttons()
 	var row := HBoxContainer.new()
 	_body.add_child(row)
 	var portrait := CharacterPortrait.new(1)
@@ -653,45 +658,24 @@ func _page_catalogue() -> void:
 		var cost := int(e.get("cost", 0))
 		_text("%s - %s" % [e.get("name", id), "free" if cost <= 0 else Economy.money_text(cost)])
 		_text("Appeal +%.1f" % float(e.get("appeal", 0.0)), true)
+		var have := Workshop.inv_count(str(id))
+		if have > 0:
+			_button("Place (%d in stock)" % have, func() -> void: _place_from_inventory(str(id)), null, terrarium == null)
 		_button("Order", func() -> void: _place(str(id)), null, terrarium == null or not Economy.can_afford(cost), "" if Economy.can_afford(cost) else "Not enough money.")
 
 
-## Edit: everything Markus built or placed, with Move and Put away (he does the work). Spare work objects can only be put away.
-func _page_island() -> void:
-	if not Workshop.exists() or terrarium == null:
-		_text("There is no workshop.", true)
-		return
-	_text("Markus moves or puts away what you pick. Half the price of a decoration comes back.", true)
-	var n := 0
-	for po in terrarium.placed:
-		if str(Content.placeables.get(po.def_id, {}).get("category", "")) != "decoration":
-			continue
-		n += 1
-		_gap(3)
-		var busy := Workshop.targeted(po)
-		_text("%s (%d, %d)%s" % [str(Content.placeables[po.def_id].get("name", po.def_id)), po.tile.x, po.tile.y, " - Markus is on it" if busy else ""])
-		if not busy:
-			var row := HBoxContainer.new()
-			_body.add_child(row)
-			_button("Move", func() -> void:
-				if is_instance_valid(po):
-					close()
-					terrarium.placement.start(po.def_id, {"free": true, "move": po}), row)
-			_button("Put away", func() -> void:
-				if is_instance_valid(po):
-					Workshop.queue_remove_placed(po), row)
-	var spares := Worksites.spares()
-	for ws in spares:
-		n += 1
-		_gap(3)
-		var busy := Workshop.targeted(ws)
-		_text("%s, spare%s" % [str(ws.def.get("name", ws.id)).capitalize(), " - Markus is on it" if busy else ""])
-		if not busy:
-			var row := HBoxContainer.new()
-			_body.add_child(row)
-			_button("Put away", func() -> void: Workshop.queue_remove_worksite(ws), row)
-	if n == 0:
-		_text("Nothing to move yet. Order decorations from the Catalogue.", true)
+## The two edit buttons of the workshop chapter: Remove (trash) and Move (hand). Each closes the book and starts its mode (EditMode).
+func _edit_buttons() -> void:
+	var row := HBoxContainer.new()
+	_body.add_child(row)
+	for m in [["remove", "Remove: take decorations and work objects away", "icon_remove"], ["move", "Move: pick things up and put them somewhere else", "icon_move"]]:
+		var mode: String = m[0]
+		var b := _button("" if ResourceLoader.exists("res://art/ui/%s.png" % m[2]) else mode.capitalize(), func() -> void:
+			if terrarium != null and terrarium.edit != null:
+				close()
+				terrarium.edit.start(mode), row, terrarium == null, m[1])
+		if ResourceLoader.exists("res://art/ui/%s.png" % m[2]):
+			b.icon = load("res://art/ui/%s.png" % m[2])
 
 
 ## Onboarding hint: pulse the right arrow until the Build page is open, then the stall's Place button.

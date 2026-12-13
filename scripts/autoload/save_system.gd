@@ -3,6 +3,7 @@ extends Node
 ##
 ## Format version history (Tuning.SAVE_VERSION). Older saves are NOT converted: loading one shows a message
 ## and starts a fresh game (the file is replaced by the next save).
+##  17  `workshop.inventory` {decoration id: count}: decorations taken down with Remove mode (or bought and not yet placed) wait there.
 ##  16  `hints_seen` (the onboarding hints already shown) is part of the save.
 ##   9  sleep: per-resident bed/wake offsets; `animals` {list, homes}; worksite state for coops (eggs, chickens),
 ##      mushroom logs and campfires; visits remember when a candidate arrived. (No conversion from 8 or older.)

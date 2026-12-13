@@ -69,8 +69,12 @@ func count_of(def_id: String, owner := "") -> int:
 	return n
 
 
-func is_live(ws: Worksite) -> bool:
+func is_instance(ws: Worksite) -> bool:
 	return instances.has(ws)
+
+
+func is_live(ws: Worksite) -> bool:
+	return instances.has(ws) and not ws.lifted
 
 
 ## What a resident's job needs: {def id: count}.
@@ -319,6 +323,47 @@ func _remove(ws: Worksite) -> void:
 	changed.emit()
 
 
+## MOVING (Phase 3). `lift` takes the object up: its tiles, blocking and stand tag are free and it is hidden, but it stays in `instances` with its owner and its
+## state (crops, eggs, chickens' home). `drop` puts it down at a spot the placement validated (`r` is that can_place answer) or, after Esc, at the old one.
+func lift(ws: Worksite) -> void:
+	for c in ws.cells:
+		terrarium.map.occ.clear_occupant(c)
+		if bool(ws.def.get("blocks", true)):
+			terrarium.map.set_blocked(c, false)
+	if ws.stand != Vector2i(-1, -1):
+		terrarium.map.occ.remove_tag(ws.stand, Occupancy.Tag.STAND)
+	ws.lifted = true
+	_free_views(ws)
+	terrarium.hull_changed()
+	changed.emit()
+
+
+func drop(ws: Worksite, tile: Vector2i, o: int, r: Dictionary) -> void:
+	var map := terrarium.map
+	ws.tile = tile
+	ws.orientation = o
+	ws.cells = r["cells"]
+	ws.stand = r["stand"]
+	ws.lifted = false
+	for c in ws.cells:
+		var w: Weed = terrarium.weeds.get(c)
+		if w != null:
+			terrarium.remove_weed(w)
+		map.occ.set_occupant(c, Occupancy.Occ.WORKSITE, null)
+		if bool(ws.def.get("blocks", true)):
+			map.set_blocked(c, true)
+	if ws.stand != Vector2i(-1, -1):
+		var sw: Weed = terrarium.weeds.get(ws.stand)
+		if sw != null:
+			terrarium.remove_weed(sw)
+		map.occ.add_tag(ws.stand, Occupancy.Tag.STAND)
+	_spawn_views(ws)
+	ws.refresh_views()
+	Animals.refresh_layout()
+	terrarium.hull_changed()
+	changed.emit()
+
+
 func _free_views(ws: Worksite) -> void:
 	for v in ws.views:
 		if is_instance_valid(v):
@@ -488,6 +533,8 @@ func advance(dt: float) -> void:
 
 func draw_plates(ci: CanvasItem) -> void:
 	for ws in instances:
+		if ws.lifted:
+			continue
 		ws.draw_plate(ci, terrarium.map)
 
 

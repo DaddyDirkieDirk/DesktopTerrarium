@@ -68,10 +68,13 @@ var map := IslandMap.new()
 var soft := SoftClaims.new()
 ## Placement mode (the ghost) and what the player placed (decorations; buildings and work objects use the same).
 var placement: Placement
+var edit: EditMode  ## Remove and Move modes (Phase 3)
 ## The pooled speech bubbles (purchase, closed, sold out ...).
 var bubbles: Bubbles
 var placed: Array[PlacedObject] = []
 signal placement_changed(active: bool)
+## Remove or Move mode started or ended (the HUD shows the exit icon, the click-through shape covers the window).
+signal edit_changed(active: bool)
 var _soft_check: Timer
 ## Bumped on every layout change so the window shape knows to recompute.
 var layout_version := 0
@@ -100,6 +103,12 @@ func _ready() -> void:
 	placement.changed.connect(func(on: bool) -> void:
 		placement_changed.emit(on)
 		hull_changed()  # the click-through shape: the whole window while placing
+		_emit_info())
+	edit = EditMode.new()
+	edit.terrarium = self
+	add_child(edit)
+	edit.changed.connect(func(on: bool) -> void:
+		edit_changed.emit(on)
 		_emit_info())
 	Content.check_weed_frames()  # warns about weed frames that are missing or empty
 	_entities = Node2D.new()
@@ -633,6 +642,8 @@ func clear_all() -> void:
 	Hints.reset_scene()
 	if bubbles != null:
 		bubbles.clear()
+	if edit != null:
+		edit.stop()
 	if placement != null:
 		placement.cancel()
 	for po in placed:
@@ -722,6 +733,13 @@ func _input(event: InputEvent) -> void:
 		if event is InputEventMouseButton or event is InputEventKey:
 			get_viewport().set_input_as_handled()
 		return
+	if edit != null and edit.active():  # Remove or Move mode: it owns the mouse and Esc (the HUD icon in the corner still works)
+		var over_ui := event is InputEventMouseButton and _over_ui((event as InputEventMouseButton).position)
+		if not over_ui:
+			edit.handle_input(event)
+			if event is InputEventMouseButton or event is InputEventKey:
+				get_viewport().set_input_as_handled()
+			return
 	if event is InputEventMouseMotion:
 		_update_hover()
 		return
@@ -746,6 +764,9 @@ func _input(event: InputEvent) -> void:
 			return
 		if ui_outside_click.is_valid():
 			ui_outside_click.call()
+		if edit != null and edit.undo_hit():  # the Undo bubble after a removal
+			edit.undo()
+			return
 		# The waiting candidate (and his "!") beats everything else under the cursor, buildings and animals included.
 		var waiting: Person = Visits.candidate_node
 		if held == null and waiting != null and is_instance_valid(waiting) and waiting.hit_test(get_local_mouse_position()):
@@ -925,6 +946,8 @@ func _emit_info() -> void:
 
 
 func _info_text() -> String:
+	if edit != null and edit.active():
+		return "Remove: click something to take it away. Esc or right-click ends." if edit.mode == "remove" else "Move: click something to pick it up. Esc or right-click ends."
 	if placement != null and placement.active:
 		return "Placing %s - click to place, R turns it, right-click or Esc cancels" % str(placement.entry.get("name", placement.def_id))
 	if held != null:
@@ -1450,17 +1473,75 @@ func _create_placed(id: String, def: Dictionary, tile: Vector2i, o: int, cells: 
 		Workshop.building = po
 	_entities.add_child(po)
 	placed.append(po)
-	for c in cells:
+	_occupy_placed(po, def)
+	Animals.refresh_layout()
+	hull_changed()
+	return po
+
+
+## The tiles, blocking and access tags of a placed object (also used again when one is moved).
+func _occupy_placed(po: PlacedObject, def: Dictionary) -> void:
+	for c in po.cells:
 		map.occ.set_occupant(c, Occupancy.Occ.PLACED, po)
 		if def.get("blocks", true):
 			map.set_blocked(c, true)
 	const TAGS := {"stand": Occupancy.Tag.STAND, "serving": Occupancy.Tag.SERVING, "waiting": Occupancy.Tag.WAITING, "entrance": Occupancy.Tag.DELIVERY}
-	for a in Occupancy.access_cells(def, tile, o):
+	for a in Occupancy.access_cells(def, po.tile, po.orientation):
 		if TAGS.has(str(a["tag"])):
 			map.occ.add_tag(a["cell"], TAGS[str(a["tag"])])
+
+
+func _vacate_placed(po: PlacedObject, def: Dictionary) -> void:
+	for c in po.cells:
+		map.occ.clear_occupant(c)
+		if def.get("blocks", true):
+			map.set_blocked(c, false)
+	for a in Occupancy.access_cells(def, po.tile, po.orientation):
+		for t in [Occupancy.Tag.STAND, Occupancy.Tag.SERVING, Occupancy.Tag.WAITING, Occupancy.Tag.DELIVERY]:
+			map.occ.remove_tag(a["cell"], t)
+
+
+## MOVING (Phase 3). `lift_placed` takes an object up: tiles, blocking and access tags are free and it is hidden, but it stays in `placed` with its stock,
+## its keeper and its state. `drop_placed` puts it down at a spot the placement validated (or, after Esc, at the old one). No effects of its own beyond a dust puff.
+func lift_placed(po: PlacedObject) -> void:
+	_vacate_placed(po, Content.placeable_def(po.def_id))
+	po.visible = false
+	po.lifted = true
+	hull_changed()
+
+
+func drop_placed(po: PlacedObject, tile: Vector2i, o: int) -> void:
+	var def := Content.placeable_def(po.def_id)
+	var cells := Occupancy.footprint_cells(def, tile, o)
+	for c in cells:
+		if weeds.has(c):
+			remove_weed(weeds[c])
+	po.setup(map, po.def_id, tile, o, cells)
+	po.reset_layers()
+	po.apply_season(Seasons.season)
+	po.visible = true
+	po.lifted = false
+	_occupy_placed(po, def)
+	_make_room(cells)
+	if po == Kiosk.stall:
+		Kiosk.on_moved(po)
+	if po == Workshop.building:
+		Workshop.on_moved(po)
+	spawn_fx("dust", po.position)
 	Animals.refresh_layout()
 	hull_changed()
-	return po
+	SaveSystem.save_game()
+
+
+## Debug: flips the mirror state of a placed building in place (lifts it and puts it down again, or leaves it if the mirrored footprint does not fit).
+func debug_mirror(po: PlacedObject) -> void:
+	if po == null or not is_instance_valid(po):
+		return
+	var def := Content.placeable_def(po.def_id)
+	var o := 1 - po.orientation
+	lift_placed(po)
+	var r := map.can_place_plus(def, po.tile, o, people_cells())
+	drop_placed(po, po.tile, o if r["ok"] else po.orientation)
 
 
 ## Removes a placed object and frees its tiles and access tags (edit mode, Phase 7).
@@ -1470,13 +1551,7 @@ func remove_placed(po: PlacedObject) -> void:
 	if po == Workshop.building:
 		Workshop.on_removed(po)
 	var def := Content.placeable_def(po.def_id)
-	for c in po.cells:
-		map.occ.clear_occupant(c)
-		if def.get("blocks", true):
-			map.set_blocked(c, false)
-	for a in Occupancy.access_cells(def, po.tile, po.orientation):
-		for t in [Occupancy.Tag.STAND, Occupancy.Tag.SERVING, Occupancy.Tag.WAITING, Occupancy.Tag.DELIVERY]:
-			map.occ.remove_tag(a["cell"], t)
+	_vacate_placed(po, def)
 	placed.erase(po)
 	po.queue_free()
 	Animals.refresh_layout()

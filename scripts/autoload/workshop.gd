@@ -40,6 +40,7 @@ var jobs: Array[Dictionary] = []
 var at_post := false
 var on_trip := false
 var built_total := 0  ## how many things Markus has built (debug / the page)
+var inventory := {}  ## decoration id -> count: removed or bought but unplaced decorations (placing one costs nothing)
 
 var _markers := {}  ## job uid -> Marker
 var _next_uid := 1
@@ -98,6 +99,26 @@ func state_text() -> String:
 	return "No workshop"
 
 
+func inv_count(id: String) -> int:
+	return int(inventory.get(id, 0))
+
+
+func inv_add(id: String, n := 1) -> void:
+	inventory[id] = inv_count(id) + n
+	changed.emit()
+
+
+## Takes one out of the inventory (false if there is none).
+func inv_take(id: String) -> bool:
+	if inv_count(id) <= 0:
+		return false
+	inventory[id] = inv_count(id) - 1
+	if inventory[id] <= 0:
+		inventory.erase(id)
+	changed.emit()
+	return true
+
+
 ## Decorations are sold here and built by the keeper; with no workshop they cannot be bought.
 func handles(id: String) -> bool:
 	return exists() and str((Content.placeables.get(id, {}) as Dictionary).get("category", "")) == "decoration"
@@ -129,8 +150,8 @@ func job_name(job: Dictionary) -> String:
 
 
 ## A decoration order (already paid by the placement mode).
-func queue_place(id: String, tile: Vector2i, o: int, cost: int) -> Dictionary:
-	return _queue({"kind": "place", "id": id, "owner": "", "tile": tile, "o": o, "cost": cost})
+func queue_place(id: String, tile: Vector2i, o: int, cost: int, from_inventory := false) -> Dictionary:
+	return _queue({"kind": "place", "id": id, "owner": "", "tile": tile, "o": o, "cost": cost, "inv": from_inventory})
 
 
 ## A work object order for `owner` (free).
@@ -230,14 +251,17 @@ func queue_remove_worksite(ws: Worksite) -> Dictionary:
 	return _queue({"kind": "remove", "what": "worksite", "id": ws.id, "owner": "", "tile": ws.tile, "o": ws.orientation, "cost": 0, "target": ws})
 
 
-## Move a decoration: Markus takes it up and builds it again at the new spot (free; the old spot comes back if the new one fails).
-func queue_move(po: PlacedObject, tile: Vector2i, o: int) -> Dictionary:
-	if not exists() or targeted(po):
+## Move a decoration or a work object: Markus walks to it, picks it up (it keeps its state), carries it and puts it down at the new spot. Free; if the new spot is no
+## longer valid when he gets there it goes back where it was. Until he has picked it up it stays where it is, and the new tiles are reserved.
+func queue_move(obj: Object, tile: Vector2i, o: int) -> Dictionary:
+	if not exists() or targeted(obj):
 		return {}
-	var j := {"kind": "move", "what": "place", "id": po.def_id, "owner": "", "tile": tile, "o": o, "cost": 0, "target": po,
-		"from_tile": po.tile, "from_o": po.orientation}
+	var work := obj is Worksite
+	var j := {"kind": "move", "what": "worksite" if work else "place", "id": (obj as Worksite).id if work else (obj as PlacedObject).def_id,
+		"owner": (obj as Worksite).owner if work else "", "tile": tile, "o": o, "cost": 0, "target": obj,
+		"from_tile": (obj as Worksite).tile if work else (obj as PlacedObject).tile, "from_o": (obj as Worksite).orientation if work else (obj as PlacedObject).orientation}
 	var from_cells: Array[Vector2i] = []
-	from_cells.assign(po.cells)
+	from_cells.assign((obj as Worksite).cells if work else (obj as PlacedObject).cells)
 	j["from_cells"] = from_cells
 	return _queue(j)
 
@@ -258,7 +282,14 @@ func pickup(job: Dictionary) -> void:
 		_release(job)
 		changed.emit()
 		return
-	if is_work(job):
+	if str(job["kind"]) == "move":  # lifted, not destroyed: stock, crops, chickens' home all stay with it
+		if is_work(job):
+			Worksites.lift(tgt as Worksite)
+		else:
+			terrarium.lift_placed(tgt as PlacedObject)
+			terrarium.spawn_fx("dust", (tgt as PlacedObject).position)
+		job["held"] = tgt
+	elif is_work(job):
 		Worksites.remove(tgt as Worksite)
 	else:
 		var po := tgt as PlacedObject
@@ -289,6 +320,9 @@ func finish(job: Dictionary) -> bool:
 	jobs.remove_at(i)
 	_release(job)
 	var def := def_of(job)
+	if str(job["kind"]) == "move" and job.has("held"):
+		_finish_move(job, def)
+		return true
 	var r := terrarium.map.can_place_plus(def, job["tile"], int(job["o"]), terrarium.people_cells())
 	if not r["ok"] and str(job["kind"]) == "move":
 		var back := terrarium.map.can_place_plus(def, job["from_tile"], int(job["from_o"]), terrarium.people_cells())
@@ -319,8 +353,49 @@ func finish(job: Dictionary) -> bool:
 	return true
 
 
+## Markus puts down what he carried (a decoration or work object, still the same object): at the new spot, or back at the old one if the new one is taken.
+func _finish_move(job: Dictionary, def: Dictionary) -> void:
+	var held = job["held"]
+	if held == null or not is_instance_valid(held):
+		changed.emit()
+		return
+	var to_tile: Vector2i = job["tile"]
+	var to_o := int(job["o"])
+	var r := terrarium.map.can_place_plus(def, to_tile, to_o, terrarium.people_cells())
+	if not r["ok"]:
+		to_tile = job["from_tile"]
+		to_o = int(job["from_o"])
+		r = terrarium.map.can_place_plus(def, to_tile, to_o, terrarium.people_cells())
+		terrarium.toast.emit("Markus could not use the new spot, so the %s is back where it was." % job_name(job))
+	_drop_held(held, to_tile, to_o, r)
+	built_total += 1
+	changed.emit()
+
+
+## Puts a lifted object down. If even the spot it came from is gone, it is removed (a decoration goes to the inventory).
+func _drop_held(held: Object, tile: Vector2i, o: int, r: Dictionary) -> void:
+	if held is Worksite:
+		if bool(r["ok"]):
+			Worksites.drop(held as Worksite, tile, o, r)
+			terrarium._make_room(r["cells"])
+			terrarium.spawn_fx("dust", terrarium.map.anchor((r["cells"] as Array)[0]))
+			SaveSystem.save_game()
+		else:
+			Worksites.remove(held as Worksite)
+	else:
+		var po := held as PlacedObject
+		if bool(r["ok"]):
+			terrarium.drop_placed(po, tile, o)
+		else:
+			var id := po.def_id
+			terrarium.remove_placed(po)
+			inv_add(id)
+
+
 func _refund(job: Dictionary) -> void:
-	if int(job.get("cost", 0)) > 0:
+	if bool(job.get("inv", false)):  # it was paid with an inventory item: the item comes back
+		inv_add(str(job["id"]))
+	elif int(job.get("cost", 0)) > 0:
 		Economy.add_money(int(job["cost"]))
 
 
@@ -331,7 +406,11 @@ func cancel_job(job: Dictionary) -> void:
 		return
 	jobs.remove_at(i)
 	_release(job)
-	_refund(job)
+	if job.has("held") and is_instance_valid(job["held"]):  # already picked up: it goes back where it was
+		var def := def_of(job)
+		_drop_held(job["held"], job["from_tile"], int(job["from_o"]), terrarium.map.can_place_plus(def, job["from_tile"], int(job["from_o"]), terrarium.people_cells()))
+	else:
+		_refund(job)
 	changed.emit()
 	SaveSystem.save_game()
 
@@ -359,6 +438,16 @@ func on_placed(po: PlacedObject, with_effect := true) -> void:
 	_ensure_keeper(with_effect)
 	changed.emit()
 	if keeper != null and with_effect:
+		keeper.start_shift_now()
+
+
+## The workshop was moved (Phase 3): same orders, same keeper; he goes to the new post.
+func on_moved(po: PlacedObject) -> void:
+	if po != building:
+		return
+	at_post = false
+	changed.emit()
+	if keeper != null and is_instance_valid(keeper):
 		keeper.start_shift_now()
 
 
@@ -402,7 +491,7 @@ func after_load() -> void:
 	_saved_jobs = []
 	for d in saved:
 		var job := {"kind": str(d.get("kind", "place")), "id": str(d.get("id", "")), "owner": str(d.get("owner", "")),
-			"tile": Vector2i(int(d["tile"][0]), int(d["tile"][1])), "o": int(d.get("o", 0)), "cost": int(d.get("cost", 0))}
+			"tile": Vector2i(int(d["tile"][0]), int(d["tile"][1])), "o": int(d.get("o", 0)), "cost": int(d.get("cost", 0)), "inv": bool(d.get("inv", false))}
 		if job["kind"] == "remove" or job["kind"] == "move":
 			_load_edit_job(job, d)
 			continue
@@ -448,7 +537,7 @@ func _load_edit_job(job: Dictionary, d: Dictionary) -> void:
 		job["from_tile"] = ft
 		job["from_o"] = int(d.get("from_o", 0))
 		var fc: Array[Vector2i] = []
-		fc.assign((tgt as PlacedObject).cells)
+		fc.assign(tgt.cells)
 		job["from_cells"] = fc
 	_queue(job)
 
@@ -457,6 +546,7 @@ func reset_scene() -> void:
 	for j in jobs.duplicate():
 		_release(j)
 	jobs.clear()
+	inventory.clear()
 	_markers.clear()
 	building = null
 	keeper = null
@@ -470,18 +560,22 @@ func get_state() -> Dictionary:
 	var out := []
 	for j in jobs:
 		if str(j["kind"]) == "remove" or str(j["kind"]) == "move":
-			if not bool(j.get("picked", false)) and not is_instance_valid(j.get("target")):
+			if not is_instance_valid(j.get("held")) and not is_instance_valid(j.get("target")):
 				continue
 			var t: Vector2i = j["from_tile"] if j.has("from_tile") else j["tile"]
 			out.append({"kind": j["kind"], "what": j["what"], "id": j["id"], "tile": [j["tile"].x, j["tile"].y], "o": j["o"], "cost": 0,
-				"target_tile": [t.x, t.y], "picked": bool(j.get("picked", false)), "from_tile": [t.x, t.y], "from_o": int(j.get("from_o", 0))})
+				"target_tile": [t.x, t.y], "picked": false, "from_tile": [t.x, t.y], "from_o": int(j.get("from_o", 0))})
 			continue
-		out.append({"kind": j["kind"], "id": j["id"], "owner": j["owner"], "tile": [j["tile"].x, j["tile"].y], "o": j["o"], "cost": j["cost"]})
-	return {"jobs": out, "built": built_total}
+		out.append({"kind": j["kind"], "id": j["id"], "owner": j["owner"], "tile": [j["tile"].x, j["tile"].y], "o": j["o"], "cost": j["cost"], "inv": bool(j.get("inv", false))})
+	return {"jobs": out, "built": built_total, "inventory": inventory.duplicate()}
 
 
 func set_state(d: Dictionary) -> void:
 	_saved_jobs = d.get("jobs", [])
+	inventory.clear()
+	for k in d.get("inventory", {}):
+		if int(d["inventory"][k]) > 0:
+			inventory[str(k)] = int(d["inventory"][k])
 	built_total = int(d.get("built", 0))
 
 

@@ -27,6 +27,7 @@ var _panels: Array[Control] = []
 var _book_layer: CanvasLayer
 var _debug_panel: DebugPanel
 var _book: BookPanel
+var _edit_btn: TextureButton  ## the mode icon in the corner while Remove or Move is on: click it to end the mode
 ## Told when the book opens or closes (the click-through shape follows it).
 signal book_changed
 
@@ -76,6 +77,7 @@ func setup(t: Terrarium) -> void:
 	_book.terrarium = t
 	Hints.attach(t, _book)
 	t.ui_outside_click = _on_outside_click
+	t.edit_changed.connect(_on_edit_changed)
 	t.placement_changed.connect(func(on: bool) -> void:  # placing: the book and the debug panel step out of the way
 		if on:
 			_book.close()
@@ -111,6 +113,8 @@ func _to_canvas(r: Rect2) -> Rect2:
 
 func is_over_ui(p: Vector2) -> bool:
 	if _book.is_open() and _book.screen_rect().has_point(p):
+		return true
+	if _edit_btn != null and _edit_btn.visible and _to_canvas(_edit_btn.get_global_rect()).has_point(p):
 		return true
 	for c in _panels:
 		if c.visible and _to_canvas(c.get_global_rect()).has_point(p):
@@ -573,7 +577,31 @@ func _build_panels() -> void:
 
 ## True while a big panel is open (the whole window is then clickable, not only the island).
 func is_modal_open() -> bool:
-	return _journal_panel.visible or _debug_panel.visible or (terrarium != null and terrarium.placement != null and terrarium.placement.active)
+	return _journal_panel.visible or _debug_panel.visible or (terrarium != null and terrarium.placement != null and terrarium.placement.active) \
+		or (terrarium != null and terrarium.edit != null and terrarium.edit.active())
+
+
+## Remove or Move started or ended: the book steps aside and a small icon of the mode shows in the bottom-left corner (click it to end the mode).
+func _on_edit_changed(on: bool) -> void:
+	if on:
+		_book.close()
+		_debug_panel.visible = false
+		if _edit_btn == null:
+			_edit_btn = TextureButton.new()
+			_edit_btn.ignore_texture_size = true
+			_edit_btn.stretch_mode = TextureButton.STRETCH_KEEP_ASPECT_CENTERED
+			_edit_btn.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+			_edit_btn.pressed.connect(func() -> void: terrarium.edit.stop())
+			_root.add_child(_edit_btn)
+		var icon := "res://art/ui/icon_%s.png" % terrarium.edit.mode
+		_edit_btn.texture_normal = load(icon) as Texture2D if ResourceLoader.exists(icon) else null
+		_edit_btn.tooltip_text = "End %s mode (Esc or right-click)" % terrarium.edit.mode
+		var k := _k()
+		_edit_btn.size = Vector2(16, 16) * k
+		_edit_btn.position = Vector2(4.0 * k, _root.size.y - 20.0 * k)
+		_edit_btn.visible = true
+	elif _edit_btn != null:
+		_edit_btn.visible = false
 
 
 func open_home() -> void:
