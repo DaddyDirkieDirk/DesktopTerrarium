@@ -36,6 +36,20 @@ func _init() -> void:
 				im.set_pixel(f, y, ink)
 				if f + 1 < 12:
 					im.set_pixel(f + 1, y, fill))
+	_icon("icon_lock", 8, 8, func(im: Image) -> void:  # Phase 6: a padlock
+		var ink := Color("3d2b1a")
+		var fill := Color("c9a26b")
+		for x in [2, 5]:
+			for y in range(1, 4):
+				im.set_pixel(x, y, ink)
+		im.set_pixel(3, 0, ink); im.set_pixel(4, 0, ink)
+		for y in range(3, 8):
+			for x in range(1, 7):
+				im.set_pixel(x, y, ink if (x == 1 or x == 6 or y == 3 or y == 7) else fill))
+	_icon("icon_tick", 8, 8, func(im: Image) -> void:  # Phase 6: a tick
+		var ok := Color("3f7d3a")
+		for p in [Vector2i(1, 4), Vector2i(2, 5), Vector2i(3, 6), Vector2i(4, 5), Vector2i(5, 4), Vector2i(6, 3), Vector2i(7, 2)]:
+			im.set_pixel(p.x, p.y, ok))
 	print("ui icon placeholders written")
 	quit()
 

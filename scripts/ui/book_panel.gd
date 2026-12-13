@@ -265,8 +265,6 @@ func _rebuild() -> void:
 			_page_home()
 		"residents":
 			_page_residents()
-		"build":
-			_page_build()
 		"stall":
 			_page_stall()
 		"workshop":
@@ -360,6 +358,7 @@ func _page_home() -> void:
 	_text(str(cur.get("description", "")), true)
 	_text("Houses %d (you have %d). Carry +%d each." % [Home.resident_cap(), Residents.resident_count(), Home.carry_bonus()], true)
 	_text("Stock: %d / %d %s" % [Economy.stock, Economy.capacity(), Tuning.UNIT_NAME])
+	_building_list()
 	_gap()
 	if Home.building != "":
 		var b := Home.stage_data(Home.building)
@@ -680,26 +679,47 @@ func _auto_place_work(def_id: String, arch: String) -> void:
 	_soon()
 
 
-# ------------------------------------------------------------------ page: Build
+# ------------------------------------------------------------------ building list (on the Home page)
 
-func _page_build() -> void:
-	_text("Buildings you can add to the island.", true)
+## One row per building: icon and name, then its price, a lock (tooltip says why) or a tick when built. Clicking a free row starts placement.
+func _building_list() -> void:
+	_gap(4)
+	_text("Buildings", false, BookTheme.GOOD)
+	_stall_place_btn = null
 	for entry in cfg.get("build_list", []):
-		_gap(3)
-		var cost := int(entry.get("cost", 0))
-		_text("%s - %s" % [entry.get("name", entry["id"]), "free" if cost <= 0 else Home.cost_text(cost)])
-		_text(str(entry.get("note", "")), true)
-		if str(entry.get("requires", "")) != "":
-			_text("Needs: " + str(entry["requires"]), true)
-		var enabled := bool(entry.get("enabled", false))
-		if str(entry["id"]) == "market_stall" and Kiosk.stall != null:
-			_text("Built.", true, BookTheme.GOOD)
-		elif str(entry["id"]) == "workshop" and Workshop.exists():
-			_text("Built.", true, BookTheme.GOOD)
+		var id := str(entry["id"])
+		var built := (id == "market_stall" and Kiosk.stall != null) or (id == "workshop" and Workshop.exists())
+		var enabled := bool(entry.get("enabled", false)) and terrarium != null
+		var why := str(entry.get("requires", ""))
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 2)
+		_body.add_child(row)
+		var b := Button.new()
+		b.icon = item_icon(id)
+		b.text = str(entry.get("name", id))
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.disabled = built or not enabled
+		b.tooltip_text = "Built." if built else (str(entry.get("note", "")) if enabled else ("Needs: " + why if why != "" else "Not available yet."))
+		b.pressed.connect(func() -> void: _place(id))
+		row.add_child(b)
+		if id == "market_stall":
+			_stall_place_btn = b
+		var mark := TextureRect.new()
+		mark.custom_minimum_size = Vector2(8, 8)
+		mark.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		if built:
+			mark.texture = load("res://art/ui/icon_tick.png") as Texture2D
+			mark.tooltip_text = "Built."
+			row.add_child(mark)
+		elif not bool(entry.get("enabled", false)):
+			mark.texture = load("res://art/ui/icon_lock.png") as Texture2D
+			mark.tooltip_text = ("Needs: " + why) if why != "" else "Not available yet."
+			mark.mouse_filter = Control.MOUSE_FILTER_PASS
+			row.add_child(mark)
+			_price(row, int(entry.get("cost", 0)))
 		else:
-			var pb := _button("Place", func() -> void: _place(str(entry["id"])), null, not enabled or terrarium == null, "" if enabled else "Not available yet.")
-			if str(entry["id"]) == "market_stall":
-				_stall_place_btn = pb
+			_price(row, int(entry.get("cost", 0)))
 
 
 func _place_from_inventory(id: String) -> void:
@@ -934,7 +954,7 @@ func _edit_buttons(parent: Node) -> void:
 			_button(mode.capitalize(), cb, parent, terrarium == null, m[1])
 
 
-## Onboarding hint: pulse the right arrow until the Build page is open, then the stall's Place button.
+## Onboarding hint: pulse the stall row of the building list on the Home page.
 func set_pulse(on: bool) -> void:
 	_pulse_on = on
 	_apply_pulse()
@@ -950,8 +970,8 @@ func _apply_pulse() -> void:
 	if not _pulse_on or not is_inside_tree():
 		return
 	var pages := _pages()
-	var on_build := page < pages.size() and str(pages[page]["id"]) == "build"
-	var target: CanvasItem = _stall_place_btn if on_build else (_right if chapter == "main" else null)
+	var on_home := page < pages.size() and str(pages[page]["id"]) == "home"
+	var target: CanvasItem = _stall_place_btn if on_home else null
 	if target == null or not is_instance_valid(target):
 		return
 	if Settings.motion == Tuning.MOTION_LEVELS.size() - 1:

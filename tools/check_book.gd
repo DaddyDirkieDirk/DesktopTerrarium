@@ -54,10 +54,11 @@ func _ready() -> void:
 		stack.append_array(n.get_children())
 	_expect(tips.any(func(s: String) -> bool: return s.contains("Miso")), "the resident grid has Miso's slot")
 	book.turn(1)
+	_expect(book.page == 1, "no page past the last")
+	book.turn(-1)
 	await get_tree().process_frame
-	_expect(_all_text(book._body).contains("Market stall"), "the Build page lists the market stall")
-	book.turn(1)
-	_expect(book.page == 2, "no page past the last")
+	_expect(book._stall_place_btn != null and book._stall_place_btn.text == "Market stall", "the Home page lists the market stall")
+	_expect(book._title.text.contains("Home"), "back on Home")
 	Residents.debug_add("barry")
 	Visits.debug_call_bus(true)
 	await get_tree().create_timer(0.8).timeout

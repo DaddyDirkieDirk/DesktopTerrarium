@@ -652,7 +652,7 @@ func _update_visitor_sheets() -> void:
 	_visitor_label.text = Visits.debug_sheet_text()
 
 
-const CLICK_PATHS := "Click paths (clicks from the world view, the tile click that places not counted):\n  check stock: main building (1) | check shelf or earnings: stall (1)\n  upgrade: main building, Build (2) | invite or decline: the arrival, button (2)\n  ask to leave: main building, Residents, Ask to leave, Sure (4)\n  place a building: main building, Build, Place (3) | place a work object: main building, Residents, Place (3)\n  place a decoration: workshop, Order (2) | remove or move: workshop, Remove or Move icon (2), then the click on the thing"
+const CLICK_PATHS := "Click paths (clicks from the world view, the tile click that places not counted):\n  check stock or upgrade: main building (1) | upgrade: main building, Build (2) | check shelf or earnings: stall (1)\n  invite or decline: the arrival, button (2) | see a resident: main building, arrow, slot (3)\n  ask to leave: main building, arrow, slot, Ask to leave, Sure (5)\n  place a building: main building, building row (2) | place a work object: workshop, Place on the row (2)\n  place a decoration: workshop, icon (2) | remove or move: workshop, Remove or Move icon (2), then the click on the thing"
 
 
 ## World tab (Phase 10): place or build anything for free, Dirk's state, owed work objects, hints.
