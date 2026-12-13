@@ -45,7 +45,14 @@ func _ready() -> void:
 	await get_tree().process_frame
 	_expect(book.page == 1 and book._title.text.contains("Residents"), "the arrow turns to Residents")
 	var text := _all_text(book._body)
-	_expect(text.contains("Miso") and text.contains("Favourites"), "the resident list shows Miso with favourites")
+	var tips: Array = []
+	var stack: Array = [book._body]
+	while not stack.is_empty():
+		var n: Node = stack.pop_back()
+		if n is Button:
+			tips.append((n as Button).tooltip_text)
+		stack.append_array(n.get_children())
+	_expect(tips.any(func(s: String) -> bool: return s.contains("Miso")), "the resident grid has Miso's slot")
 	book.turn(1)
 	await get_tree().process_frame
 	_expect(_all_text(book._body).contains("Market stall"), "the Build page lists the market stall")

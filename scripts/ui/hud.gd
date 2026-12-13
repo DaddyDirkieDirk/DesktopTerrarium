@@ -82,7 +82,9 @@ func setup(t: Terrarium) -> void:
 		if on:
 			_book.close()
 			_debug_panel.visible = false)
-	Visits.candidate_clicked.connect(func(_v: Person) -> void: _book.open("main", "residents"))
+	Visits.candidate_clicked.connect(func(_v: Person) -> void:
+		_book.open("main", "residents")
+		_book.show_detail("cand"))
 	_refresh_tool_buttons()
 	_apply_manual_visibility()
 

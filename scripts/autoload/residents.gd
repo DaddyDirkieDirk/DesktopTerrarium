@@ -35,6 +35,7 @@ var members: Array[Resident] = []
 
 var terrarium: Terrarium
 var _next_id := 1
+var fresh := {}  ## resident id -> true: moved in and the player has not opened their card yet (the "new" badge; not saved)
 var _rng := RandomNumberGenerator.new()
 ## Person -> appeal value of the service job they are doing right now.
 var _on_duty := {}
@@ -449,6 +450,15 @@ func debug_text() -> String:
 
 # ------------------------------------------------------------------ registry
 
+func is_new(p: Person) -> bool:
+	return fresh.has(p.resident_id)
+
+
+func mark_seen(p: Person) -> void:
+	if fresh.erase(p.resident_id):
+		changed.emit()
+
+
 func register(r: Resident) -> void:
 	if not members.has(r):
 		members.append(r)
@@ -500,6 +510,7 @@ func adopt(p: Person) -> void:
 	if p.archetype == "" or not pool.has(p.archetype):
 		p.archetype = random_archetype(_rng)
 	p.resident_id = _new_id()
+	fresh[p.resident_id] = true
 	roll_sleep_offsets(p)
 	register(p)
 	p._schedule_next()
@@ -584,6 +595,7 @@ func debug_clear() -> void:
 
 ## The island is being cleared or replaced: remove every person (the starting resident is made again by spawn_starter).
 func reset_scene() -> void:
+	fresh.clear()
 	for p in people():
 		p.queue_free()
 	members.clear()

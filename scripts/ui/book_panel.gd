@@ -40,6 +40,7 @@ var _refresh_timer: Timer  # coalesces signals into one repaint; also the slow t
 var _confirming := ""  # resident id whose "Ask to leave" waits for a second click
 var _swap := ""  # "", "pick" (who moves out?), "confirm"
 var _swap_leaver: Person
+var _detail := ""  ## "" = the grid, "cand" = the waiting arrival's card, else a resident id: that resident's card
 
 
 func _init() -> void:
@@ -93,6 +94,7 @@ func _init() -> void:
 	_scroll = ScrollContainer.new()
 	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_scroll.gui_input.connect(_on_scroll_input)  # drag with the left button on empty page space (the mouse wheel and the thin bar work as they are)
 	col.add_child(_scroll)
 	_body = VBoxContainer.new()
 	_body.custom_minimum_size = Vector2(_cw, 0)
@@ -167,6 +169,7 @@ func open(chapter_id := "main", page_id := "") -> void:
 	for i in pages.size():
 		if str(pages[i]["id"]) == page_id:
 			page = i
+	_detail = ""
 	_swap = ""
 	_confirming = ""
 	if not is_inside_tree():
@@ -177,6 +180,13 @@ func open(chapter_id := "main", page_id := "") -> void:
 		opened.emit()
 		Hints.fire("book_open")
 	_rebuild()
+
+
+## Opens a card on the Residents page: "cand" = the waiting arrival, or a resident id.
+func show_detail(what: String) -> void:
+	_detail = what
+	if is_inside_tree():
+		_rebuild()
 
 
 func close() -> void:
@@ -204,6 +214,7 @@ func turn(dir: int) -> void:
 	page = clampi(page + dir, 0, n - 1)
 	_swap = ""
 	_confirming = ""
+	_detail = ""
 	_rebuild()
 
 
@@ -265,6 +276,13 @@ func _rebuild() -> void:
 	# While the main building is under construction the progress bar needs a slow tick (the one timer, only while open).
 	if Home.building != "" and pid == "home":
 		_refresh_timer.start(2.0)
+
+
+## Drag-to-scroll: pressing on empty page space and moving up or down scrolls the page. Event driven, nothing runs per frame.
+func _on_scroll_input(event: InputEvent) -> void:
+	var mm := event as InputEventMouseMotion
+	if mm != null and (mm.button_mask & MOUSE_BUTTON_MASK_LEFT) != 0:
+		_scroll.scroll_vertical -= int(mm.relative.y)
 
 
 func _restore_scroll(v: int) -> void:
@@ -374,18 +392,238 @@ func _option(id: String) -> void:
 
 # ------------------------------------------------------------------ page: Residents (and arrivals)
 
+const RES_DIR := "res://art/ui/residents/"
+const SLOT := 36  ## a resident's slot in the grid, game px: the 32x32 portrait (16x16 idle frame at zoom 2) inside a 2 px frame
+const GRID_COLUMNS := 4  ## 4 x 2 slots hold the largest resident count (Tuning.MAX_RESIDENTS = 8): 150 x 74 px of the 232 x ~170 page
+
+
+static func res_tex(name: String) -> Texture2D:
+	var path := RES_DIR + name + ".png"
+	return load(path) as Texture2D if ResourceLoader.exists(path) else null
+
+
+## The Residents page: a grid of portraits (a free place is a silhouette, a waiting arrival has its own frame); a click opens the detail card in the same panel.
 func _page_residents() -> void:
-	var full := Residents.is_full()
-	_text("Residents: %d of %d%s" % [Residents.resident_count(), Home.resident_cap(), " (full)" if full else ""])
 	var cand: Person = Visits.candidate_node
-	if cand != null and is_instance_valid(cand):
-		_gap()
-		_card(cand, full)
-	_gap(4)
-	for m in Residents.members:
-		if is_instance_valid(m) and not (m is Person and Residents.is_building_resident((m as Person).archetype)):
-			_resident_row(m)
+	if cand != null and not is_instance_valid(cand):
+		cand = null
+	if _detail == "cand" and cand == null:
+		_detail = ""
+	var shown: Person = null
+	if _detail != "" and _detail != "cand":
+		for m in Residents.members:
+			if is_instance_valid(m) and (m as Person).resident_id == _detail:
+				shown = m as Person
+		if shown == null:
+			_detail = ""
+	if _detail == "cand":
+		_detail_card(cand, true)
+		return
+	if shown != null:
+		_detail_card(shown, false)
+		return
+	_residents_grid(cand)
 	_work_objects_section()
+
+
+func _residents_grid(cand: Person) -> void:
+	var people: Array[Person] = []
+	for m in Residents.members:
+		if is_instance_valid(m) and m is Person and not Residents.is_building_resident((m as Person).archetype):
+			people.append(m as Person)
+	var top := HBoxContainer.new()
+	_body.add_child(top)
+	var n := Residents.resident_count()
+	var cap := Home.resident_cap()
+	var t := _tiny("%d / %d" % [n, cap])
+	t.tooltip_text = "Residents / places"
+	top.add_child(t)
+	_gap(2)
+	var grid := GridContainer.new()
+	grid.columns = GRID_COLUMNS
+	grid.add_theme_constant_override("h_separation", 2)
+	grid.add_theme_constant_override("v_separation", 2)
+	_body.add_child(grid)
+	for p in people:
+		_slot(grid, p, false)
+	if cand != null:
+		_slot(grid, cand, true)
+	var total := maxi(cap, people.size() + (1 if cand != null else 0))
+	for i in total - people.size() - (1 if cand != null else 0):
+		var e := TextureRect.new()
+		e.texture = res_tex("slot_empty")
+		e.tooltip_text = "A free place"
+		grid.add_child(e)
+
+
+## One slot: frame, portrait, up to two badges (new arrival, needs a work object), and a flat button over it that opens the card.
+func _slot(grid: Control, p: Person, waiting: bool) -> void:
+	var root := Control.new()
+	root.custom_minimum_size = Vector2(SLOT, SLOT)
+	grid.add_child(root)
+	var frame := TextureRect.new()
+	frame.texture = res_tex("slot_candidate" if waiting else "slot_frame")
+	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(frame)
+	var por := CharacterPortrait.new(2)
+	por.show_person(p.archetype)
+	por.position = Vector2(2, 2)
+	root.add_child(por)
+	var badges := []
+	if waiting or Residents.is_new(p):
+		badges.append("badge_new")
+	if not waiting and not Worksites.owed(p.archetype).is_empty():
+		badges.append("badge_work")
+	for i in mini(2, badges.size()):
+		var b := TextureRect.new()
+		b.texture = res_tex(str(badges[i]))
+		b.position = Vector2(2 if i == 0 else SLOT - 10, 2)
+		b.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		root.add_child(b)
+	var btn := Button.new()
+	btn.flat = true
+	btn.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	btn.tooltip_text = "%s%s" % [p.display_name, " (waiting at the dock)" if waiting else ""]
+	btn.pressed.connect(func() -> void:
+		_detail = "cand" if waiting else p.resident_id
+		if not waiting:
+			Residents.mark_seen(p)
+		_rebuild())
+	root.add_child(btn)
+
+
+func _back_row() -> void:
+	var row := HBoxContainer.new()
+	_body.add_child(row)
+	_button("< Back", func() -> void:
+		_detail = ""
+		_swap = ""
+		_confirming = ""
+		_rebuild(), row)
+
+
+## A resident's (or the arrival's) card inside the same panel: portrait, name, job, description, the three favourite activities, and the actions.
+func _detail_card(p: Person, waiting: bool) -> void:
+	_back_row()
+	var row := HBoxContainer.new()
+	_body.add_child(row)
+	var portrait := CharacterPortrait.new(4)
+	portrait.show_person(p.archetype)
+	row.add_child(portrait)
+	var col := VBoxContainer.new()
+	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(col)
+	var nm := Label.new()
+	nm.text = p.display_name
+	col.add_child(nm)
+	var job := job_row(p.archetype)
+	col.add_child(job)
+	var fav := HBoxContainer.new()
+	fav.add_theme_constant_override("separation", 2)
+	col.add_child(fav)
+	for aid in Residents.archetype(p.archetype).get("favourites", []):
+		var tr := TextureRect.new()
+		tr.texture = res_tex("act_" + str(aid))
+		tr.tooltip_text = str(Residents.activity(str(aid)).get("name", aid))
+		tr.mouse_filter = Control.MOUSE_FILTER_STOP
+		fav.add_child(tr)
+	_text(str(Residents.archetype(p.archetype).get("description", "")), true)
+	if waiting:
+		_arrival_actions(p)
+	else:
+		_resident_actions(p)
+
+
+## The job as an icon and a name.
+func job_row(arch: String) -> HBoxContainer:
+	var hb := HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 3)
+	var j := Residents.job_for(arch)
+	var tr := TextureRect.new()
+	tr.texture = res_tex("job_" + str(j.get("id", "none")))
+	tr.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	hb.add_child(tr)
+	var l := Label.new()
+	l.text = str(j.get("name", "No job"))
+	l.add_theme_color_override("font_color", BookTheme.INK_SOFT)
+	hb.add_child(l)
+	hb.tooltip_text = Residents.job_summary(arch)
+	hb.mouse_filter = Control.MOUSE_FILTER_PASS
+	return hb
+
+
+func _resident_actions(p: Person) -> void:
+	_gap(3)
+	var owed := Worksites.owed(p.archetype)
+	var br := HBoxContainer.new()
+	_body.add_child(br)
+	if not owed.is_empty() and not Workshop.exists():
+		_text("Needs a work object. Build the workshop so Markus can set it up.", true)
+		owed = []
+	for def_id in owed:
+		var d: Dictionary = Worksites.defs[def_id]
+		_button("Place %s" % str(d.get("name", def_id)).to_lower(), func() -> void: _place_work(str(def_id), p.archetype), br, terrarium == null)
+		_button("Auto", func() -> void: _auto_place_work(str(def_id), p.archetype), br, terrarium == null, "Auto place")
+	var br2 := HBoxContainer.new()
+	_body.add_child(br2)
+	_button("Find", func() -> void:
+		if is_instance_valid(p):
+			p.react(), br2, false, "Shows where they are")
+	if Residents.can_leave(p):
+		if p.asked_to_leave:
+			_button("Stay", func() -> void: Residents.cancel_leave(p), br2, false, "Leaving on the evening bus. Click to let them stay.")
+		elif _confirming == p.resident_id:
+			_button("Sure?", func() -> void:
+				_confirming = ""
+				Residents.ask_to_leave(p), br2, false, "They will move out when the evening bus arrives.")
+		else:
+			_button("Ask to leave", func() -> void:
+				_confirming = p.resident_id
+				_rebuild(), br2)
+
+
+## The waiting arrival: Invite and Decline (and, when the island is full, who moves out).
+func _arrival_actions(cand: Person) -> void:
+	var full := Residents.is_full()
+	var note := Worksites.no_space_note(cand.archetype)
+	if note != "":
+		_text(note, true)
+	if _swap == "pick":
+		_text("Who should move out?", false, BookTheme.BAD)
+		for p in Residents.people():
+			if Residents.can_leave(p):
+				_button("%s the %s" % [p.display_name, p.kind_label().to_lower()], func() -> void:
+					_swap = "confirm"
+					_swap_leaver = p
+					_rebuild())
+		_button("Back", func() -> void:
+			_swap = ""
+			_rebuild())
+	elif _swap == "confirm" and is_instance_valid(_swap_leaver):
+		_text("%s will leave right away and %s moves in. Sure?" % [_swap_leaver.display_name, cand.display_name], false, BookTheme.BAD)
+		var yn := HBoxContainer.new()
+		_body.add_child(yn)
+		_button("Yes, swap", func() -> void:
+			if is_instance_valid(_swap_leaver) and Visits.accept_candidate(_swap_leaver):
+				_swap = ""
+				_detail = ""
+			_rebuild(), yn)
+		_button("Back", func() -> void:
+			_swap = "pick"
+			_rebuild(), yn)
+	else:
+		var br := HBoxContainer.new()
+		_body.add_child(br)
+		_button("Invite (someone moves out)" if full else "Invite", func() -> void:
+			if full:
+				_swap = "pick"
+				_rebuild()
+			else:
+				_detail = ""
+				Visits.accept_candidate(), br)
+		_button("Decline", func() -> void:
+			_detail = ""
+			Visits.dismiss_candidate(), br)
 
 
 ## Work objects the residents are waiting for (each with Place and Auto place), and the spare ones that stay on the island.
@@ -401,6 +639,8 @@ func _work_objects_section() -> void:
 		var oname := str(Worksites.defs[def_id].get("name", def_id))
 		_gap(2)
 		_text("%s needs a %s" % [Residents.entry_name(str(e["archetype"])), oname.to_lower()])
+		if not Workshop.exists():
+			continue
 		var row := HBoxContainer.new()
 		_body.add_child(row)
 		_button("Place", func() -> void: _place_work(def_id, str(e["archetype"])), row, terrarium == null)
@@ -438,104 +678,6 @@ func _auto_place_work(def_id: String, arch: String) -> void:
 		terrarium.hull_changed()
 		SaveSystem.save_game()
 	_soon()
-
-
-## Someone waiting at the dock: their card with Invite and Decline (and, when the island is full, who moves out).
-func _card(cand: Person, full: bool) -> void:
-	_text("Arrival", false, BookTheme.GOOD)
-	var row := HBoxContainer.new()
-	_body.add_child(row)
-	var portrait := CharacterPortrait.new(1)
-	portrait.show_person(cand.archetype)
-	row.add_child(portrait)
-	var col := VBoxContainer.new()
-	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.add_child(col)
-	var e := Residents.archetype(cand.archetype)
-	for line in ["%s, %s" % [cand.display_name, cand.kind_label()], "Job: " + Residents.job_summary(cand.archetype), str(e.get("description", "")),
-			"Favourites: " + Residents.favourites_text(cand.archetype)]:
-		var l := Label.new()
-		l.text = line
-		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		l.custom_minimum_size = Vector2(_cw - 20, 0)
-		col.add_child(l)
-	var note := Worksites.no_space_note(cand.archetype)
-	if note != "":
-		_text(note, true)
-	if _swap == "pick":
-		_text("Who should move out?", false, BookTheme.BAD)
-		for p in Residents.people():
-			if Residents.can_leave(p):
-				_button("%s the %s" % [p.display_name, p.kind_label().to_lower()], func() -> void:
-					_swap = "confirm"
-					_swap_leaver = p
-					_rebuild())
-		_button("Back", func() -> void:
-			_swap = ""
-			_rebuild())
-	elif _swap == "confirm" and is_instance_valid(_swap_leaver):
-		_text("%s will leave right away and %s moves in. Sure?" % [_swap_leaver.display_name, cand.display_name], false, BookTheme.BAD)
-		var yn := HBoxContainer.new()
-		_body.add_child(yn)
-		_button("Yes, swap", func() -> void:
-			if is_instance_valid(_swap_leaver) and Visits.accept_candidate(_swap_leaver):
-				_swap = ""
-			_rebuild(), yn)
-		_button("Back", func() -> void:
-			_swap = "pick"
-			_rebuild(), yn)
-	else:
-		var br := HBoxContainer.new()
-		_body.add_child(br)
-		_button("Invite (someone moves out)" if full else "Invite", func() -> void:
-			if full:
-				_swap = "pick"
-				_rebuild()
-			else:
-				Visits.accept_candidate(), br)
-		_button("Decline", func() -> void: Visits.dismiss_candidate(), br)
-
-
-func _resident_row(m: Resident) -> void:
-	var row := HBoxContainer.new()
-	_body.add_child(row)
-	var portrait := CharacterPortrait.new(1)
-	portrait.show_person(m.archetype)
-	portrait.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	row.add_child(portrait)
-	var col := VBoxContainer.new()
-	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.add_child(col)
-	var e := Residents.archetype(m.archetype)
-	var status := (m as Person).status_text().get_slice(": ", 1)
-	var lines := ["%s the %s" % [m.display_name, m.kind_label().to_lower()], str(e.get("description", "")),
-		"Favourites: " + Residents.favourites_text(m.archetype), status]
-	for i in lines.size():
-		var l := Label.new()
-		l.text = lines[i]
-		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		l.custom_minimum_size = Vector2(_cw - 20, 0)
-		if i > 0:
-			l.add_theme_color_override("font_color", BookTheme.INK_SOFT)
-		col.add_child(l)
-	var br := HBoxContainer.new()
-	col.add_child(br)
-	_button("Find", func() -> void:
-		if is_instance_valid(m):
-			m.react(), br)
-	if m is Person and Residents.can_leave(m as Person):
-		var p := m as Person
-		if p.asked_to_leave:
-			_button("Stay", func() -> void: Residents.cancel_leave(p), br, false, "Leaving on the evening bus. Click to let them stay.")
-		elif _confirming == p.resident_id:
-			_button("Sure?", func() -> void:
-				_confirming = ""
-				Residents.ask_to_leave(p), br, false, "They will move out when the evening bus arrives.")
-		else:
-			_button("Ask to leave", func() -> void:
-				_confirming = p.resident_id
-				_rebuild(), br)
-	_gap(3)
 
 
 # ------------------------------------------------------------------ page: Build
