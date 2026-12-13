@@ -34,3 +34,12 @@ Save version: 17.
    - Work objects section sentences ("X needs a farm plot") -> rows with job icon, object icon and a Place button.
 7. **All new UI icons are placeholders** to redraw (see ART_GUIDE.md, "UI: icons, the resident grid, scrolling and mirroring").
 8. **Coops:** removing a coop removes its chickens, and Undo gives a fresh set of three. Undo is refused once the owner has a replacement (`check_coop_remove`). Move keeps the chickens. Nothing open here unless you see something else.
+
+## Next ideas (discussed 2026-12-13, nothing started)
+The user is thinking about more buildings and progression. Estimates were given, not measured.
+- **Cheap (data plus art):** more decorations, work objects and jobs, one-off buildings (the building list, bookmark tab and mirroring are data-driven), Home upgrade stages.
+- **Several resources (medium):** `Economy.stock` becomes a dictionary (13 call sites), per-resource price, icon and name in JSON, producers declare what they make, icon-and-number rows in the book, save version bump. Idle cost: none measurable.
+- **More than one stall (largest medium item, ASK BEFORE STARTING):** `Kiosk` (72 outside references) becomes a list with a shelf, keeper and post per stall, visitor and restock rules, a stall list or tab in the book, a list in the save (version bump). Suggested steps: list but still one stall; allow several; per-stall book UI. Do resources first.
+  Estimated cost, 1 -> 4 stalls: nodes 601 -> 650-700, draw calls 245 -> 260-280, +0.3-1 ms per drawn frame, +0.5-2 MB video, redraw rate unchanged. To confirm, benchmark 1, 2 and 4 stalls before and after each step.
+- **Decide first:** is money the only currency, and does the island grow (a bigger grid changes the occupancy and the save)?
+- **Expensive (watch the idle budget):** self-animating things, big crowds, anything that polls per frame. Give each a reduce-motion version.
