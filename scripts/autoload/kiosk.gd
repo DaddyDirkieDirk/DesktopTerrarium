@@ -73,7 +73,7 @@ func post_cell() -> Vector2i:
 ## Where the coin popup of a sale appears (island-local).
 func coin_pos() -> Vector2:
 	var at: Array = (Content.placeables.get(stall.def_id, {}).get("art", {}) as Dictionary).get("coin_at", [0, -30])
-	return stall.position + Vector2(float(at[0]), float(at[1]))
+	return stall.position + Vector2(-float(at[0]) if stall.mirrored else float(at[0]), float(at[1]))
 
 
 func state() -> String:

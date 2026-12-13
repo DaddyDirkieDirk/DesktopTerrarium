@@ -60,7 +60,7 @@ func placeable_def(id: String) -> Dictionary:
 	for o in e.get("orientations", [0]):
 		orient.append(int(o))
 	return Occupancy.def(id, Occupancy.Occ.PLACED, Vector2i(int(f[0]), int(f[1])),
-		{"orientations": orient, "blocks": bool(e.get("blocks", true)), "access": access, "displaces_weeds": true})
+		{"orientations": orient, "mirror": str(e.get("category", "")) == "building", "blocks": bool(e.get("blocks", true)), "access": access, "displaces_weeds": true})
 
 
 func load_weed_types(path := WEED_PATH) -> void:

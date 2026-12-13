@@ -14,6 +14,8 @@ signal placed(obj: PlacedObject)
 
 const NO := Vector2i(-1000, -1000)
 const GHOST_ALPHA := Tuning.GHOST_ALPHA
+const FLIP_SEEN := "flip_icon"  ## entry in Settings.hints_seen: the player has flipped a building once
+const FLIP_ICON := "res://art/ui/icon_flip.png"
 
 var terrarium: Terrarium
 var active := false
@@ -115,6 +117,8 @@ func rotate_ghost() -> void:
 		return
 	var i := allowed.find(orientation)
 	orientation = int(allowed[(i + 1) % allowed.size()])
+	if bool(def.get("mirror", false)):
+		Settings.mark_hint_seen(FLIP_SEEN)  # the flip icon beside the ghost stays away once the player has flipped
 	_recompute()
 	queue_redraw()
 
@@ -273,7 +277,14 @@ func _draw() -> void:
 		var r: Array = (entry.get("art", {}) as Dictionary).get("rect", [0, 0, 16, 16])
 		var an: Array = entry.get("anchor", [r[2] / 2, r[3]])
 		var rect := Rect2(pos - Vector2(float(an[0]), float(an[1])), Vector2(float(r[2]), float(r[3])))
+		if orientation == 1 and bool(def.get("mirror", false)):  # mirrored building: flip around the anchor, as PlacedObject does
+			draw_set_transform(Vector2(pos.x * 2.0, 0.0), 0.0, Vector2(-1.0, 1.0))
 		draw_texture_rect_region(tex, rect, Rect2(float(r[0]), float(r[1]), float(r[2]), float(r[3])), Color(tint, GHOST_ALPHA))
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		if bool(def.get("mirror", false)) and not Settings.hint_seen(FLIP_SEEN):
+			var fi := _flip_icon()
+			if fi != null:
+				draw_texture(fi, pos + Vector2(float(r[2]) * 0.5 + 2.0, -float(r[3]) * 0.5))
 	else:
 		draw_rect(Rect2(pos - Vector2(6, 12), Vector2(12, 12)), Color(tint, GHOST_ALPHA))
 	var text := _message if _message != "" else ("" if ok else reason_text(str(_result["reason"])))
@@ -282,6 +293,15 @@ func _draw() -> void:
 		var at := pos + Vector2(-100, -(float((entry.get("canvas", [16, 16]) as Array)[1]) + 6.0))
 		draw_string_outline(font, at, text, HORIZONTAL_ALIGNMENT_CENTER, 200, 10, 3, Color(0, 0, 0, 0.85))
 		draw_string(font, at, text, HORIZONTAL_ALIGNMENT_CENTER, 200, 10, Color(1.0, 0.8, 0.8))
+
+
+var _flip_tex: Texture2D
+
+
+func _flip_icon() -> Texture2D:
+	if _flip_tex == null and ResourceLoader.exists(FLIP_ICON):
+		_flip_tex = load(FLIP_ICON) as Texture2D
+	return _flip_tex
 
 
 func _closed(poly: PackedVector2Array) -> PackedVector2Array:

@@ -7,6 +7,7 @@ extends Sprite2D
 var def_id := ""
 var tile := Vector2i.ZERO  # the footprint's origin (smallest x and y)
 var orientation := 0
+var mirrored := false  ## a building placed mirrored (orientation 1): the sprite and every layer flip around the anchor
 var cells: Array[Vector2i] = []
 
 static var _atlases := {}  # atlas path -> Texture2D (loaded once, shared by every object and the ghost)
@@ -40,8 +41,11 @@ func setup(map: IslandMap, id: String, at: Vector2i, o: int, footprint_cells: Ar
 	region_rect = Rect2(float(r[0]), float(r[1]), float(r[2]), float(r[3]))
 	centered = false
 	var an: Array = e.get("anchor", [r[2] / 2, r[3]])
+	mirrored = o == 1 and str(e.get("category", "")) == "building"
 	offset = -Vector2(float(an[0]), float(an[1]))
-	flip_h = o == 1 and (e.get("orientations", [0]) as Array).size() > 1 and not _swaps_footprint(e)
+	if mirrored:  # mirror around the anchor (the footprint's middle): the canvas now extends the other way
+		offset.x = -(float(r[2]) - float(an[0]))
+	flip_h = mirrored or (o == 1 and (e.get("orientations", [0]) as Array).size() > 1 and not _swaps_footprint(e))
 	position = world_pos(map, footprint_cells)
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 
@@ -59,6 +63,15 @@ func canvas_rect() -> Rect2:
 
 func get_state() -> Dictionary:
 	return {"id": def_id, "t": [tile.x, tile.y], "o": orientation}
+
+
+## Puts an overlay layer (top-left `at` from the anchor, size `r`) where it belongs when this building is mirrored: it moves to the mirrored position and,
+## unless the layer says `"mirror": false` (a sign with text), is flipped too.
+func _mirror_layer(s: Sprite2D, o: Dictionary, at: Array, r: Array) -> void:
+	s.position = Vector2(float(at[0]), float(at[1]))
+	if mirrored:
+		s.position.x = -(float(at[0]) + float(r[2]))
+		s.flip_h = bool(o.get("mirror", true))
 
 
 # ------------------------------------------------------------------ overlay slots (signs on buildings)
@@ -89,7 +102,7 @@ func show_overlay(id: String) -> void:
 			s.region_rect = Rect2(float(r[0]), float(r[1]), float(r[2]), float(r[3]))
 			s.centered = false
 			var at: Array = o.get("at", [0, 0])
-			s.position = Vector2(float(at[0]), float(at[1]))
+			_mirror_layer(s, o, at, r)
 			s.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 			s.top_level = false
 			add_child(s)
@@ -119,6 +132,7 @@ func show_stock_frame(i: int) -> void:
 		_stock_sprite.region_enabled = true
 		_stock_sprite.centered = false
 		_stock_sprite.position = offset
+		_stock_sprite.flip_h = mirrored and bool(so.get("mirror", true))
 		_stock_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		add_child(_stock_sprite)
 	var f: Array = so.get("frame", [32, 32])
@@ -149,7 +163,7 @@ func apply_season(season: String) -> void:
 			s.region_rect = Rect2(float(r[0]), float(r[1]), float(r[2]), float(r[3]))
 			s.centered = false
 			var at: Array = o.get("at", [0, 0])
-			s.position = Vector2(float(at[0]), float(at[1]))
+			_mirror_layer(s, o, at, r)
 			s.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 			add_child(s)
 			_season_layers[i] = s

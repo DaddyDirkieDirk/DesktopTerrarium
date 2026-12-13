@@ -70,12 +70,20 @@ static func footprint_cells(d: Dictionary, tile: Vector2i, orientation := 0) -> 
 	return out
 
 
+## ONE helper for every offset that belongs to a placed thing (access tiles, stand tiles, serving and waiting spots, the staff tile, the entrance).
+## The map is isometric (a tile is a diamond: screen x grows with x - y, screen y with x + y), so flipping a building left-right on screen IS swapping the
+## grid axes: (x, y) becomes (y, x) and the footprint turns from w x h into h x w. That one rule is used for every offset that belongs to a placed thing
+## (access, serving, waiting, stand and entrance tiles, the keeper's post). The sprite and its layers are flipped in code (PlacedObject), so no new art is needed.
+static func turned_offset(_d: Dictionary, off: Vector2i, orientation: int) -> Vector2i:
+	return Vector2i(off.y, off.x) if orientation == 1 else off
+
+
 ## The ACCESS tiles in the world for a placement: [{cell, tag}] (tag "" = just kept free). `access` offsets swap (x, y) at orientation 1.
 static func access_cells(d: Dictionary, tile: Vector2i, orientation := 0) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for a in d.get("access", []):
-		var off: Vector2i = a["offset"]
-		out.append({"cell": tile + (Vector2i(off.y, off.x) if orientation == 1 else off), "tag": str(a.get("tag", ""))})
+		var off: Vector2i = turned_offset(d, a["offset"], orientation)
+		out.append({"cell": tile + off, "tag": str(a.get("tag", ""))})
 	return out
 
 
@@ -83,8 +91,7 @@ static func access_cells(d: Dictionary, tile: Vector2i, orientation := 0) -> Arr
 static func stand_cells(d: Dictionary, tile: Vector2i, orientation := 0) -> Array[Vector2i]:
 	var out: Array[Vector2i] = []
 	for o in d.get("stand", []):
-		var off: Vector2i = o
-		out.append(tile + (Vector2i(off.y, off.x) if orientation == 1 else off))
+		out.append(tile + turned_offset(d, o, orientation))
 	return out
 
 
