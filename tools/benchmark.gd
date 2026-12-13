@@ -16,6 +16,7 @@ const MODES := [["normal", 0], ["reduce-motion", 2]]
 const TEST_SAVE := "user://benchmark_save.json"
 
 var _label := "run"
+var _force := ""
 var _rows := PackedStringArray()
 
 
@@ -23,6 +24,10 @@ func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("label="):
 			_label = a.substr(6)
+		if a == "weather_off":
+			Settings.weather_on = false  # Phase 9: weather cost comparison
+		if a == "rain" or a == "snow":
+			_force = a
 	SaveSystem.path = TEST_SAVE  # before the game scene exists: it loads and autosaves from here
 	Visits.enabled = false  # no bus during the measurement
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(TEST_SAVE))
@@ -30,6 +35,10 @@ func _ready() -> void:
 	add_child(main)
 	await get_tree().process_frame
 	main.get_node("Terrarium").new_island(SEED)
+	if _force == "rain":
+		Seasons.debug_set("autumn", "rain")
+	elif _force == "snow":
+		Seasons.debug_set("winter", "snow")
 	_rows.append("| mode | frames drawn/s | frames processed/s | process ms | draw calls | objects | nodes | static MB | video MB |")
 	_rows.append("|---|---|---|---|---|---|---|---|---|")
 	for m in MODES:

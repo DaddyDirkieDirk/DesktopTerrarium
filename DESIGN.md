@@ -476,3 +476,42 @@ the denser weed target and the new objects. Worksites and their bees are only ad
 - Effects: a tint multiplier on the day/night tint (crossfaded for `Tuning.WEATHER_FADE` s after a change; `mix_changed` fires only during that), a multiplier on the wind's sway, a stepped palette swap of the greens (`shaders/season.gdshaderinc`, used by the ground material on the Terrarium node and by the sway shader of weeds and grass) and ONE `WeatherFx` CPUParticles2D (at most `Tuning.WEATHER_MAX_PARTICLES`, not emitting and invisible unless it rains or snows, off with Motion: Off where the weather tint stands in).
 - Evaluated at launch and on one hourly timer (`Tuning.SEASON_CHECK_SECONDS`); no per-frame work. Debug (F10, Seasons tab): season and weather overrides, date +1/+7/+30 days, readout with the hash.
 - Seasonal art hooks: `"season"` on placeable overlays, `"when": "<season>"` on main building layers. See ART_GUIDE.md.
+
+
+## Performance report, end of Phase 10 (seasons and weather, placement, stall, workshop, hints)
+Measured 2026-12-13 with `tools/benchmark.tscn` (rendered window, seed 4242, 20 s per mode, bus off, test save path) on the dev machine
+(RTX 4070, Godot 4.7.2, OpenGL compatibility). The Godot editor was open in the background, so absolute `process ms` is higher than in
+older tables; compare rows of the same table only. `benchmark.gd` now takes `weather_off`, `rain` and `snow` after `--`.
+
+| run | mode | frames drawn/s | process ms | draw calls | objects | nodes | static MB | video MB |
+|---|---|---|---|---|---|---|---|---|
+| weather off | normal | 24.0 | 10.83 | 245 | 854 | 590 | 103.7 | 30.0 |
+| weather off | reduce-motion | 12.0 | 10.56 | 244 | 820 | 590 | 103.7 | 30.0 |
+| weather auto (clear today) | normal | 24.0 | 10.89 | 245 | 855 | 590 | 103.7 | 30.0 |
+| weather auto (clear today) | reduce-motion | 12.0 | 10.46 | 244 | 820 | 590 | 103.7 | 30.0 |
+| forced rain | normal | 24.0 | 11.24 | 246 | 856 | 590 | 103.8 | 30.0 |
+| forced rain | reduce-motion | 12.0 | 10.12 | 244 | 820 | 590 | 103.8 | 30.0 |
+| forced snow | normal | 24.0 | 11.57 | 245 | 856 | 590 | 103.7 | 30.0 |
+| forced snow | reduce-motion | 12.0 | 10.74 | 244 | 820 | 590 | 103.7 | 30.0 |
+
+Against the last recorded table (commit d935b56, "after" rows, other machine state): frames drawn/s unchanged (24 / 12), draw calls 234 -> 245,
+objects 831 -> 855, **nodes 344 -> 590**, static memory 88.7 -> 103.7 MB, **video memory 11.9 -> 30.0 MB**, process ms 4.4 -> about 10.8.
+The old `desktop-terrarium-baseline` checkout is from an even earlier commit and cannot run without a fresh import, so it was not used.
+
+What this says:
+- **Weather costs nothing measurable at rest.** Clear, rain and snow differ by about 0.5 ms of process time per drawn frame, which is inside the
+  run-to-run noise (the two weather-off runs differ by 0.5 ms themselves). Rain adds one draw call (the particle emitter). With Motion Off there
+  is no emitter at all and the numbers match the clear case. The redraw rate (24 / 12 per second) does not change with weather.
+- **Reduce motion still halves the redraw rate**, with and without weather.
+- **Not explained, flagged:** process ms per frame has roughly doubled since d935b56, and video memory is 2.5x. Nodes rose by 246 (workshop, stall,
+  Dirk, Markus, bubbles pool, hints, particles, debug panel tabs, book). I could not tell machine state (editor open) from a real regression with
+  these tools. Suggested next step if you care: close the editor, rerun, and if it is still ~10 ms, bisect with the benchmark across the Phase 5-9 commits.
+  The video memory rise is probably the new atlases (stall, workshop, decorations, weather palette textures); not itemised.
+- Headless script-cost profile (`tools/profile_idle.tscn`, 30 fps pinned, no drawing) was run for weather off, rain and auto. The numbers are too
+  noisy to read a weather effect from: the empty island alone swings between 10 and 20 ms per second between runs and some differences come out
+  negative. The only stable figure is the chicken micro-benchmark: 67-112 us per chicken per real second (about 0.01% of a core).
+
+New timers since the last report (all event-driven or slow): one hourly `Seasons` check (`Tuning.SEASON_CHECK_SECONDS`), a crossfade Tween
+only for `Tuning.WEATHER_FADE` s after a weather change, the hint cooldown and hint lifetime as one-shot SceneTreeTimers, one coalescing book
+refresh Timer (runs only while a bubble or the book is visible), Markus's one-shot waits. No per-frame polling was added.
+GPU load was not measured separately (no profiler capture); draw calls and video memory above are the proxy.
