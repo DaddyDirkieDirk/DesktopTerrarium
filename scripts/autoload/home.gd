@@ -1,8 +1,8 @@
 extends Node
 ## The home building: which stage stands, what is being built, and how far along it is.
 ##
-## All stages come from res://content/building/home.json (see its _readme): name, description, the
-## stages it can grow into (`next`, so the tree can branch), what the island must have first
+## All stages come from res://content/building/home.json (see its _readme): ONE line of upgrades, each stage with name, description, the
+## stage that follows it (`next`), its looks (visual choices, same stats), what the island must have first
 ## (`requires`: counts, play time since the last upgrade, special flags), what it costs in MONEY (`cost`), how long
 ## it takes (`build_hours`), its perks (`storage_cap`, `carry_bonus`) and which drawn layers it has.
 ##
@@ -20,6 +20,8 @@ const DEFAULT_CANVAS := Vector2(128, 128)
 ## stage id -> Dictionary (the JSON entry, with defaults filled in)
 var stages := {}
 var start_id := "tent"
+## Art sheet the body is drawn from (home.json `sheet`); a future skin points this at another sheet with the same frame order.
+var sheet_id := "home.main"
 ## Shared canvas of every stage, px. Set in the data file (default 128x128).
 var canvas := DEFAULT_CANVAS
 ## Layout of the building's working tiles unless a stage says otherwise (see layout()).
@@ -27,6 +29,8 @@ var default_layout: Dictionary = Tuning.HOME_LAYOUT_DEFAULT
 
 var stage := "tent"        # the stage that stands now
 var building := ""         # stage under construction, "" when none
+var building_look := ""    # the look picked for it (becomes the stage's look when it is finished)
+var looks := {}            # stage id -> look id chosen when it was built (a stage not in here shows its first look)
 var progress := 0.0        # play seconds spent on `building`
 var since_upgrade := 0.0   # play seconds since the last construction finished (or the game began)
 ## Special flags set by events (set_flag): id -> true. Their descriptions come from the data file.
@@ -69,6 +73,7 @@ func _load() -> void:
 	for k in fl:
 		flag_labels[str(k)] = str(fl[k])
 	start_id = str(d.get("start", "tent"))
+	sheet_id = str(d.get("sheet", sheet_id))
 	var raw: Dictionary = d.get("stages", {})
 	for id in raw:
 		stages[str(id)] = _fill(str(id), raw[id])
@@ -99,8 +104,20 @@ func _fill(id: String, e: Dictionary) -> Dictionary:
 		"build_hours": maxf(0.0, float(e.get("build_hours", 0.0))),
 		"next": next,
 		"layers": layers,
+		"looks": _fill_looks(e.get("looks", [])),
 		"layout": _merged_layout(default_layout, e.get("layout", {}), id),
 	}
+
+
+## The looks of a stage: [{id, name, frame}], at least one. A stage without any gets a single look on frame 0.
+func _fill_looks(raw: Array) -> Array:
+	var out: Array = []
+	for l in raw:
+		if l is Dictionary and str(l.get("id", "")) != "":
+			out.append({"id": str(l["id"]), "name": str(l.get("name", l["id"])), "frame": maxi(0, int(l.get("frame", 0)))})
+	if out.is_empty():
+		out.append({"id": "a", "name": "", "frame": 0})
+	return out
 
 
 ## `over` laid over `base`, checked against the plot's geometry; a bad layout falls back to `base` with a warning.
@@ -154,6 +171,67 @@ func options() -> Array[String]:
 ## Canvas px of the footprint's bottom point below the pivot (4x4 tiles of 32x16: 32 px).
 func foot_below() -> float:
 	return float(Tuning.HOME_PLOT_W + Tuning.HOME_PLOT_D) * Tuning.TILE.y * 0.25
+
+
+# ------------------------------------------------------------------ looks (visual choices; never change the stats)
+
+## The looks a stage offers (see home.json). More than one: the player picks when upgrading.
+func looks_of(id: String) -> Array:
+	return stage_data(id).get("looks", [{"id": "a", "name": "", "frame": 0}])
+
+
+## True if upgrading to `id` asks the player to pick a look.
+func needs_choice(id: String) -> bool:
+	return looks_of(id).size() > 1
+
+
+## The look stage `id` shows: the one chosen when it was built, else its first.
+func look_of(id: String) -> Dictionary:
+	var all := looks_of(id)
+	for l in all:
+		if str(l["id"]) == str(looks.get(id, "")):
+			return l
+	return all[0]
+
+
+## The frame of the sheet the building shows now.
+func look_frame() -> int:
+	return int(look_of(stage)["frame"])
+
+
+var _art_rect := Rect2()
+var _art_rect_valid := false
+
+
+func _forget_art_rect() -> void:
+	_art_rect_valid = false
+
+
+## Where the building's pixels are, relative to the building's position (the footprint's middle): the union of the opaque pixels of
+## every frame of its sheet, so the click area and the click-through shape follow the art, not the (mostly empty) canvas, and do not change when
+## a look does. Without art (the code-drawn placeholder) it is the canvas standing on the footprint.
+func art_rect() -> Rect2:
+	if not Art.reloaded.is_connected(_forget_art_rect):
+		Art.reloaded.connect(_forget_art_rect)  # (Art is loaded after Home, so this cannot be done in _ready)
+	if _art_rect_valid:
+		return _art_rect
+	var s := Art.sheet(sheet_id)
+	var out := Rect2(Vector2(-canvas.x * 0.5, foot_below() - canvas.y), canvas)
+	if s != null and s.image != null:
+		var union := Rect2i()
+		var any := false
+		for i in s.count:
+			var used := s.image.get_region(Rect2i(s.region(i))).get_used_rect()
+			if used.size == Vector2i.ZERO:
+				continue
+			union = used if not any else union.merge(used)
+			any = true
+		if any:
+			var k := float(s.scale)
+			out = Rect2((Vector2(union.position) - s.pivot) * k, Vector2(union.size) * k)
+	_art_rect = out
+	_art_rect_valid = true
+	return out
 
 
 # ------------------------------------------------------------------ requirements
@@ -287,12 +365,16 @@ func cost_text(cost: int) -> String:
 
 # ------------------------------------------------------------------ construction
 
-## Pays and starts building `id`. False if it is not allowed right now.
-func start(id: String) -> bool:
+## Pays and starts the upgrade to `id` with the look `look` (empty: the first). False if it is not allowed right now or the look is not one of the stage's.
+func start(id: String, look := "") -> bool:
 	if not can_start(id):
+		return false
+	var pick := look if look != "" else str(looks_of(id)[0]["id"])
+	if not looks_of(id).any(func(l: Dictionary) -> bool: return str(l["id"]) == pick):
 		return false
 	Economy.spend(int(stage_data(id)["cost"]))
 	building = id
+	building_look = pick
 	progress = 0.0
 	changed.emit()
 	if total_seconds() <= 0.0:
@@ -334,6 +416,8 @@ func advance(seconds: float) -> void:
 func _complete() -> void:
 	var done := building
 	stage = done
+	looks[done] = building_look if building_look != "" else str(looks_of(done)[0]["id"])
+	building_look = ""
 	building = ""
 	progress = 0.0
 	since_upgrade = 0.0
@@ -362,6 +446,7 @@ func debug_set_stage(id: String) -> void:
 
 
 func debug_reset() -> void:
+	looks.clear()
 	flags.clear()
 	since_upgrade = 0.0
 	debug_set_stage(start_id)
@@ -370,20 +455,41 @@ func debug_reset() -> void:
 # ------------------------------------------------------------------ saving
 
 func get_state() -> Dictionary:
-	return {"stage": stage, "building": building, "progress": progress,
-		"since_upgrade": since_upgrade, "flags": flags.keys()}
+	return {"stage": stage, "building": building, "building_look": building_look, "looks": looks.duplicate(),
+		"progress": progress, "since_upgrade": since_upgrade, "flags": flags.keys()}
+
+
+## Stages of the old two-path tree and where they went in the single line: [stage now, look now].
+const LEGACY_STAGES := {"fishing_hut": ["cabin", "b"], "workshop": ["cottage", "b"], "lighthouse": ["cottage", "b"]}
 
 
 func set_state(d: Dictionary) -> void:
-	stage = str(d.get("stage", start_id))
+	looks.clear()
+	for k in (d.get("looks", {}) as Dictionary):
+		looks[str(k)] = str(d["looks"][k])
+	var saved_stage := str(d.get("stage", start_id))
+	stage = _migrated(saved_stage)
+	if LEGACY_STAGES.has(saved_stage):
+		looks[stage] = str(LEGACY_STAGES[saved_stage][1])
 	if not stages.has(stage):
 		stage = start_id
-	building = str(d.get("building", ""))
+	building = _migrated(str(d.get("building", "")))
 	if building != "" and not stages.has(building):
 		building = ""
+	building_look = str(d.get("building_look", ""))
+	if LEGACY_STAGES.has(str(d.get("building", ""))):
+		building_look = str(LEGACY_STAGES[str(d["building"])][1])
 	progress = maxf(0.0, float(d.get("progress", 0.0)))
 	since_upgrade = maxf(0.0, float(d.get("since_upgrade", 0.0)))
 	flags.clear()
 	for f in d.get("flags", []):
 		flags[str(f)] = true
 	changed.emit()
+
+
+## An old save's stage id in today's line (the old branches became the B looks); other ids stay.
+func _migrated(id: String) -> String:
+	if LEGACY_STAGES.has(id):
+		var m: Array = LEGACY_STAGES[id]
+		return str(m[0])
+	return id

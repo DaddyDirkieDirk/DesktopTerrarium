@@ -133,7 +133,7 @@ need none. When a resident whose job needs one moves in (or a save loads without
   The invite card says so before you invite.
 - **Moving out:** the object is removed, its weeds can grow back, and the spot is remembered: the next resident with that
   job gets the same spot (and orientation) back if it is still legal.
-- **Walking:** the farm plot, hive and mushroom log are walkable (`"blocks": false`). A blocking one (the campfire, the coop) makes
+- **Walking:** the farm plot and mushroom log are walkable (`"blocks": false`). A blocking one (the campfire, the coop, the 2x2 beehive) makes
   its tiles impassable for walkers (`IslandMap.set_blocked`) and is checked at placement so it never cuts the island in two.
 - **The farm plot:** 2 tiles, 2x1 or 1x2 (whichever fits and clusters best). Steps, in this order of need: harvest (ripe),
   till, plant, water; with nothing to do (the crops are growing) the farmer does an activity. Crops grow in game time
@@ -155,7 +155,7 @@ job of that kind is data plus art. Two worked examples of more advanced shapes f
 campfire) and a worksite that owns CREATURES (the coop).
 
 ## Beekeeping (collect worksite)
-`beekeeping` works a `beehive` box (behaviour `collect`): it fills over `collect.fill_seconds` of game time (also while the app
+`beekeeping` works a `beehive` box (2x2, blocks; behaviour `collect`): it fills over `collect.fill_seconds` of game time (also while the app
 was closed, capped at one full box), then the beekeeper walks to a stand tile, tends it with the smoker prop, and takes
 `collect.yield` units into the shared stock (one resource, one currency). One box per beekeeper, placed clustered with other hives.
 
@@ -200,7 +200,7 @@ Do NOT add a timer: every state change here is caused by an event.
 save, and removed with it. `coop.eggs_per_chicken` (2) eggs per chicken are laid at DAWN (`Animals` listens for the dawn event),
 never more than `coop.max_eggs` (6) waiting. The collector only works when eggs wait; she takes one unit per egg, as many as she can
 carry (`carry_capacity` 8 for Pippa), the rest stay for next time. Offline she brings in one day's laying per game day.
-The coop shows three looks: NIGHT (all chickens inside, door shut), DAY_EMPTY, DAY_EGGS_READY (+ an egg overlay of 3 levels).
+The coop shows three looks: NIGHT (all chickens inside, door shut), DAY_EMPTY, DAY_EGGS_READY (its own frame; no egg overlay).
 
 **Creatures** are defined in `content/creatures/creatures.json` and are NOT residents (no job, name or mood):
 `home` (the worksite def they live at), `art` slots (`idle`, `walk`, `peck`, `react`), `speed`, `decide` (seconds between decisions),

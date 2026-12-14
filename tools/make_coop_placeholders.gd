@@ -1,6 +1,5 @@
 extends Node
-## Draws the PLACEHOLDER pixel art for the egg collector job: the collector's character sheet ("eggcollector"), the coop (3 frames
-## of 32x32: night / day empty / day with eggs), the egg overlay (3 levels of 16x16) and the chicken sheet (16x16 frames).
+## Draws the PLACEHOLDER pixel art for the egg collector job: the collector's character sheet ("eggcollector") and the chicken sheet (16x16 frames).
 ## Re-run it any time; replace the PNGs with real art, keep the layouts and edit the frame sizes / counts in art/sprites_custom.json
 ## (ART_GUIDE.md, "Coop and chickens").
 ## Run: godot --headless --path . res://tools/make_coop_placeholders.tscn
@@ -27,8 +26,6 @@ const BEAK := Color(0.95, 0.70, 0.20)
 
 
 func _ready() -> void:
-	_coop()
-	_eggs()
 	_chicken()
 	print("coop placeholders written")
 	get_tree().quit()
@@ -55,55 +52,6 @@ func _r(img: Image, x: int, y: int, w: int, h: int, c: Color) -> void:
 
 # ------------------------------------------------------------------ the collector: 128x64, 8 columns of 16x16
 # frames: idle 0-3, walk 4-15, work 16-19, rest 20-21, sleep 22-23, react 24-25 (pivot (8, 15) = the feet)
-
-func _coop() -> void:
-	var img := _new(96, 32)
-	for f in 3:
-		var ox := f * 16 * 2
-		_r(img, ox + 3, oy_shadow(), 26, 4, Color(0, 0, 0, 0.18))  # ground shadow
-		_r(img, ox + 5, 13, 22, 13, WOOD)  # the walls
-		_r(img, ox + 5, 13, 22, 1, WOOD_L)
-		for x in range(7, 27, 4):
-			_r(img, ox + x, 14, 1, 12, WOOD_D)  # planks
-		_r(img, ox + 3, 8, 26, 5, ROOF)  # the roof
-		_r(img, ox + 5, 5, 22, 3, ROOF)
-		_r(img, ox + 7, 3, 18, 2, ROOF)
-		_r(img, ox + 3, 12, 26, 1, ROOF_D)
-		_r(img, ox + 5, 7, 22, 1, ROOF_D)
-		# The little door (pop hole) with a ramp.
-		if f == 0:
-			_r(img, ox + 13, 18, 6, 8, WOOD_D)  # shut
-			_r(img, ox + 13, 18, 6, 1, WOOD_L)
-		else:
-			_r(img, ox + 13, 18, 6, 8, OUT)  # open
-			_r(img, ox + 12, 26, 8, 2, WOOD_L)  # ramp
-		if f == 2:
-			_r(img, ox + 23, 20, 4, 1, STRAW)  # straw poking out of the nest box
-			_r(img, ox + 24, 19, 2, 1, STRAW)
-			_r(img, ox + 27, 10, 1, 6, OUT)  # a small flag: eggs are ready
-			_r(img, ox + 28, 10, 3, 2, COMB)
-	_save(img, "art/worksites/coop.png")
-
-
-func oy_shadow() -> int:
-	return 24
-
-
-# ------------------------------------------------------------------ eggs overlay: 48x16 = 3 levels of 16x16 (1, 2, 3 groups of eggs)
-# Drawn at egg_offset from the footprint centre; keep the eggs in the lower part so they lie in front of the coop.
-
-func _eggs() -> void:
-	var img := _new(48, 16)
-	var spots := [[6, 10], [3, 12], [9, 12]]
-	for level in 3:
-		var ox := level * 16
-		for i in level + 1:
-			var x: int = int(spots[i][0])
-			var y: int = int(spots[i][1])
-			_r(img, ox + x, y, 3, 3, EGG)
-			_r(img, ox + x, y + 2, 3, 1, EGG_D)
-	_save(img, "art/worksites/coop_eggs.png")
-
 
 # ------------------------------------------------------------------ chicken: 128x32 (8 columns, 2 rows of 16x16)
 # frames: idle 0-1, walk 2-5, peck 6-7, react 8-9 (pivot (8, 15) = the feet)

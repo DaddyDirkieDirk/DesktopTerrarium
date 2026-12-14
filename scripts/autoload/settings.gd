@@ -56,10 +56,20 @@ func effective_scale() -> int:
 	return best
 
 
-func cycle_window_scale() -> void:
+## One step bigger (+1) or smaller (-1), stopping at the ends (Ctrl + wheel, Ctrl + and Ctrl -).
+func step_window_scale(dir: int) -> void:
 	var scales := available_scales()
 	var i := scales.find(effective_scale())
-	set_window_scale(scales[(i + 1) % scales.size()])
+	set_window_scale(scales[clampi(i + dir, 0, scales.size() - 1)])
+
+
+## The available scale closest to a fractional one (the corner grip: window size / base size while dragging).
+func nearest_scale(f: float) -> int:
+	var best := 1
+	for k in available_scales():
+		if absf(float(k) - f) < absf(float(best) - f):
+			best = k
+	return best
 
 
 func set_window_scale(k: int) -> void:

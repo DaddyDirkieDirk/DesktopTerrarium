@@ -2,8 +2,8 @@
 	"_readme": "Hand-drawn art. Same format as sprites.json (see ART_GUIDE.md) and it wins over it for any sheet id listed here. The placeholder generator rewrites sprites.json but never touches this file. Extra keys: 'start' = the first frame of this animation inside the PNG (counted left to right, then down, 'columns' per row), 'scale' = draw it this many times bigger than the PNG pixels. Press F6 in the game to reload after editing.",
 	"version": 1,
 	"sheets": {
-	"worksites.beehive": {"file": "worksites/beehive.png", "frame": [16, 16], "columns": 2, "start": 0, "frames": 2, "fps": 0, "loop": true, "pivot": [8, 12], "scale": 1, "footprint": [1, 1], "anchor": [8, 16]},
-	"worksites.beehive.bees": {"file": "worksites/beehive_bees.png", "frame": [16, 16], "columns": 4, "start": 0, "frames": 4, "fps": 6, "loop": true, "pivot": [8, 12], "scale": 1, "footprint": [1, 1], "anchor": [8, 16]},
+	"worksites.beehive": {"file": "worksites/spr_beehivebox.png", "frame": [32, 32], "columns": 2, "start": 0, "frames": 3, "fps": 0, "loop": true, "pivot": [16, 24], "scale": 1, "footprint": [2, 2], "anchor": [16, 32]},
+	"worksites.beehive.bees": {"file": "worksites/beehive_bees.png", "frame": [16, 16], "columns": 4, "start": 0, "frames": 4, "fps": 6, "loop": true, "pivot": [8, 18], "scale": 1, "footprint": [2, 2], "anchor": [16, 32]},
 	"props.smoker": {"file": "props/smoker.png", "frame": [16, 16], "columns": 1, "start": 0, "frames": 1, "fps": 0, "loop": true, "pivot": [8, 15], "scale": 1, "footprint": [1, 1]},
 	"worksites.mushroom_log.h": {"file": "worksites/mushroom_log_h.png", "frame": [32, 32], "columns": 1, "start": 0, "frames": 1, "fps": 0, "loop": true, "pivot": [16, 26], "scale": 1, "footprint": [2, 1], "anchor": [16, 32]},
 	"worksites.mushroom_log.v": {"file": "worksites/mushroom_log_v.png", "frame": [32, 32], "columns": 1, "start": 0, "frames": 1, "fps": 0, "loop": true, "pivot": [16, 26], "scale": 1, "footprint": [1, 2], "anchor": [16, 32]},
@@ -16,13 +16,13 @@
 	"props.sketchbook": {"file": "props/sketchbook.png", "frame": [16, 16], "columns": 1, "start": 0, "frames": 1, "fps": 0, "loop": true, "pivot": [8, 15], "scale": 1, "footprint": [1, 1]},
 	"props.seed_bucket": {"file": "props/seed_bucket.png", "frame": [16, 16], "columns": 1, "start": 0, "frames": 1, "fps": 0, "loop": true, "pivot": [8, 15], "scale": 1, "footprint": [1, 1]},
 	"props.hammer": {"file": "props/hammer.png", "frame": [16, 16], "columns": 1, "start": 0, "frames": 1, "fps": 0, "loop": true, "pivot": [8, 15], "scale": 1, "footprint": [1, 1]},
-	"worksites.coop": {"file": "worksites/coop.png", "frame": [32, 32], "columns": 3, "start": 0, "frames": 3, "fps": 0, "loop": true, "pivot": [16, 24], "scale": 1, "footprint": [2, 2], "anchor": [16, 32]},
-	"worksites.coop.eggs": {"file": "worksites/coop_eggs.png", "frame": [16, 16], "columns": 3, "start": 0, "frames": 3, "fps": 0, "loop": true, "pivot": [8, 8], "scale": 1, "footprint": [1, 1]},
+	"worksites.coop": {"file": "worksites/spr_chickencoop.png", "frame": [32, 32], "columns": 2, "start": 0, "frames": 3, "fps": 0, "loop": true, "pivot": [16, 24], "scale": 1, "footprint": [2, 2], "anchor": [16, 32]},
+	"worksites.farm_plot": {"file": "worksites/spr_farmplot.png", "frame": [16, 32], "columns": 4, "start": 0, "frames": 4, "fps": 0, "loop": true, "pivot": [8, 27], "scale": 1, "footprint": [1, 1], "anchor": [8, 32]},
 	"creatures.chicken.idle": {"file": "creatures/chicken_placeholder.png", "frame": [16, 16], "columns": 8, "start": 0, "frames": 2, "fps": 2, "loop": true, "pivot": [8, 15], "scale": 1, "footprint": [1, 1]},
 	"creatures.chicken.walk": {"file": "creatures/chicken_placeholder.png", "frame": [16, 16], "columns": 8, "start": 2, "frames": 4, "fps": 8, "loop": true, "pivot": [8, 15], "scale": 1, "footprint": [1, 1]},
 	"creatures.chicken.peck": {"file": "creatures/chicken_placeholder.png", "frame": [16, 16], "columns": 8, "start": 6, "frames": 2, "fps": 3, "loop": true, "pivot": [8, 15], "scale": 1, "footprint": [1, 1]},
 	"creatures.chicken.react": {"file": "creatures/chicken_placeholder.png", "frame": [16, 16], "columns": 8, "start": 8, "frames": 2, "fps": 4, "loop": true, "pivot": [8, 15], "scale": 1, "footprint": [1, 1]},
-	"home.tent": {"file": "buildings/spr_shop_01.png", "frame": [64, 64], "columns": 1, "start": 0, "frames": 1, "fps": 0, "loop": true, "pivot": [32, 48], "scale": 1, "footprint": [4, 4], "anchor": [32, 48]},
+	"home.main": {"file": "buildings/spr_mainbuilding.png", "frame": [128, 128], "columns": 4, "start": 0, "frames": 8, "fps": 0, "loop": true, "pivot": [32, 112], "scale": 1, "footprint": [4, 4], "anchor": [32, 112]},
 	"weeds.sheet": {"file": "weeds/spr_weeds.png", "frame": [16, 16], "columns": 8, "start": 0, "frames": 32, "fps": 0, "loop": true, "pivot": [8, 16], "scale": 1, "footprint": [1, 1], "anchor": [8, 16]}
 	}
 }

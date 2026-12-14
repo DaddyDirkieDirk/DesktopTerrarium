@@ -511,8 +511,7 @@ func _write_size_table() -> void:
 	var stage_ids: Array = Home.stages.keys()
 	stage_ids.sort()
 	for sid in stage_ids:
-		rows.append("| `home.%s` † | %s | %s | %s | 1 | %s | (%d, %d) | %d | - |" % [
-			sid, hsize, hsize, tiles, hfoot, int(hc.x) / 2, hpy, hpy])
+		# (the body of the main building is the real sheet home.main, listed with the others above)
 		for l in Home.stages[sid]["layers"]:
 			var lid := str(l.get("id", "body"))
 			if lid == "body":

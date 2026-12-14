@@ -168,6 +168,7 @@ func _queue(job: Dictionary) -> Dictionary:
 	jobs.append(job)
 	changed.emit()
 	check_jobs()
+	wake_keeper()
 	return job
 
 
@@ -396,6 +397,14 @@ func check_jobs() -> void:
 func keeper_changed() -> void:
 	changed.emit()
 	check_jobs()
+
+
+## A new order while Markus is off wandering (a leisure activity, or on his way to one): he drops it and goes to work now. Asleep or heading to bed he
+## does not (start_shift_now refuses); at his post or already out building he needs no nudge (check_jobs handles that).
+func wake_keeper() -> void:
+	if not exists() or keeper == null or not is_instance_valid(keeper) or at_post or on_trip or jobs.is_empty():
+		return
+	keeper.start_shift_now()
 
 
 # ------------------------------------------------------------------ placing and removing the workshop

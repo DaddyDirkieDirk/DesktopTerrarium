@@ -35,6 +35,8 @@ var _right: TextureButton
 var _pulse_on := false  ## a hint wants the way to the stall highlighted: the right arrow, then the Place button
 var _pulse_tween: Tween
 var _stall_place_btn: Button
+var _upgrade_btn: Button  ## the Home page's Upgrade button (tests press it)
+var _picker: UpgradePicker  ## the look window while it is open
 var _money := MoneyDisplay.new()
 var _refresh_timer: Timer  # coalesces signals into one repaint; also the slow tick for the construction bar
 var _confirming := ""  # resident id whose "Ask to leave" waits for a second click
@@ -194,6 +196,9 @@ func close() -> void:
 		return
 	_connect_signals(false)
 	_refresh_timer.stop()
+	if is_instance_valid(_picker):
+		_picker.queue_free()
+		_picker = null
 	host.remove_child(self)
 	for c in _body.get_children():
 		c.queue_free()
@@ -356,7 +361,7 @@ func _page_home() -> void:
 	var cur := Home.current()
 	_text(str(cur.get("name", "Home")))
 	_text(str(cur.get("description", "")), true)
-	_text("Houses %d (you have %d). Carry +%d each." % [Home.resident_cap(), Residents.resident_count(), Home.carry_bonus()], true)
+	_text("Houses %d (you have %d). Carry +%d each." % [Residents.resident_cap(), Residents.resident_count(), Home.carry_bonus()], true)
 	_text("Stock: %d / %d %s" % [Economy.stock, Economy.capacity(), Tuning.UNIT_NAME])
 	_building_list()
 	_gap()
@@ -371,22 +376,67 @@ func _page_home() -> void:
 		bar.custom_minimum_size = Vector2(_cw, 6)
 		_body.add_child(bar)
 	else:
-		_text("Nothing is being built." if not Home.options().is_empty() else "Fully built. Nothing more to add here yet.")
+		_text("Nothing is being built." if not Home.options().is_empty() else "Fully upgraded.")
 	for id in Home.options():
 		_gap(4)
 		_option(id)
 
 
+## The next upgrade: what it is, what it gives, what it needs, and ONE Upgrade button with its price. A level with several looks asks which one
+## in a window first (see _open_picker); the looks never change what the building does.
 func _option(id: String) -> void:
 	var d := Home.stage_data(id)
-	_text("%s - %s, %s" % [d["name"], Home.cost_text(int(d["cost"])), _hours_text(float(d["build_hours"]) * 3600.0)])
+	_text("Next: %s (%s)" % [d["name"], _hours_text(float(d["build_hours"]) * 3600.0)])
 	var perk := Home.perk_text(id)
 	_text(str(d["description"]) + ("\nGives: " + perk + "." if perk != "" else ""), true)
 	for r in Home.requirement_status(id):
 		_text(("[x] " if r["ok"] else "[ ] ") + Home.requirement_text(r), false, BookTheme.GOOD if r["ok"] else BookTheme.BAD)
-	if not Economy.can_afford(int(d["cost"])):
-		_text("[ ] need %s" % Home.cost_text(int(d["cost"])), false, BookTheme.BAD)
-	_button("Build", func() -> void: Home.start(id), null, not Home.can_start(id), "\n".join(Home.blockers(id)))
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 4)
+	_body.add_child(row)
+	_upgrade_btn = _button("Upgrade", func() -> void: _on_upgrade(id), row, not Home.can_start(id), "\n".join(Home.blockers(id)))
+	_price(row, int(d["cost"]))
+
+
+## The Upgrade button was pressed: pick a look first if there is a choice, else just start.
+func _on_upgrade(id: String) -> void:
+	if not Home.can_start(id):
+		return
+	if Home.needs_choice(id):
+		_open_picker(id)
+	else:
+		Home.start(id)
+
+
+## The look window over the whole book: the looks of the upgrade side by side. Choosing one pays and starts; Cancel changes nothing.
+func _open_picker(id: String) -> void:
+	if is_instance_valid(_picker):
+		_picker.queue_free()
+	var d := Home.stage_data(id)
+	var looks := Home.looks_of(id)
+	var sheet := Art.sheet(Home.sheet_id)
+	var shown: Array = []
+	var crop := Rect2i()
+	var any := false
+	if sheet != null and sheet.image != null:
+		for l in looks:
+			var used := sheet.image.get_region(Rect2i(sheet.region(int(l["frame"])))).get_used_rect()
+			if used.size != Vector2i.ZERO:
+				crop = used if not any else crop.merge(used)
+				any = true
+	for l in looks:
+		var tex: Texture2D = null
+		if sheet != null and any:
+			var at := AtlasTexture.new()
+			at.atlas = sheet.texture
+			var fr := sheet.region(int(l["frame"]))
+			at.region = Rect2(fr.position + Vector2(crop.position), Vector2(crop.size))
+			tex = at
+		shown.append({"id": l["id"], "name": l["name"], "texture": tex})
+	_picker = UpgradePicker.new()
+	_picker.setup("Upgrade to %s" % str(d["name"]), int(d["cost"]), shown)
+	_picker.chosen.connect(func(look: String) -> void: Home.start(id, look))
+	_panel.add_child(_picker)
 
 
 # ------------------------------------------------------------------ page: Residents (and arrivals)
@@ -433,7 +483,7 @@ func _residents_grid(cand: Person) -> void:
 	var top := HBoxContainer.new()
 	_body.add_child(top)
 	var n := Residents.resident_count()
-	var cap := Home.resident_cap()
+	var cap := Residents.resident_cap()
 	var t := _tiny("%d / %d" % [n, cap])
 	t.tooltip_text = "Residents / places"
 	top.add_child(t)
@@ -688,7 +738,8 @@ func _building_list() -> void:
 	_stall_place_btn = null
 	for entry in cfg.get("build_list", []):
 		var id := str(entry["id"])
-		var built := (id == "market_stall" and Kiosk.stall != null) or (id == "workshop" and Workshop.exists())
+		var built := (id == "market_stall" and Kiosk.stall != null) or (id == "workshop" and Workshop.exists()) \
+			or (terrarium != null and bool((Content.placeables.get(id, {}) as Dictionary).get("unique", false)) and terrarium.is_placed(id))
 		var enabled := bool(entry.get("enabled", false)) and terrarium != null
 		var why := str(entry.get("requires", ""))
 		var row := HBoxContainer.new()
@@ -829,9 +880,57 @@ func _page_workshop() -> void:
 	st.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	top.add_child(st)
 	_gap(2)
+	_workshop_upgrade()
 	_decoration_grid()
 	_work_object_rows()
 	_order_icons()
+
+
+## The workshop's Upgrade row (same button, price and look window as the main building; the looks are only pictures, what a level unlocks is decided later).
+func _workshop_upgrade() -> void:
+	var po := Workshop.building
+	var nx := po.next_upgrade()
+	if nx.is_empty():
+		return
+	_text("Next: %s" % str(nx["name"]))
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 4)
+	_body.add_child(row)
+	var cost := int(nx["cost"])
+	var afford: bool = Economy.can_afford(cost)
+	_upgrade_btn = _button("Upgrade", func() -> void: _on_upgrade_placed(po), row, not afford, "" if afford else "Not enough money")
+	_price(row, cost)
+	_gap(2)
+
+
+func _on_upgrade_placed(po: PlacedObject) -> void:
+	var nx := po.next_upgrade()
+	var cost := int(nx.get("cost", 0))
+	if nx.is_empty() or not Economy.can_afford(cost):
+		return
+	var looks: Array = nx["looks"]
+	if looks.size() <= 1:
+		_buy_placed_upgrade(po, str(looks[0]["id"]) if looks.size() == 1 else "", cost)
+		return
+	if is_instance_valid(_picker):
+		_picker.queue_free()
+	var shown: Array = []
+	var atlas := PlacedObject.atlas_texture(Content.placeables[po.def_id].get("art", {}))
+	for l in looks:
+		var at := AtlasTexture.new()
+		at.atlas = atlas
+		at.region = po.frame_rect(int(l["frame"]))
+		shown.append({"id": l["id"], "name": l["name"], "texture": at})
+	_picker = UpgradePicker.new()
+	_picker.setup("Upgrade to %s" % str(nx["name"]), cost, shown)
+	_picker.chosen.connect(func(look_id: String) -> void: _buy_placed_upgrade(po, look_id, cost))
+	_panel.add_child(_picker)
+
+
+func _buy_placed_upgrade(po: PlacedObject, look_id: String, cost: int) -> void:
+	if Economy.spend(cost):
+		po.apply_upgrade(look_id)
+		SaveSystem.save_game()
 
 
 ## Decorations: icon with the price under it. A click places one at once (from the inventory when one is in stock, else an order Markus builds). Unaffordable ones are dim.

@@ -1,5 +1,5 @@
 extends Node
-## Draws the PLACEHOLDER pixel art for the beekeeper job: the character sheet, the hive box (2 states), the bee overlay and the
+## Draws the PLACEHOLDER pixel art for the beekeeper job: the character sheet, the bee overlay and the
 ## smoker prop. Re-run it any time; replace the PNGs with real art and keep the sheet layout (ART_GUIDE.md, "Beekeeper").
 ## Run: godot --headless --path . res://tools/make_beekeeper_placeholders.tscn
 ## Writes into art/ only; touches no save file.
@@ -19,7 +19,6 @@ const BEE := Color(1.0, 0.85, 0.15)
 
 
 func _ready() -> void:
-	_hive()
 	_bees()
 	_smoker()
 	print("beekeeper placeholders written")
@@ -48,24 +47,6 @@ func _r(img: Image, x: int, y: int, w: int, h: int, c: Color) -> void:
 
 # ------------------------------------------------------------------ the character: 128x64, 8 columns of 16x16
 # frames: idle 0-3, walk 4-15, work 16-19, rest 20-21, sleep 22-23, react 24-25 (pivot (8, 15) = the feet)
-
-func _hive() -> void:
-	var img := _new(32, 16)
-	for f in 2:
-		var ox := f * 16
-		_r(img, ox + 3, oy_shadow(), 10, 2, Color(0, 0, 0, 0.22))  # ground shadow
-		_r(img, ox + 4, 6, 8, 6, WOOD)
-		_r(img, ox + 4, 6, 1, 6, WOOD_D)
-		_r(img, ox + 4, 9, 8, 1, WOOD_D)
-		_r(img, ox + 3, 4, 10, 2, ROOF)
-		_r(img, ox + 4, 3, 8, 1, ROOF.darkened(0.2))
-		_r(img, ox + 7, 10, 2, 1, OUT)  # entrance
-		if f == 1:
-			_r(img, ox + 5, 6, 1, 3, HONEY)  # honey ready: drips and a glow at the roof edge
-			_r(img, ox + 10, 6, 1, 2, HONEY)
-			_r(img, ox + 6, 2, 4, 1, Color(1.0, 0.9, 0.4, 0.7))
-	_save(img, "art/worksites/beehive.png")
-
 
 func oy_shadow() -> int:
 	return 11

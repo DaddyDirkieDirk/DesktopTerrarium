@@ -1,6 +1,6 @@
 extends SceneTree
 ## Draws the PLACEHOLDER decoration atlas (res://art/decorations/decor_atlas.png, 128x32): potted plant (0,0,16x32), signpost (16,0,16x32),
-## stone cairn (32,0,16x16), bench (48,0,32x32). Replace it with your own art keeping the rects in content/placeables/placeables.json.
+## stone cairn (32,0,16x16), bench (48,0,32x32), lantern unlit (80,0,16x32) and lit (96,0,16x32). Replace it with your own art keeping the rects in content/placeables/placeables.json.
 ## Run: godot --headless --path . --script res://tools/make_decoration_placeholders.gd   (then --import)
 
 
@@ -26,6 +26,11 @@ func _init() -> void:
 	_rect(im, 48 + 3, 11, 26, 3, wood.darkened(0.15))
 	_rect(im, 48 + 4, 20, 3, 6, ink)
 	_rect(im, 48 + 25, 20, 3, 6, ink)
+	_rect(im, 80 + 7, 12, 2, 16, ink)  # lantern, unlit (frame at x 80)
+	_rect(im, 80 + 4, 6, 8, 8, Color("8c8575"))
+	_rect(im, 96 + 7, 12, 2, 16, ink)  # lantern, lit (frame at x 96)
+	_rect(im, 96 + 4, 6, 8, 8, Color("ffdc73"))
+	_rect(im, 96 + 2, 4, 12, 12, Color(1.0, 0.86, 0.45, 0.25))
 	im.save_png("res://art/decorations/decor_atlas.png")
 	print("decoration placeholders written")
 	quit()

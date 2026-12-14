@@ -61,12 +61,17 @@ until it exists the game draws a brown placeholder.
 
 ## Home building
 
-All stages of the home building share **one canvas** and the **4x4 footprint** (a 64x32 px diamond). The canvas is `[64, 64]` by default;
-its height is set in `content/building/home.json` (`"canvas"`) and can be raised later for taller art (use a power of two: 64, 128).
-Pivot (footprint centre) = (32, height-16). The sort line is the pivot line, NOT the bottom of the canvas (see "Drawing order" in DESIGN.md): anyone standing lower on screen than the pivot is drawn in front of the building. `art/templates/home_template.png` shows the current canvas.
-Sheet ids: `home.<stage>` is the body (one frame), `home.<stage>.<layer>` an extra layer (`windows`, `smoke`, `beam`; several frames if
-animated, left to right), and `home.construction` the scaffold shown while building. Add each to `art/sprites.json` with the same
-`frame`, `pivot`, `footprint: [4, 4]` and `anchor` (see any other sheet). Stages and their layers are listed in the data file.
+The main building is ONE sheet, `art/buildings/spr_mainbuilding.png` (sheet id `home.main`, declared in `art/sprites_custom.json`): **8 frames of 128x128, 4 per row**, 512x256 in all. The building stands on the 4x4 footprint (a 64x32 px diamond) and its art is 64 px wide, drawn at the LEFT of each frame (the right half is for things that stick out, like the flag of the biggest look). Everything stands on the bottom row of the frame.
+
+| frame | what |
+|---|---|
+| 0 | the tent (the start) |
+| 1, 2, 3 | upgrade 1, 2, 3, look A |
+| 5, 6, 7 | upgrade 1, 2, 3, look B (frame 4 stays empty) |
+
+**Pivot = (32, 112)**: the middle of the footprint, 16 px above the bottom of the frame. The sort line is the pivot line, NOT the bottom of the canvas (see "Drawing order" in DESIGN.md): anyone standing lower on screen than the pivot is drawn in front of the building. The click and click-through area is the union of the opaque pixels of all frames (`Home.art_rect`), so keep stray pixels out.
+**Looks are visual only**: which frame belongs to which level and look is in `content/building/home.json` (`looks`: id, name, frame), and the player picks between a level's looks in a window when upgrading; the stats are the same for every look. To give the building a completely different style later (a skin), make another sheet with the same frame order and point `sheet` in `home.json` at it.
+Extra layers (`windows`, `smoke`, `beam`; several frames if animated, left to right) would be sheets `home.<stage>.<layer>`, and `home.construction` is the scaffold shown while building; none of them has art yet (the scaffold is drawn in code).
 
 ## Bus and visitors
 
@@ -135,7 +140,7 @@ written to disk by the tool.
 `props.broom`, `props.smoker`, `props.pan`, `props.basket`. They are drawn at the hand anchor of the current animation (mirrored when facing
 left). With no art a small placeholder is drawn. The fishing rod and line are drawn in code from the hand to `Tuning.ROD_TIP`.
 
-**The door** is part of the home building (`home.<stage>` body art): it is on the south-east (right-hand) wall. Its position per stage is in `content/building/home.json` (`layout`; F3 draws it: door red, delivery point yellow). There is NO counter window any more: selling happens at the market stall (see "THE MARKET STALL" below). `art/buildings/spr_shop_01.png` still contains the old counter window: redraw that part of it as plain wall.
+**The door** is part of the home building (`home.main` body art): it is on the south-east (right-hand) wall. Its position per stage is in `content/building/home.json` (`layout`; F3 draws it: door red, delivery point yellow). There is NO counter window any more: selling happens at the market stall (see "THE MARKET STALL" below). `art/buildings/spr_shop_01.png` still contains the old counter window: redraw that part of it as plain wall.
 
 ## Folder map
 
@@ -192,19 +197,6 @@ This table is **rewritten by the placeholder generator** from `sprites.json` eac
 | `%s` | %dx%d | %dx%d | %.2gx%.2g | %d | %s | (%d, %d) | %s | %s |
 | `%s` | %dx%d | %dx%d | %.2gx%.2g | %d | %s | (%d, %d) | %s | %s |
 | `%s` | %dx%d | %dx%d | %.2gx%.2g | %d | %s | (%d, %d) | %s | %s |
-| `home.cabin` † | 128x128 | 128x128 | %.2gx%.2g | 1 | 4x4 / 128x64 | (64, 96) | 96 | - |
-| `home.cabin.windows` † | 128x128 | 128x128 | %.2gx%.2g | 1 | 4x4 / 128x64 | (64, 96) | 96 | - |
-| `home.cottage` † | 128x128 | 128x128 | %.2gx%.2g | 1 | 4x4 / 128x64 | (64, 96) | 96 | - |
-| `home.cottage.windows` † | 128x128 | 128x128 | %.2gx%.2g | 1 | 4x4 / 128x64 | (64, 96) | 96 | - |
-| `home.cottage.smoke` † | 512x128 | 128x128 | %.2gx%.2g | 4 (suggested) | 4x4 / 128x64 | (64, 96) | 96 | %g fps |
-| `home.fishing_hut` † | 128x128 | 128x128 | %.2gx%.2g | 1 | 4x4 / 128x64 | (64, 96) | 96 | - |
-| `home.fishing_hut.windows` † | 128x128 | 128x128 | %.2gx%.2g | 1 | 4x4 / 128x64 | (64, 96) | 96 | - |
-| `home.lighthouse` † | 128x128 | 128x128 | %.2gx%.2g | 1 | 4x4 / 128x64 | (64, 96) | 96 | - |
-| `home.lighthouse.beam` † | 512x128 | 128x128 | %.2gx%.2g | 4 (suggested) | 4x4 / 128x64 | (64, 96) | 96 | %g fps |
-| `home.tent` † | 128x128 | 128x128 | %.2gx%.2g | 1 | 4x4 / 128x64 | (64, 96) | 96 | - |
-| `home.workshop` † | 128x128 | 128x128 | %.2gx%.2g | 1 | 4x4 / 128x64 | (64, 96) | 96 | - |
-| `home.workshop.windows` † | 128x128 | 128x128 | %.2gx%.2g | 1 | 4x4 / 128x64 | (64, 96) | 96 | - |
-| `home.workshop.smoke` † | 512x128 | 128x128 | %.2gx%.2g | 4 (suggested) | 4x4 / 128x64 | (64, 96) | 96 | %g fps |
 | `home.construction` † | 128x128 | 128x128 | %.2gx%.2g | 1 | 4x4 / 128x64 | (64, 96) | 96 | - |
 | `bus.body` † | 64x32 | 64x32 | 2x1 | 1 | - | (32, 26) | - | - |
 | `visitors.walker` † | 32x32 | 16x32 | 0.5x1 | 2 (stand, walk) | - | (8, 28) | - | - |
@@ -443,19 +435,17 @@ PNGs, `sprites.json`, the templates and the size table above. Back up art you ha
 
 Defined in `content/worksites/worksites.json` (footprint, canvas, pivot, anchor and stand tiles live THERE, never read from the
 PNG). Sheets go in `art/worksites/` and are declared in `art/sprites_custom.json`. All canvases are power-of-two.
-- `worksites.farm_plot.h` (horizontal, footprint 2x1) and `worksites.farm_plot.v` (vertical, 1x2): **32x32**, 1 frame each, the
-  ground plate. Pivot (16, 26) = the footprint's centre on the ground, anchor (16, 32) = the sort line. A 2-tile diamond is
-  only 24x12 px, so the plate fits with room around it. Separate sprites per orientation: the game never rotates art.
-  The plate is drawn with the island tiles, so characters walk in front of it (the plot is walkable).
-- `worksites.farm_plot.crop`: **16x32**, 4 frames (seed, sprout, mature, ripe), pivot (8, 28) at the base, drawn once on each of
-  the plot's two tiles and swaying in the wind like a weed (`Tuning.SWAY["crop"]`).
+- `worksites.farm_plot`: **64x32** = 4 frames of **16x32**, ONE TILE each (nothing is rotated: a 2-tile plot, 2x1 or 1x2, is just
+  two of them). Pivot (8, 27) = the tile's centre on the ground, anchor (8, 32). Frame 0 = the bare plot (always drawn with the
+  island tiles, so characters walk in front of it); frames 1, 2, 3 = slightly grown, grown, fully grown (ready to harvest), drawn
+  upright over frame 0 on each tile and swaying in the wind (`Tuning.SWAY["crop"]`). The seed stage still shows frame 0.
 - Appear effect: for now the existing sparkle (`effects.sparkle`) at the object's centre.
 Without art, the plate (brown soil, furrows once tilled) and the crops (blades, golden when ripe) are drawn in code.
 
 ### Beehive box and beekeeper (placeholders in `art/worksites/`, `art/characters/beekeeper/`, `art/props/`)
-- `worksites.beehive`: **16x16**, 2 frames (0 = normal, 1 = honey ready), pivot (8, 12), anchor (8, 16). Footprint 1x1, walkable.
+- `worksites.beehive`: **64x64** = a 2x2 grid of **32x32** frames: 0 = normal, 1 = unused (empty), 2 = honey ready (`art.ready_frame`). Pivot (16, 24), anchor (16, 32). Footprint 2x2 (four boxes), BLOCKS walkers like the coop.
   Drawn by `WorksiteBody`, its own y-sorted node (so people walk in front of and behind it).
-- `worksites.beehive.bees`: **16x16**, 4 frames at 6 fps, same pivot as the body. An overlay: hidden at night, a single still
+- `worksites.beehive.bees`: **64x16** = 4 frames of **16x16** at 6 fps, pivot (8, 18) so the bees hover over the boxes. An overlay: hidden at night, a single still
   frame when Motion is Off, half speed on Calm. Without art, a few code-drawn bees bob.
 - `props.smoker`: **16x16**, 1 frame, pivot (8, 15): held in the beekeeper's hand while tending a hive.
 - The beekeepers wear the standard character sheets (see CHARACTER SHEETS above).
@@ -484,11 +474,9 @@ Without art, the plate (brown soil, furrows once tilled) and the crops (blades, 
 - `props.pan`: **16x16**, pivot (8, 15). The cooks wear the standard character sheets.
 
 ### Coop, chickens, egg collector (placeholders: `tools/make_coop_placeholders.tscn`)
-- `worksites.coop`: **96x32** = 3 frames of **32x32**: 0 NIGHT (door shut, everyone inside), 1 DAY_EMPTY (door open), 2
-  DAY_EGGS_READY. Pivot (16, 24), anchor (16, 32). Footprint 2x2, one orientation, BLOCKS walkers. The walls need not be exactly
+- `worksites.coop`: **64x64** = a 2x2 grid of **32x32** frames: 0 = door open (day, no eggs), 1 = door shut (night, everyone inside), 2
+  = eggs ready to collect (this frame is the only sign of eggs; there is no egg overlay). `art.frames` in the def maps looks to frames. Pivot (16, 24), anchor (16, 32). Footprint 2x2, one orientation, BLOCKS walkers. The walls need not be exactly
   the 2x2 diamond (32x16 px); the 4 px padded canvas is what the window shape protects.
-- `worksites.coop.eggs`: **48x16** = 3 frames of **16x16**: one, two or three groups of eggs (a third of the maximum each), drawn at the
-  def's `egg_offset` (px from the footprint centre; default [0, 10]) while eggs wait and it is not night.
 - `creatures.chicken.idle` / `.walk` / `.peck` / `.react`: **16x16** frames (the placeholder sheet is **128x32**, 8 columns:
   idle 0-1, walk 2-5, peck 6-7, react 8-9), pivot (8, 15) = the feet. Chickens face left or right by mirroring. A creature with only
   `idle` and `walk` works: peck falls back to idle, react to idle.

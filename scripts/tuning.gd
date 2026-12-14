@@ -207,15 +207,6 @@ const INITIAL_WEEDS_MIN_FRAC := 0.10
 const INITIAL_WEEDS_MAX_FRAC := 0.12
 ## Chance of small / medium / large on a freshly generated island.
 const INITIAL_STAGE_WEIGHTS: Array[float] = [0.25, 0.40, 0.35]
-const INITIAL_ROCKS_FRAC := 0.015
-const INITIAL_FLOWER_FRAC := 0.02
-
-## Lanterns: about one per LANTERN_PER_CELLS land cells, at least LANTERN_MIN and at most LANTERN_MAX, at least
-## LANTERN_GAP cells apart (Chebyshev). They line the ring around the home and dock first, then the rest.
-const LANTERN_PER_CELLS := 45
-const LANTERN_MIN := 4
-const LANTERN_MAX := 12
-const LANTERN_GAP := 4
 
 ## Worksite placement (see Worksites): a new object sharing an edge with one of its kind is best; otherwise the nearest
 ## within this many cells; the first of its kind prefers this many cells of margin from the building, the dock and the cliff edge.

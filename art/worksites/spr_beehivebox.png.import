@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://46ipvrfyqo2p"
-path="res://.godot/imported/coop.png-23036238b6f5b5fbe07fea47081a69e1.ctex"
+uid="uid://dobaulu7bn6m5"
+path="res://.godot/imported/spr_beehivebox.png-394d7279d661ece1b11d5dfdfc32eb30.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://art/worksites/coop.png"
-dest_files=["res://.godot/imported/coop.png-23036238b6f5b5fbe07fea47081a69e1.ctex"]
+source_file="res://art/worksites/spr_beehivebox.png"
+dest_files=["res://.godot/imported/spr_beehivebox.png-394d7279d661ece1b11d5dfdfc32eb30.ctex"]
 
 [params]
 

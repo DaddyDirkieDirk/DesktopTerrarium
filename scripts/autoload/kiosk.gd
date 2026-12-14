@@ -161,6 +161,21 @@ func keeper_changed() -> void:
 	check_restock()
 
 
+## Any visitor from the bus is on the island: the keeper stays at his stall (or goes back to it) until they have all left.
+func visitors_present() -> bool:
+	for v in Visits.visitors:
+		if is_instance_valid(v) and v.role == Person.Role.VISITOR:
+			return true
+	return false
+
+
+## A visitor just arrived: a keeper who is off wandering goes back to the stall now.
+func visitor_arrived() -> void:
+	if stall == null or keeper == null or not is_instance_valid(keeper) or at_post or on_trip:
+		return
+	keeper.start_shift_now()
+
+
 ## If the keeper is at his post and idle, a low shelf sends him for more (a sale in progress finishes first).
 func check_restock() -> void:
 	if stall == null or keeper == null or not is_instance_valid(keeper) or not at_post or on_trip:

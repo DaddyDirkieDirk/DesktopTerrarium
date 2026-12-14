@@ -210,6 +210,7 @@ func _unload_one(as_candidate: bool) -> void:
 ## A new visitor starts their visit: maybe heads for the shop window, else wanders (behaviour unchanged by the new sheets).
 func _start_visitor(v: Person) -> void:
 	Shop.roll_visitor(v, _rng)
+	Kiosk.visitor_arrived()  # the keeper goes back to his stall if he was off wandering
 	if v.shopper:
 		Shop.join(v)
 	else:

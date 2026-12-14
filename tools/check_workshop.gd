@@ -65,6 +65,8 @@ func _ready() -> void:
 	print("build done")
 	await _orders()
 	print("orders done")
+	await _leisure_interrupted()
+	print("leisure done")
 	await _cancel_and_invalid()
 	print("cancel done")
 	await _worksite_order()
@@ -115,6 +117,20 @@ func _orders() -> void:
 	_expect(Economy.money == money - cost - int(Content.placeables["signpost"]["cost"]), "the price was paid once")
 	_expect(await _until(func() -> bool: return Workshop.at_post and not Workshop.on_trip), "Markus returns to his post")
 	_expect(Workshop.built_total >= 2, "built count")
+
+
+func _leisure_interrupted() -> void:
+	var m: Person = Workshop.keeper
+	m._leave_builder_post()
+	m._start_activity(m._pick_activity(), false)
+	_expect(not Workshop.at_post and not Workshop.on_trip, "Markus is off wandering")
+	var a := _free_spot("potted_plant")
+	var cost := int(Content.placeables["potted_plant"]["cost"])
+	Economy.spend(cost)
+	var before := _placed_count("potted_plant")
+	Workshop.queue_place("potted_plant", a, 0, cost)
+	_expect(await _until(func() -> bool: return _placed_count("potted_plant") == before + 1), "an order while he wanders: he drops it and builds")
+	await _until(func() -> bool: return Workshop.at_post and not Workshop.on_trip)
 
 
 func _cancel_and_invalid() -> void:

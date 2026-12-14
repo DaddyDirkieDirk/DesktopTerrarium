@@ -448,18 +448,27 @@ func _start_sleep() -> void:
 	if not _can_sleep_inside():
 		_sleep_outside()
 		return
-	var map := terrarium.map
-	if cell == map.entrance:
+	var bed := Residents.bed_cell(self)
+	if cell == bed:
 		_fall_asleep_inside()
 	else:
-		walk_to(map.anchor(map.entrance), _fall_asleep_inside)
+		walk_to(terrarium.map.anchor(bed), _fall_asleep_inside)
 
 
+## Where this resident goes to bed: the door of their own house, or the main building's entrance.
+func _bed_cell() -> Vector2i:
+	return Residents.bed_cell(self)
+
+
+## A house is always open; the main building only once it is finished. Either way the door must be reachable.
 func _can_sleep_inside() -> bool:
 	var map := terrarium.map
-	if Home.building != "" or map.entrance == IslandMap.NO_CELL or map.door_cell == IslandMap.NO_CELL:
+	var bed := _bed_cell()
+	if bed == IslandMap.NO_CELL:
 		return false
-	return cell == map.entrance or not terrarium.find_path(position, map.anchor(map.entrance)).is_empty()
+	if bed == map.entrance and (Home.building != "" or map.door_cell == IslandMap.NO_CELL):
+		return false
+	return cell == bed or not terrarium.find_path(position, map.anchor(bed)).is_empty()
 
 
 func _fall_asleep_inside() -> void:
@@ -483,9 +492,9 @@ func _sleep_outside() -> void:
 	_status = "Asleep"
 	_activity = "rest"
 	_anim_slot = "other"
-	var map := terrarium.map
-	if map.entrance != IslandMap.NO_CELL:
-		walk_to(map.anchor(map.entrance), queue_redraw)
+	var bed := _bed_cell()
+	if bed != IslandMap.NO_CELL:
+		walk_to(terrarium.map.anchor(bed), queue_redraw)
 	queue_redraw()
 
 
@@ -558,9 +567,10 @@ func place_by_clock() -> void:
 		_end_inside()
 		_begin_wait(randf_range(0.5, 3.0))
 		return
-	if map.entrance != IslandMap.NO_CELL:
-		position = map.anchor(map.entrance)
-		cell = map.entrance
+	var bed := _bed_cell()
+	if bed != IslandMap.NO_CELL:
+		position = map.anchor(bed)
+		cell = bed
 	if _can_sleep_inside():
 		_soft_release()
 		_sleep = Sleep.ASLEEP_INSIDE
@@ -690,7 +700,8 @@ func _finish_cycle(job: Dictionary) -> void:
 func _shop_needs_me(job: Dictionary) -> bool:
 	if str(job.get("kind", "")) == "builder":
 		return Workshop.exists() and not Workshop.jobs.is_empty()
-	return str(job.get("kind", "")) == "shop" and Kiosk.stall != null and (not Kiosk.is_open() or Kiosk.needs_restock())
+	return str(job.get("kind", "")) == "shop" and Kiosk.stall != null \
+		and (not Kiosk.is_open() or Kiosk.needs_restock() or Kiosk.visitors_present())
 
 
 ## The stall was just built (or the keeper just woke): start the shift now instead of wandering first.
@@ -719,7 +730,11 @@ func _post_wait(secs: float) -> void:
 	_begin_wait(secs)
 
 
-func _end_shift(_secs: float) -> void:
+func _end_shift(secs: float) -> void:
+	# Visitors are about: the shift simply carries on, he does not wander off.
+	if Kiosk.keeper == self and Kiosk.at_post and Kiosk.visitors_present() and not _wants_bed():
+		_post_wait(secs)
+		return
 	_leave_post()
 	_transition("job_cycle_finished")
 	_resident_step()

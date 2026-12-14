@@ -19,8 +19,8 @@ extends RefCounted
 enum Occ { NONE, WEED, DECOR, CROP, WORKSITE, LANTERN, OTHER, TRASH, PLACED, PENDING }
 const OCC_NAMES := ["none", "weed", "decoration", "crop", "worksite", "lantern", "other", "trash", "placed object", "waiting to be built"]
 
-enum Tag { FISHING_SPOT, SERVING, WAITING, DOOR, DELIVERY, BUS_STOP, DOCK_APPROACH, ACTIVITY, STAND }
-const TAG_NAMES := ["fishing spot", "serving", "waiting", "door", "delivery", "bus stop", "dock approach", "activity spot", "worker stand"]
+enum Tag { FISHING_SPOT, SERVING, WAITING, DOOR, DELIVERY, BUS_STOP, DOCK_APPROACH, ACTIVITY, STAND, HOUSE_DOOR }
+const TAG_NAMES := ["fishing spot", "serving", "waiting", "door", "delivery", "bus stop", "dock approach", "activity spot", "worker stand", "house door"]
 
 const F_FOOTPRINT := 1  ## the home building's footprint
 const F_DOCK := 2  ## dock platform

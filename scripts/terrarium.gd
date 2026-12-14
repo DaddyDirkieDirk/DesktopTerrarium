@@ -61,7 +61,6 @@ var _regrow_in := -1.0
 var _debug_click := Callable()
 static var WEED_DEF := Occupancy.def("weed", Occupancy.Occ.WEED, Vector2i.ONE, {"blocks": false, "displaces_weeds": false})
 ## A lamp post: walkable (it is a thin post), removes weeds under it.
-static var LANTERN_DEF := Occupancy.def("lantern", Occupancy.Occ.LANTERN, Vector2i.ONE, {"blocks": false})
 ## Land mask, cliff edges, obstacle layer, pathfinding, fishing spots and outline.
 var map := IslandMap.new()
 ## Soft tile claims: characters prefer tiles nobody else uses (scripts/soft_claims.gd). Not saved.
@@ -502,22 +501,25 @@ func remove_weed(p: Weed) -> void:
 	p.queue_free()
 
 
-## Puts a lamp post on `c` if the placement rules allow it (a weed there is removed). False if not.
-func add_lantern(c: Vector2i, lit := false) -> bool:
-	var r := map.can_place(LANTERN_DEF, c)
-	if not r["ok"]:
-		return false
-	var w: Weed = weeds.get(c)
-	if w != null:
-		remove_weed(w)
-	var l := Lantern.new()
-	l.cell = c
-	l.position = map.anchor(c)
-	l.lit = lit
-	_entities.add_child(l)
-	lanterns.append(l)
-	map.occ.set_occupant(c, Occupancy.Occ.LANTERN, l)
-	return true
+## A lantern is a decoration from the workshop (placeable "lantern"). Its PlacedObject carries a Lantern child that keeps the lit state and
+## draws the lamp; the lamplighters work on that child. Called whenever a lantern object is created or put down after a move.
+func _attach_lantern(po: PlacedObject) -> void:
+	if po.def_id != "lantern":
+		return
+	po.texture = null  # the Lantern child draws it (the atlas frame is only for the ghost and the catalogue)
+	if po.lantern == null:
+		var l := Lantern.new()
+		po.add_child(l)
+		po.lantern = l
+		lanterns.append(l)
+	po.lantern.cell = po.tile
+	po.lantern.position = Vector2.ZERO
+
+
+func _detach_lantern(po: PlacedObject) -> void:
+	if po.lantern != null:
+		lanterns.erase(po.lantern)
+		po.lantern = null
 
 
 ## The unlit lantern nearest to `from` that no lamplighter is heading for (or null). Only dusk and night: they go out at dawn.
@@ -526,11 +528,12 @@ func pick_unlit_lantern(from := Vector2.ZERO) -> Lantern:
 		return null
 	var options: Array[Lantern] = []
 	for l in lanterns:
-		if not l.lit and not l.targeted:
+		if not l.lit and not l.targeted and not (l.get_parent() as PlacedObject).lifted:
 			options.append(l)
 	var best: Lantern = null
 	for l in options:
-		if best == null or l.position.distance_squared_to(from) < best.position.distance_squared_to(from):
+		var lp := (l.get_parent() as PlacedObject).position
+		if best == null or lp.distance_squared_to(from) < (best.get_parent() as PlacedObject).position.distance_squared_to(from):
 			best = l
 	return best
 
@@ -1054,12 +1057,12 @@ func get_state() -> Dictionary:
 		weeds_state.append(p.get_state())
 	for cr in creatures:
 		ents.append({"s": cr.species.id, "c": [cr.cell.x, cr.cell.y]})
-	var decor := []
-	for d in decor_nodes:
-		decor.append({"k": d.kind, "c": [d.cell.x, d.cell.y], "v": d.variant})
-	var lanterns_state := []
-	for l in lanterns:
-		lanterns_state.append({"c": [l.cell.x, l.cell.y], "lit": l.lit})
+	var ground_state := {}  # type id -> [[x, y], ...]; plain grass is not listed
+	for gc in map.ground:
+		var gid := str(map.ground[gc])
+		if not ground_state.has(gid):
+			ground_state[gid] = []
+		ground_state[gid].append([gc.x, gc.y])
 	var trash_state := []
 	for tc in trash:
 		trash_state.append([tc.x, tc.y])
@@ -1073,8 +1076,7 @@ func get_state() -> Dictionary:
 		"creature_timer": _creature_timer,
 		"entities": ents,
 		"weeds": weeds_state,
-		"decor": decor,
-		"lanterns": lanterns_state,
+		"ground": ground_state,
 		"worksites": Worksites.get_state(),
 		"placed": placed.map(func(po: PlacedObject) -> Dictionary: return po.get_state()),
 		"combo_progress": combo_progress,
@@ -1093,24 +1095,31 @@ func set_state(d: Dictionary) -> void:
 	_spawn_timer = float(d.get("spawn_timer", 0.0))
 	_regrow_in = float(d.get("regrow_in", -1.0))
 	_creature_timer = float(d.get("creature_timer", 0.0))
-	for e in d.get("decor", []):
-		var cc: Array = e.get("c", [])
-		if cc.size() == 2:
-			var c := Vector2i(int(cc[0]), int(cc[1]))
-			var kind := str(e.get("k", "rock"))
-			if (kind == "rock" or kind == "flower") and is_land(c) and not map.occ.is_occupied(c) \
-					and not (Decor.is_blocking(kind) and (is_reserved(c) or map.keep_clear.has(c) or blocked.has(c))):
-				add_decor(kind, c, int(e.get("v", 0)))
-	for e in d.get("lanterns", []):
-		var lc: Array = e.get("c", [])
-		if lc.size() == 2:
-			var day := TimeSystem.period() == TimeSystem.Period.DAY or TimeSystem.period() == TimeSystem.Period.DAWN
-			add_lantern(Vector2i(int(lc[0]), int(lc[1])), bool(e.get("lit", false)) and not day)
+	var ground_saved: Dictionary = d.get("ground", {})
+	for gid in ground_saved:
+		if Content.ground_types.has(str(gid)):
+			for gp in ground_saved[gid]:
+				var gcell := Vector2i(int(gp[0]), int(gp[1]))
+				if map.is_land(gcell) and not map.occ.has_ground(gcell, Occupancy.F_FOOTPRINT) and not map.occ.has_ground(gcell, Occupancy.F_DOCK):
+					map.set_ground(gcell, str(gid))
+	# Rocks and flower patches no longer exist (they blocked buildings): an old save's "decor" list is simply ignored.
+	var day := TimeSystem.period() == TimeSystem.Period.DAY or TimeSystem.period() == TimeSystem.Period.DAWN
 	Worksites.set_state(d.get("worksites", {}))
 	for e in d.get("placed", []):
 		var pt: Array = e.get("t", [])
 		if pt.size() == 2 and Content.placeables.has(str(e.get("id", ""))):
-			restore_placed(str(e["id"]), Vector2i(int(pt[0]), int(pt[1])), int(e.get("o", 0)))
+			var po := restore_placed(str(e["id"]), Vector2i(int(pt[0]), int(pt[1])), int(e.get("o", 0)))
+			if po != null and int(e.get("lv", 0)) > 0:
+				po.restore_upgrade(int(e["lv"]), str(e.get("look", "")))
+			if po != null and po.lantern != null:
+				po.lantern.lit = bool(e.get("lit", false)) and not day
+	# Older saves have lamp posts of their own: they become workshop lanterns (removable and movable like any decoration).
+	for e in d.get("lanterns", []):
+		var lc: Array = e.get("c", [])
+		if lc.size() == 2:
+			var lpo := restore_placed("lantern", Vector2i(int(lc[0]), int(lc[1])), 0)
+			if lpo != null and lpo.lantern != null:
+				lpo.lantern.lit = bool(e.get("lit", false)) and not day
 	for e in d.get("entities", []):
 		var sp: SpeciesData = Content.species.get(str(e.get("s", "")))
 		var cc: Array = e.get("c", [])
@@ -1177,6 +1186,7 @@ func _draw() -> void:
 			continue
 		IslandPlaceholder.draw_piece(self, piece, p, c.x + c.y, c)
 
+	_draw_ground()
 	_draw_plot_placeholders(hx, hy)
 	Worksites.draw_plates(self)
 
@@ -1421,6 +1431,100 @@ func people_cells() -> Array:
 	return out
 
 
+# ------------------------------------------------------------------ houses (placeables with `beds`)
+
+## Is a placeable of this id on the island, or ordered from the workshop and not built yet? (`except`: the one being moved, which does not count.)
+## Placeables marked `"unique": true` can only exist once.
+func is_placed(id: String, except: PlacedObject = null) -> bool:
+	for po in placed:
+		if po.def_id == id and po != except:
+			return true
+	for j in Workshop.jobs:
+		if str(j.get("kind", "")) == "place" and str(j.get("id", "")) == id:
+			return true
+	return false
+
+
+## The houses (placeables with beds) that stand now, in a fixed order (by id): the order beds are given out in. One being moved is left out.
+func houses() -> Array[PlacedObject]:
+	var out: Array[PlacedObject] = []
+	for po in placed:
+		if not po.lifted and int(Content.placeables.get(po.def_id, {}).get("beds", 0)) > 0:
+			out.append(po)
+	out.sort_custom(func(a: PlacedObject, b: PlacedObject) -> bool: return a.def_id < b.def_id)
+	return out
+
+
+## How many residents the houses add to the cap (a house being moved still counts).
+func house_beds() -> int:
+	var n := 0
+	for po in placed:
+		n += maxi(0, int(Content.placeables.get(po.def_id, {}).get("beds", 0)))
+	return n
+
+
+## The cell in front of a house's door (its access tile tagged "door"), NO_CELL if it has none.
+func house_door(po: PlacedObject) -> Vector2i:
+	for a in Occupancy.access_cells(Content.placeable_def(po.def_id), po.tile, po.orientation):
+		if str(a["tag"]) == "door":
+			return a["cell"]
+	return IslandMap.NO_CELL
+
+
+# ------------------------------------------------------------------ ground (the Groundskeeper's tiles)
+
+## Why `c` cannot take the ground type `id` ("" = it can): not land, the main building or dock, no such type, or it already is that.
+func ground_problem(c: Vector2i, id: String) -> String:
+	if not Content.ground_types.has(id):
+		return "unknown_ground"
+	if not map.is_land(c):
+		return "sky"
+	if map.occ.has_ground(c, Occupancy.F_DOCK) or map.pier_platform.has(c):
+		return "dock"
+	if map.occ.has_ground(c, Occupancy.F_FOOTPRINT):
+		return "building"
+	if map.occ.has_ground(c, Occupancy.F_PLOT):
+		return "reserved_plot"
+	if map.ground_id(c) == ("" if id == "grass" else id):
+		return "already"
+	return ""
+
+
+## Lays ground type `id` on `cells`: every tile that can take it changes (weeds on ground that forbids them are pulled up) and each costs the type's
+## price (all or nothing: not enough money changes nothing). Returns {ok, reason, painted (tiles changed), cost}. `charge` false: no payment (loading, tests).
+func paint_ground(cells: Array, id: String, charge := true) -> Dictionary:
+	var todo: Array[Vector2i] = []
+	for c in cells:
+		if ground_problem(c, id) == "" and not todo.has(c):
+			todo.append(c)
+	var cost := todo.size() * int((Content.ground_types.get(id, {}) as Dictionary).get("cost", 0))
+	if charge and cost > 0 and not Economy.can_afford(cost):
+		return {"ok": false, "reason": "not_enough_money", "painted": 0, "cost": cost}
+	if charge and cost > 0:
+		Economy.spend(cost)
+	for c in todo:
+		map.set_ground(c, "" if id == "grass" else id)
+		if weeds.has(c) and map.ground_blocks_weeds(c):
+			remove_weed(weeds[c])
+	if not todo.is_empty():
+		queue_redraw()
+	return {"ok": not todo.is_empty(), "reason": "" if not todo.is_empty() else "nothing_to_do", "painted": todo.size(), "cost": cost if charge else 0}
+
+
+## Placeholder look of the paved tiles until there is ground art: a flat fill and a faint edge on the tile's top.
+func _draw_ground() -> void:
+	for c in map.ground:
+		var e: Dictionary = Content.ground_types.get(map.ground[c], {})
+		var col: Array = e.get("color", [0.5, 0.5, 0.5])
+		var poly := map.cell_polygon(c)
+		if poly.size() < 3:
+			continue
+		draw_colored_polygon(poly, Color(float(col[0]), float(col[1]), float(col[2])))
+		var closed := poly.duplicate()
+		closed.append(poly[0])
+		draw_polyline(closed, Color(0, 0, 0, 0.14), 1.0)
+
+
 ## Puts a placeable on the island (the caller validated with can_place_plus; the placement mode did): weeds underneath are removed, the
 ## occupancy layer, the access tags and the pathfinding grid are updated, the click-through shape is rebuilt, characters standing there
 ## step aside (residents first), a placeholder dust puff plays and the game is saved.
@@ -1473,6 +1577,7 @@ func _create_placed(id: String, def: Dictionary, tile: Vector2i, o: int, cells: 
 		Workshop.building = po
 	_entities.add_child(po)
 	placed.append(po)
+	_attach_lantern(po)
 	_occupy_placed(po, def)
 	Animals.refresh_layout()
 	hull_changed()
@@ -1485,7 +1590,7 @@ func _occupy_placed(po: PlacedObject, def: Dictionary) -> void:
 		map.occ.set_occupant(c, Occupancy.Occ.PLACED, po)
 		if def.get("blocks", true):
 			map.set_blocked(c, true)
-	const TAGS := {"stand": Occupancy.Tag.STAND, "serving": Occupancy.Tag.SERVING, "waiting": Occupancy.Tag.WAITING, "entrance": Occupancy.Tag.DELIVERY}
+	const TAGS := {"stand": Occupancy.Tag.STAND, "serving": Occupancy.Tag.SERVING, "waiting": Occupancy.Tag.WAITING, "entrance": Occupancy.Tag.DELIVERY, "door": Occupancy.Tag.HOUSE_DOOR}
 	for a in Occupancy.access_cells(def, po.tile, po.orientation):
 		if TAGS.has(str(a["tag"])):
 			map.occ.add_tag(a["cell"], TAGS[str(a["tag"])])
@@ -1497,7 +1602,7 @@ func _vacate_placed(po: PlacedObject, def: Dictionary) -> void:
 		if def.get("blocks", true):
 			map.set_blocked(c, false)
 	for a in Occupancy.access_cells(def, po.tile, po.orientation):
-		for t in [Occupancy.Tag.STAND, Occupancy.Tag.SERVING, Occupancy.Tag.WAITING, Occupancy.Tag.DELIVERY]:
+		for t in [Occupancy.Tag.STAND, Occupancy.Tag.SERVING, Occupancy.Tag.WAITING, Occupancy.Tag.DELIVERY, Occupancy.Tag.HOUSE_DOOR]:
 			map.occ.remove_tag(a["cell"], t)
 
 
@@ -1518,6 +1623,7 @@ func drop_placed(po: PlacedObject, tile: Vector2i, o: int) -> void:
 			remove_weed(weeds[c])
 	po.setup(map, po.def_id, tile, o, cells)
 	po.reset_layers()
+	_attach_lantern(po)
 	po.apply_season(Seasons.season)
 	po.visible = true
 	po.lifted = false
@@ -1552,6 +1658,7 @@ func remove_placed(po: PlacedObject) -> void:
 		Workshop.on_removed(po)
 	var def := Content.placeable_def(po.def_id)
 	_vacate_placed(po, def)
+	_detach_lantern(po)
 	placed.erase(po)
 	po.queue_free()
 	Animals.refresh_layout()

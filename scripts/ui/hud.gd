@@ -10,7 +10,8 @@ var terrarium: Terrarium
 
 var _root: Control
 var _dock: PanelContainer
-var _dock_top := 0.0  # where the dock wants to hang (just under the rock tip), HUD px
+var _grip: WindowGrip
+var _dock_top := 0.0 # where the dock wants to hang (just under the rock tip), HUD px
 var _clock: Label
 var _speed_btn: Button
 var _money_label: Label
@@ -190,6 +191,10 @@ func _build_dock() -> void:
 	_dock.resized.connect(_apply_dock_top)
 	_dock.add_theme_stylebox_override("panel", _panel_box())
 	_panels.append(_dock)
+	# The resize grip sits on the dock's bottom-right corner (inside the clickable shape, above the dock's contents).
+	_grip = WindowGrip.new()
+	_root.add_child(_grip)
+	_dock.item_rect_changed.connect(_place_grip)
 
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", 6)
@@ -266,13 +271,6 @@ func _build_dock() -> void:
 	weather_btn.pressed.connect(Settings.toggle_weather)
 	Settings.changed.connect(refresh_weather)
 	sys.add_child(weather_btn)
-	var scale_btn := Button.new()
-	scale_btn.tooltip_text = "Window size in whole-number multiples, so pixel art stays crisp"
-	var refresh_scale := func() -> void: scale_btn.text = "Window: %dx" % Settings.effective_scale()
-	refresh_scale.call()
-	scale_btn.pressed.connect(Settings.cycle_window_scale)
-	Settings.changed.connect(refresh_scale)
-	sys.add_child(scale_btn)
 	var journal_btn := Button.new()
 	journal_btn.text = "Journal (J)"
 	journal_btn.pressed.connect(func() -> void: _journal_panel.visible = not _journal_panel.visible)
@@ -623,6 +621,11 @@ func _on_outside_click() -> void:
 
 ## Hangs the dock under the rock tip, but never lower than the window allows: in a small window it moves up over the island
 ## rather than off the bottom (where its buttons, including the window-size one, could no longer be reached).
+func _place_grip() -> void:
+	if _grip != null and _dock != null:
+		_grip.position = (_dock.position + _dock.size - _grip.size - Vector2(3, 3)).round()
+
+
 func _apply_dock_top() -> void:
 	if _dock == null or _root == null or terrarium == null:
 		return

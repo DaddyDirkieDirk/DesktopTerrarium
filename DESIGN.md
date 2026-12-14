@@ -115,7 +115,7 @@ carries +3, deliver all now, morning/evening bus (morning with a candidate), jum
 
 One resource and one currency (`scripts/autoload/economy.gd`, `Economy`):
 - **Stock**: every unit any resident produces is the same unit (named by `Tuning.UNIT_NAME`). One number with a **cap** that comes from the
-  building stage (`storage_cap` in `home.json`: tent 20, cabin 40, fishing hut 60, cottage 80, workshop 80, lighthouse 120; hard maximum
+  building stage (`storage_cap` in `home.json`: tent 20, cabin 40, cottage 80, tower house 120; hard maximum
   `Tuning.STOCK_HARD_MAX` = 200). `add_stock` returns how many fitted. When the store fills, `store_full` fires and `jobs_paused()` turns on
   (resource jobs wait; service jobs never do); it turns off, with `space_available`, once the stock falls below `Tuning.STORE_RESUME_FRACTION`
   (90%) of the cap.
@@ -141,7 +141,7 @@ falls back to a plain block after 60 failed attempts, so an island can never be 
 - **Home plot** (north / back rim): a `HOME_PLOT_W` x `HOME_PLOT_D` (4x4) block of flat land plus an L-shaped border of walkable land: `HOME_ENTRANCE_ROWS` row(s) along the south-west (+y) face, where the shop window and its queue are, and `HOME_ENTRANCE_COLS` column(s) along the south-east (+x) face, for the door (a 5x5 block of cells in all). Reserved at the largest stage, so foliage, decorations and fishing spots stay away from it.
   The cells behind it are open sky, so the building stands flush on the rim. No cell may be a diagonal edge
   piece, and the island must stay one walkable piece with the building in place. Every stage of the home building uses this one
-  footprint and one shared canvas (`Home.canvas`, 64x64 by default, set in `content/building/home.json`).
+  footprint; the art is one sheet (`home.main`, 128x128 frames, pivot (32, 112)); its click and click-through area come from the sheet's opaque pixels (`Home.art_rect`).
 - **Dock** (south-west): a straight stretch of cliff (`PIER_W` land cells, open sky on the +y side) with a `PIER_W` x `PIER_D`
   platform over the sky. The platform cells are walkable (`IslandMap.pier_platform`) but not land. At least `PLOT_GAP` cells
   separate it from the home plot.
@@ -158,10 +158,10 @@ Later obstacles (plant pots, decorations) go through `IslandMap.can_block` and `
 `content/building/home.json` defines it; no code changes are needed to edit it (the file has a `_readme`). The `Home` autoload
 (`scripts/autoload/home.gd`) holds the state and the rules; `HomeBuilding` (`scripts/home_building.gd`) draws it; the book (`BookPanel`, `scripts/ui/book_panel.gd`, content in `content/ui/book.json`) is what opens when the building is clicked.
 
-- **Stages** form a graph: each stage lists `next` (what it can grow into, so the tree branches; the player picks one), `requires`
+- **Stages** form ONE line (tent, cabin, cottage, tower house): each stage lists `next` (the one after it), `requires`
   (counts the island must have: `weeds`, `creatures`, `residents`), `cost` (money, spent when construction starts),
-  `build_hours` and `layers`. `Home.start` pays and starts; `Home.can_start` checks everything.
-- **Upgrades cost money and have requirements** (all must hold, all shown in the home panel as [x]/[ ] lines; a disabled Build button's
+  `build_hours`, `looks` and `layers`. `Home.start(id, look)` pays and starts; `Home.can_start` checks everything. **Looks** are visual only: a stage lists two or more `{id, name, frame}` (frames of the sheet) and the player picks one in a window (`UpgradePicker`) when pressing Upgrade; the choice is saved (`Home.looks`) and changes no number. The sheet id (`sheet` in `home.json`) can later be pointed at another sheet with the same frame order (skins). Old saves' branch stages (fishing hut, workshop, lighthouse) become the B looks of cabin and cottage (`Home.LEGACY_STAGES`). Every upgradable building is meant to use this same flow: one Upgrade button with a price, the look window when there is a choice.
+- **Upgrades cost money and have requirements** (all must hold, all shown in the home panel as [x]/[ ] lines; a disabled Upgrade button's
   tooltip lists what is missing, `Home.blockers`): counts (`weeds`, `creatures`, `residents`), `hours_since_upgrade` (play time since the
   last construction finished, `Home.since_upgrade`) and `flags` (special flags set by events: `first_sale` on the first sale,
   `busy_shop` after `Tuning.BUSY_SHOP_UNITS` units sold; labels in the top-level `flags` of `home.json`; `Home.set_flag`). Flags,
@@ -201,7 +201,7 @@ and nothing runs while the game is closed (the first tick after launch only note
   meets (same keys as a stage's `requires`: weeds, creatures, residents, flags, hours_since_upgrade). The pick is weighted by the entry's
   `weight` (default 1), doubled when nobody on the island has their job yet, and uses a generator seeded by island seed + bus count
   (`Visits.bus_count`, saved; only morning buses count), so the same island gives the same offers.
-- **Resident cap**: each home stage has `resident_cap` (tent 2, cabin 4, fishing hut 4, cottage 6, workshop 6, lighthouse 6; never more than
+- **Resident cap**: each home stage has `resident_cap` (tent 2, cabin 4, cottage 6, tower house 8; houses add their beds; never more than
   `Tuning.MAX_RESIDENTS` = 8). Miso counts as one and cannot be asked to leave. When full, Invite asks who moves out (then a second
   confirmation); that person leaves at once.
 - **Declined or moved out**: that person is not offered again until `Tuning.CANDIDATE_RETURN_BUSES` (3) more mornings have come

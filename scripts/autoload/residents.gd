@@ -217,7 +217,47 @@ func is_building_resident(arch: String) -> bool:
 
 
 func is_full() -> bool:
-	return resident_count() >= Home.resident_cap()
+	return resident_count() >= resident_cap()
+
+
+## How many residents the island takes: the main building's places plus the beds of every house, never more than Tuning.MAX_RESIDENTS.
+func resident_cap() -> int:
+	var extra := terrarium.house_beds() if terrarium != null else 0
+	return mini(Home.resident_cap() + extra, Tuning.MAX_RESIDENTS)
+
+
+## The house this resident sleeps in (a PlacedObject with a door), or null: they sleep in the main building. Beds are given out in a fixed order:
+## residents in the order they moved in, houses by id, each house up to its `beds`. The answer only changes when residents or houses do.
+func house_for(p: Person) -> PlacedObject:
+	if terrarium == null:
+		return null
+	var free := {}  # house -> beds left
+	var houses: Array[PlacedObject] = []
+	for h in terrarium.houses():
+		if terrarium.house_door(h) != IslandMap.NO_CELL:
+			houses.append(h)
+			free[h] = int(Content.placeables[h.def_id].get("beds", 0))
+	for q in people():
+		if building_residents.has(q.archetype):
+			continue
+		var mine: PlacedObject = null
+		for h in houses:
+			if int(free[h]) > 0:
+				mine = h
+				break
+		if mine != null:
+			free[mine] = int(free[mine]) - 1
+		if q == p:
+			return mine
+	return null
+
+
+## Where this resident goes to bed: the cell in front of their house's door, or the main building's entrance (NO_CELL if neither exists).
+func bed_cell(p: Person) -> Vector2i:
+	var h := house_for(p)
+	if h != null:
+		return terrarium.house_door(h)
+	return terrarium.map.entrance if terrarium != null else IslandMap.NO_CELL
 
 
 ## Whether a pool entry may be offered now: not living here, not waiting at the door, not on cooldown, and

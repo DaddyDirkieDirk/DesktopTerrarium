@@ -10,6 +10,7 @@ var orientation := 0
 var mirrored := false  ## a building placed mirrored (orientation 1): the sprite and every layer flip around the anchor
 var lifted := false  ## taken up while it is being moved (Terrarium.lift_placed): hidden, not on the island for the moment
 var cells: Array[Vector2i] = []
+var lantern: Lantern = null  ## a "lantern" decoration carries its lamp here (see Terrarium._attach_lantern)
 
 static var _atlases := {}  # atlas path -> Texture2D (loaded once, shared by every object and the ghost)
 
@@ -63,8 +64,71 @@ func canvas_rect() -> Rect2:
 
 
 func get_state() -> Dictionary:
-	return {"id": def_id, "t": [tile.x, tile.y], "o": orientation}
+	var st := {"id": def_id, "t": [tile.x, tile.y], "o": orientation}
+	if lantern != null:
+		st["lit"] = lantern.lit
+	if level > 0:
+		st["lv"] = level
+		st["look"] = look
+	return st
 
+
+
+# ------------------------------------------------------------------ upgrades (looks only)
+
+var level := 0  ## upgrades bought (0 = the default frame); what a level unlocks is decided elsewhere, the look is only a frame of the sheet
+var look := ""  ## the look id chosen at the last upgrade ("a", "b" ...)
+
+
+## The placeable's `upgrades` block ({frame, columns, levels: [{name, cost, looks: [{id, name, frame}]}]}), or {} when it cannot be upgraded.
+func upgrade_data() -> Dictionary:
+	return Content.placeables.get(def_id, {}).get("upgrades", {})
+
+
+## The next level's data ({} at the top).
+func next_upgrade() -> Dictionary:
+	var lv: Array = upgrade_data().get("levels", [])
+	return lv[level] if level < lv.size() else {}
+
+
+## Rectangle of sheet frame `i` (frames run left to right, then down).
+func frame_rect(i: int) -> Rect2:
+	var u := upgrade_data()
+	var f: Array = u.get("frame", [region_rect.size.x, region_rect.size.y])
+	var cols := maxi(1, int(u.get("columns", 1)))
+	return Rect2(float(f[0]) * (i % cols), float(f[1]) * (i / cols), float(f[0]), float(f[1]))
+
+
+## Buys level `level + 1` with look `look_id` (no payment here) and shows its frame. False when there is nothing to buy or the look is unknown.
+func apply_upgrade(look_id: String) -> bool:
+	var nx := next_upgrade()
+	if nx.is_empty():
+		return false
+	for l in nx.get("looks", []):
+		if str(l["id"]) == look_id:
+			level += 1
+			look = look_id
+			region_rect = frame_rect(int(l["frame"]))
+			return true
+	return false
+
+
+## Puts a saved level and look back (no payment); a stale look falls back to the level's first one.
+func restore_upgrade(lv: int, look_id: String) -> void:
+	var lvls: Array = upgrade_data().get("levels", [])
+	lv = clampi(lv, 0, lvls.size())
+	if lv == 0:
+		return
+	var looks: Array = lvls[lv - 1].get("looks", [])
+	if looks.is_empty():
+		return
+	var pick: Dictionary = looks[0]
+	for l in looks:
+		if str(l["id"]) == look_id:
+			pick = l
+	level = lv
+	look = str(pick["id"])
+	region_rect = frame_rect(int(pick["frame"]))
 
 ## After a move (a mirror state may have changed): drops every layer sprite so they are made again, positioned and flipped for the new state.
 func reset_layers() -> void:

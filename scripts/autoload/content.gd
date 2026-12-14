@@ -26,6 +26,30 @@ func _ready() -> void:
 			combinations.append(c)
 	load_weed_types()
 	load_placeables()
+	load_ground()
+
+
+const GROUND_PATH := "res://content/world/ground.json"
+## Ground type id -> its JSON entry (content/world/ground.json), in file order. "grass" is the default every tile starts as (and is how a tile is put back).
+var ground_types := {}
+
+
+func load_ground(path := GROUND_PATH) -> void:
+	ground_types.clear()
+	var json := JSON.new()
+	if not FileAccess.file_exists(path) or json.parse(FileAccess.get_file_as_string(path)) != OK or not json.data is Dictionary:
+		push_warning("Content: %s missing or not valid JSON; the ground cannot be changed." % path)
+		return
+	var g: Dictionary = json.data.get("ground", {})
+	for id in g:
+		var e: Dictionary = (g[id] as Dictionary).duplicate(true)
+		e["id"] = str(id)
+		ground_types[str(id)] = e
+
+
+## How costly a tile of this ground is to cross (1.0 = grass; "" is grass).
+func ground_walk_cost(id: String) -> float:
+	return clampf(float((ground_types.get(id, {}) as Dictionary).get("walk", 1.0)), 0.1, 4.0)
 
 
 const PLACEABLES_PATH := "res://content/placeables/placeables.json"
@@ -60,7 +84,7 @@ func placeable_def(id: String) -> Dictionary:
 	for o in e.get("orientations", [0]):
 		orient.append(int(o))
 	return Occupancy.def(id, Occupancy.Occ.PLACED, Vector2i(int(f[0]), int(f[1])),
-		{"orientations": orient, "mirror": str(e.get("category", "")) == "building", "blocks": bool(e.get("blocks", true)), "access": access, "displaces_weeds": true})
+		{"orientations": orient, "mirror": str(e.get("category", "")) == "building", "blocks": bool(e.get("blocks", true)), "access": access, "displaces_weeds": true, "placement": str(e.get("placement", "land"))})
 
 
 func load_weed_types(path := WEED_PATH) -> void:

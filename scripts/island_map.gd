@@ -10,6 +10,7 @@ extends RefCounted
 const G := Tuning.GRID
 const TILE := Tuning.TILE
 const NO_CELL := Vector2i(-1, -1)
+const INTERIOR_MARGIN := 2  ## a placement "interior" building keeps this many tiles between itself and the open sky
 const DIRS4: Array[Vector2i] = [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
 ## Offsets (island px) around a walker that must also be walkable when smoothing a path.
 ## ---- Diagonal (45-degree) pieces: derived from the mask, never stored.
@@ -47,6 +48,10 @@ var blocked := {}
 ## (fishing, serving, waiting, door, delivery, bus stop, dock approach, activity, stand) and at most one
 ## occupant (weed, decoration, crop, worksite object, lantern). See Occupancy.
 var occ := Occupancy.new()
+## GROUND layer: Vector2i -> ground type id (content/world/ground.json). A cell that is not in here is plain grass.
+## It is not an occupant: anything can still be placed on a paved tile; only what the type forbids (weeds) and
+## how fast walkers cross it (the type's `walk` cost) change. Set with set_ground().
+var ground := {}
 ## Structure cells that are also blocked (the home building's footprint).
 var structure_cells := {}
 ## Land cells in a one-cell ring around the plots: never get obstacles (rocks), so there is always
@@ -114,6 +119,7 @@ func setup(new_mask: PackedByteArray, seed_value: int) -> void:
 	mask = new_mask
 	_nav = null  # rebuilt below, after the structures are known (the dock platform is walkable)
 	blocked.clear()
+	ground.clear()
 	occ.clear_ground()
 	occ.clear_all_tags()
 	land_cells.clear()
@@ -162,6 +168,55 @@ func set_blocked(c: Vector2i, on: bool) -> void:
 	if _nav != null and is_floor(c):
 		_nav.set_point_solid(c, on)
 	_walkable_dirty = true
+
+
+## The ground type of a cell ("" = plain grass).
+func ground_id(c: Vector2i) -> String:
+	return str(ground.get(c, ""))
+
+
+## Sets the ground type of a land cell ("" = back to grass). Walkers prefer cheap ground (the type's `walk` cost, 1.0 = grass).
+func set_ground(c: Vector2i, id: String) -> void:
+	if id == "" or not Content.ground_types.has(id):
+		ground.erase(c)
+	else:
+		ground[c] = id
+	if _nav != null and is_floor(c):
+		_nav.set_point_weight_scale(c, Content.ground_walk_cost(ground_id(c)))
+
+
+func clear_ground() -> void:
+	for c in ground.keys():
+		set_ground(c, "")
+	ground.clear()
+
+
+## True if the ground of this cell forbids weeds (paving).
+func ground_blocks_weeds(c: Vector2i) -> bool:
+	var id := ground_id(c)
+	return id != "" and not bool((Content.ground_types.get(id, {}) as Dictionary).get("weeds", true))
+
+
+## The `placement` rule of a definition: "land" (any land, the default), "edge" (a footprint tile touches the open sky) or
+## "interior" (every footprint tile is at least INTERIOR_MARGIN tiles from it). "" if satisfied.
+func _placement_problem(cells: Array[Vector2i], def: Dictionary) -> String:
+	var rule := str(def.get("placement", "land"))
+	if rule == "land":
+		return ""
+	if rule == "edge":
+		for c in cells:
+			for d in DIRS4:
+				if not is_land(c + d) and not pier_platform.has(c + d):
+					return ""
+		return "needs_edge"
+	if rule == "interior":
+		var m := INTERIOR_MARGIN
+		for c in cells:
+			for dx in range(-m, m + 1):
+				for dy in range(-m, m + 1):
+					if not is_land(c + Vector2i(dx, dy)):
+						return "too_near_edge"
+	return ""
 
 
 func clear_blocked() -> void:
@@ -414,6 +469,9 @@ func _build_nav() -> void:
 	for y in G:
 		for x in G:
 			_nav.set_point_solid(Vector2i(x, y), not is_walkable(Vector2i(x, y)))
+	for c in ground:
+		if is_floor(c):
+			_nav.set_point_weight_scale(c, Content.ground_walk_cost(ground_id(c)))
 	_walkable_dirty = true
 
 
@@ -573,6 +631,9 @@ func can_place(def: Dictionary, tile: Vector2i, orientation := 0) -> Dictionary:
 		var why := _tile_problem(c, def)
 		if why != "":
 			return _no(why, cells)
+	var rule := _placement_problem(cells, def)
+	if rule != "":
+		return _no(rule, cells)
 	var stand := NO_CELL
 	var stands := Occupancy.stand_cells(def, tile, orientation)
 	if not stands.is_empty():
@@ -691,6 +752,8 @@ func _tile_problem(c: Vector2i, def: Dictionary) -> String:
 		return "claimed"
 	if blocked.has(c):
 		return "blocked"
+	if def.get("occ", -1) == Occupancy.Occ.WEED and ground_blocks_weeds(c):
+		return "paved"
 	return ""
 
 
@@ -839,14 +902,13 @@ func _compute_hull() -> void:
 		pts.append(p + Vector2(0, hy) + band)
 		front_y = maxf(front_y, p.y + hy)
 	if home_cell != NO_CELL:
-		# The building: its canvas stands on the bottom of the footprint (the sort line) and grows up.
+		# The building: where its art actually is (see Home.art_rect), relative to the middle of its footprint.
 		var hc := corner(IslandPlots.home_centre(home_cell).x, IslandPlots.home_centre(home_cell).y)
-		var sort_y := hc.y + float(IslandPlots.HOME_W + IslandPlots.HOME_D) * TILE.y * 0.25
-		var half_w := Home.canvas.x * 0.5
-		pts.append(Vector2(hc.x - half_w, sort_y - Home.canvas.y))
-		pts.append(Vector2(hc.x + half_w, sort_y - Home.canvas.y))
-		pts.append(Vector2(hc.x - half_w, sort_y))
-		pts.append(Vector2(hc.x + half_w, sort_y))
+		var ar := Home.art_rect()
+		pts.append(hc + ar.position)
+		pts.append(hc + Vector2(ar.end.x, ar.position.y))
+		pts.append(hc + Vector2(ar.position.x, ar.end.y))
+		pts.append(hc + ar.end)
 	for c in pier_platform:
 		# The platform, its plank edge, and the posts and railing above it.
 		var p := cell_to_pos(c)

@@ -41,7 +41,7 @@ func _pivot() -> Vector2:
 
 
 func canvas_rect() -> Rect2:
-	return Rect2(Vector2(-Home.canvas.x * 0.5, Home.foot_below() - Home.canvas.y), Home.canvas)
+	return Home.art_rect()  # the art's opaque pixels (or the placeholder canvas), relative to the building
 
 
 func hit_test(local_pos: Vector2) -> bool:
@@ -139,8 +139,8 @@ func _draw() -> void:
 		if not _shown(l):
 			continue
 		var id := str(l.get("id", "body"))
-		var sheet_id := "home." + Home.stage + ("" if id == "body" else "." + id)
-		var f := _frame_of(l)
+		var sheet_id := Home.sheet_id if id == "body" else "home." + Home.stage + "." + id
+		var f := Home.look_frame() if id == "body" else _frame_of(l)  # the body shows the look picked when this stage was built
 		if Art.sheet(sheet_id) != null:
 			Art.draw_variant(self, sheet_id, f, pv)
 		else:

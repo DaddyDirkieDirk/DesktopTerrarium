@@ -3,7 +3,7 @@ extends Node2D
 ## The upright body of a worksite object (the beehive box, the mushroom log): its own node so it sorts with the characters
 ## walking around it. It redraws only when the worksite calls `refresh()` (the state changed), never per frame. An animated
 ## overlay (the bees) is a child: WorksiteOverlay.
-## - Beehive: frame 0 of the def's `art.body` sheet is the normal look, frame 1 shows that it is ready (honey to collect).
+## - Beehive: frame 0 of the def's `art.body` sheet is the normal look, frame `art.ready_frame` (default 1; the beehive box uses 2) shows that it is ready (honey to collect).
 ## - Mushroom log (behaviour 'mushrooms'): `art.body` is a list of sheets, one per orientation (no art is rotated in code), and
 ##   `art.stages` is a sheet with one frame per growth stage, drawn on every log tile. The wind shader is not used.
 ## The node stands at the middle of the footprint.
@@ -30,7 +30,7 @@ func _look_key() -> String:
 			k += "%d," % int(float(c["g"]))
 		return k
 	if ws.behaviour() == "coop":
-		return "%d,%d" % [ws.coop_look(), ws.egg_level()]
+		return "%d" % ws.coop_look()
 	return "1" if ws.is_ready() else "0"
 
 
@@ -55,7 +55,7 @@ func _draw() -> void:
 		return
 	var id := str(ws.def.get("art", {}).get("body", ""))
 	if id != "" and Art.sheet(id) != null:
-		Art.draw(self, id, 1 if _key == "1" else 0)
+		Art.draw(self, id, int(ws.def.get("art", {}).get("ready_frame", 1)) if _key == "1" else 0)
 		return
 	# Placeholder box: wood, a roof, an entrance slit, honey when ready.
 	var k := Tuning.TILE_SCALE
@@ -67,26 +67,18 @@ func _draw() -> void:
 		draw_circle(Vector2(0, -16), 3.0 * k, Color(1.0, 0.9, 0.4, 0.4))
 
 
-## The coop: frame 0 NIGHT (door closed), 1 DAY_EMPTY, 2 DAY_EGGS_READY of the `art.body` sheet, then the optional egg overlay
-## (`art.eggs`: one frame per level, drawn at `egg_offset`) while eggs wait. Without art a small hut is drawn in code.
+## The coop: one frame of the `art.body` sheet per look (`art.frames`: night = door closed, day_empty = door open, eggs_ready = eggs wait, which is
+## the only sign of eggs: there is no egg overlay). Without art a small hut is drawn in code.
 func _draw_coop() -> void:
 	var look := ws.coop_look()
-	var level := ws.egg_level()
 	var art: Dictionary = ws.def.get("art", {})
 	var body_id := str(art.get("body", ""))
 	if body_id != "" and Art.sheet(body_id) != null:
-		Art.draw(self, body_id, look)
+		var names := ["night", "day_empty", "eggs_ready"]
+		var frames: Dictionary = art.get("frames", {})
+		Art.draw(self, body_id, int(frames.get(names[look], look)))
 	else:
 		_placeholder_coop(look)
-	if look != Worksite.CoopLook.NIGHT and level > 0:
-		var off: Array = ws.def.get("egg_offset", [0, 10])
-		var at := Vector2(float(off[0]), float(off[1]))
-		var eggs_id := str(art.get("eggs", ""))
-		if eggs_id != "" and Art.sheet(eggs_id) != null:
-			Art.draw(self, eggs_id, level - 1, at)
-		else:
-			for i in level * 2:
-				draw_rect(Rect2(at + Vector2(-5 + (i % 4) * 3, -3 - (i / 4) * 2), Vector2(2, 2)), Color(0.98, 0.95, 0.85))
 
 
 func _placeholder_coop(look: int) -> void:

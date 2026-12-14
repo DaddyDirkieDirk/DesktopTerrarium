@@ -399,13 +399,6 @@ func coop_look() -> int:
 	return CoopLook.DAY_EGGS_READY if eggs() > 0 else CoopLook.DAY_EMPTY
 
 
-## Which egg overlay level (1..3, 0 = none) to show: a third of the maximum per level.
-func egg_level() -> int:
-	if eggs() <= 0:
-		return 0
-	return clampi(ceili(float(eggs()) / maxf(1.0, float(max_eggs())) * 3.0), 1, 3)
-
-
 func _coop_task() -> Dictionary:
 	if eggs() <= 0:
 		return {}
@@ -437,6 +430,11 @@ func daily_units() -> int:
 ## walkable plot are drawn in front of it). Real art wins: sheet art.base[orientation], pivot at the footprint centre.
 func draw_plate(ci: CanvasItem, map: IslandMap) -> void:
 	if layer() != "ground":
+		return
+	var tile_id := str(def.get("art", {}).get("tile", ""))
+	if tile_id != "" and Art.sheet(tile_id) != null:  # one bare-plot frame per tile
+		for c in cells:
+			Art.draw(ci, tile_id, 0, map.anchor(c))
 		return
 	var bases: Array = def.get("art", {}).get("base", [])
 	var sheet_id := str(bases[orientation]) if orientation < bases.size() else ""

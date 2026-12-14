@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bf3lc473x67u0"
-path="res://.godot/imported/coop_eggs.png-09b21fd643ba02dd9e60d33c1e31bac2.ctex"
+uid="uid://cns5tsuvaq118"
+path="res://.godot/imported/spr_chickencoop.png-2a56352cf473065335fe681b2b79fe99.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://art/worksites/coop_eggs.png"
-dest_files=["res://.godot/imported/coop_eggs.png-09b21fd643ba02dd9e60d33c1e31bac2.ctex"]
+source_file="res://art/worksites/spr_chickencoop.png"
+dest_files=["res://.godot/imported/spr_chickencoop.png-2a56352cf473065335fe681b2b79fe99.ctex"]
 
 [params]
 

@@ -36,7 +36,13 @@ func _draw() -> void:
 	if _key <= 0:
 		return
 	var stage := _key - 1
-	var sheet_id := str(ws.def.get("art", {}).get("crop", ""))
+	var art: Dictionary = ws.def.get("art", {})
+	var tile_id := str(art.get("tile", ""))
+	if tile_id != "" and Art.sheet(tile_id) != null:
+		if stage > 0:  # the seed stage is the bare plot (frame 0), which the ground plate already shows
+			Art.draw(self, tile_id, mini(stage, 3))
+		return
+	var sheet_id := str(art.get("crop", ""))
 	if sheet_id != "" and Art.sheet(sheet_id) != null:
 		Art.draw(self, sheet_id, stage)
 		return

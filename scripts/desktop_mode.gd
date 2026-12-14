@@ -115,6 +115,10 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		_update_passthrough()
 	elif k != null and k.pressed and not k.echo and k.keycode == KEY_F7:
 		toggle_mask_debug()
+	elif k != null and k.pressed and k.ctrl_pressed and k.keycode in [KEY_EQUAL, KEY_PLUS, KEY_KP_ADD]:
+		Settings.step_window_scale(1)  # Ctrl +: one step bigger
+	elif k != null and k.pressed and k.ctrl_pressed and k.keycode in [KEY_MINUS, KEY_KP_SUBTRACT]:
+		Settings.step_window_scale(-1)  # Ctrl -: one step smaller
 
 
 ## Only runs while dragging the window.
@@ -257,6 +261,11 @@ func _input(event: InputEvent) -> void:
 		return
 	var mb := event as InputEventMouseButton
 	if mb == null or not mb.pressed:
+		return
+	# Ctrl + wheel: the window one whole-number step bigger or smaller.
+	if mb.ctrl_pressed and (mb.button_index == MOUSE_BUTTON_WHEEL_UP or mb.button_index == MOUSE_BUTTON_WHEEL_DOWN):
+		Settings.step_window_scale(1 if mb.button_index == MOUSE_BUTTON_WHEEL_UP else -1)
+		get_viewport().set_input_as_handled()
 		return
 	var grab := mb.button_index == MOUSE_BUTTON_RIGHT or mb.button_index == MOUSE_BUTTON_MIDDLE \
 		or (mb.button_index == MOUSE_BUTTON_LEFT and mb.alt_pressed)

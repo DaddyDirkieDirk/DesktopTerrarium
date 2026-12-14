@@ -194,6 +194,8 @@ func validity(t := tile, o := orientation, fresh := false) -> Dictionary:
 		return _cache[key]
 	_hover_calls += 1
 	var r := terrarium.map.can_place_plus(def, t, o, terrarium.people_cells())
+	if r["ok"] and not is_worksite and bool(entry.get("unique", false)) and terrarium.is_placed(def_id, move_target):
+		r = {"ok": false, "reason": "already_built", "cells": r["cells"], "stand": r["stand"]}  # a unique building (one of each house) exists already
 	if r["ok"] and not free and int(entry.get("cost", 0)) > 0 and not Economy.can_afford(int(entry.get("cost", 0))):
 		r = {"ok": false, "reason": "not_enough_money", "cells": r["cells"], "stand": r["stand"]}
 	_cache[key] = r
@@ -312,6 +314,14 @@ static func reason_text(reason: String) -> String:
 			return "Its access tile is blocked"
 		"no_room_to_step":
 			return "Nobody could step aside"
+		"already_built":
+			return "Only one of these can be built"
+		"needs_edge":
+			return "Must stand at the cliff edge"
+		"too_near_edge":
+			return "Too close to the cliff edge"
+		"paved":
+			return "Nothing grows on paving"
 		"not_enough_money":
 			return "Not enough money"
 	return reason

@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cwhtilmlj4pqr"
-path="res://.godot/imported/beehive.png-d40376b81d17ecef12bd5f1b2a360449.ctex"
+uid="uid://b23bqs7f7wmbv"
+path="res://.godot/imported/spr_mainbuilding.png-70b7992d4c420483790a5762966df708.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://art/worksites/beehive.png"
-dest_files=["res://.godot/imported/beehive.png-d40376b81d17ecef12bd5f1b2a360449.ctex"]
+source_file="res://art/buildings/spr_mainbuilding.png"
+dest_files=["res://.godot/imported/spr_mainbuilding.png-70b7992d4c420483790a5762966df708.ctex"]
 
 [params]
 

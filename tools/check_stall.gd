@@ -45,6 +45,8 @@ func _ready() -> void:
 	print("with_stall done")
 	await _sale()
 	print("sale done")
+	await _stays_while_visitors()
+	print("stays done")
 	await _closed_states()
 	print("closed done")
 	await _sleep()
@@ -101,6 +103,29 @@ func _sale() -> void:
 	_expect(Kiosk.stock < s or Kiosk.stock > 0, "the shelf gave the units")
 	_expect(Kiosk.earned_today_value() > 0, "earnings today recorded")
 	_expect(Home.flag("first_sale") if Home.has_method("flag") else true, "first sale flag")
+
+
+## Dirk stays behind his stall while visitors are on the island: a shift that ends carries on, and a keeper who was off wandering goes back.
+func _stays_while_visitors() -> void:
+	_clear_visitors()
+	_expect(not Kiosk.visitors_present(), "no visitors: none present")
+	var d := Kiosk.keeper
+	# Off duty and wandering: a visitor arriving sends him back to the post.
+	d._leave_post()
+	d._start_activity(d._pick_activity(), false)
+	_expect(not Kiosk.at_post, "Dirk is away from his post")
+	Visits.debug_spawn_visitor()
+	_expect(Kiosk.visitors_present(), "a visitor is present")
+	_expect(await _until(func() -> bool: return Kiosk.at_post), "a visitor arrives: Dirk walks back to the stall")
+	# His shift runs out while the visitor is still there: he stays.
+	d._end_shift(30.0)
+	_expect(Kiosk.at_post, "shift ended with a visitor about: Dirk stays at the post")
+	_clear_visitors()
+	_expect(not Kiosk.visitors_present(), "visitors gone: none present")
+	d._end_shift(30.0)
+	_expect(not Kiosk.at_post, "no visitors: the shift ends as usual")
+	d.start_shift_now()
+	await _until(func() -> bool: return Kiosk.at_post)
 
 
 func _closed_states() -> void:
@@ -168,3 +193,10 @@ func _removal() -> void:
 		if Residents.is_building_resident(p.archetype):
 			keepers += 1
 	_expect(keepers == 0, "no keeper left on the island")
+
+
+## Removes the visitors only (debug_clear_people would remove the keeper too).
+func _clear_visitors() -> void:
+	for v in Visits.visitors.duplicate():
+		Visits.visitors.erase(v)
+		v.queue_free()

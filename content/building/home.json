@@ -1,6 +1,7 @@
 {
-	"_readme": "The home building. Resident cap (resident_cap): how many residents the stage houses, the cat included (at most Tuning.MAX_RESIDENTS). Requirements (requires): weeds, creatures, residents (counts), hours_since_upgrade (play hours since the last upgrade finished), flags (a list of special flags set by events, described under the top-level flags). Perks: storage_cap (how many units the store holds) and carry_bonus (added to every resident's carry capacity), both for as long as that stage stands, so two branches can differ in cost and perk. layout (here and, optionally, per stage) says where the working tiles are, as [dx, dy] cell offsets from the plot corner (smallest x and y): door = a footprint cell on the south-east (+x) wall, so dx must be 3; delivery = where residents hand in goods (and the stall keeper fetches stock), in front of the door, dx 4. There is NO counter window any more: selling happens at the market stall (content/placeables/placeables.json). Visitors never go inside. Layers: body, windows, smoke, beam and others. Per stage: cost is MONEY, storage_cap is how many units the store holds (never above Tuning.STOCK_HARD_MAX). Every stage shares one 4x4-tile footprint (16 px tiles) and one canvas. 'canvas' is [width, height] in px: width should stay 64 (4 tiles of 16 px); height may be raised (power of two: 64, 128) if the art is taller. Pivot = (width/2, height-16), sort line = bottom of the canvas. Change a number here and everything follows; no code changes.",
-	"canvas": [64, 64],
+	"_readme": "The main building: ONE straight line of upgrades (no branches). Every upgradable building will use this same flow: an Upgrade button with a price, and, when a level has several looks, a window that lets the player pick one before it is paid for. LOOKS ARE VISUAL ONLY: all looks of a level have the same stats. Per stage (in order, each stage's `next` is the one after it): name, description, cost (MONEY), build_hours (REAL play hours), requires, perks (storage_cap = how many units the store holds, never above Tuning.STOCK_HARD_MAX; carry_bonus = added to every resident's carry capacity; resident_cap = how many residents it houses, the cat included, at most Tuning.MAX_RESIDENTS), looks (a list of {id, name, frame}: `frame` is the frame of the building's sheet to draw; the first look is the default and is used when there is only one), layers (what is drawn on top of the body: windows, smoke, beam ... each may come with its own art sheet 'home.<stage>.<layer>'; none yet). Requirements (requires): weeds, creatures, residents (counts), hours_since_upgrade (play hours since the last upgrade finished), flags (special flags set by events, described under the top-level flags). SHEET: `sheet` is the art sheet the body is drawn from (declared in art/sprites_custom.json). Today it is one file with every look of every level in it (home.main: 128x128 frames, 4 per row: frame 0 start, frames 1-3 the A looks of upgrades 1-3, frames 5-7 the B looks), so a future 'skin' only has to point `sheet` at another sheet with the same frame order. layout (here and, optionally, per stage) says where the working tiles are, as [dx, dy] cell offsets from the plot corner (smallest x and y): door = a footprint cell on the south-east (+x) wall, so dx must be 3; delivery = where residents hand in goods (and the stall keeper fetches stock), in front of the door, dx 4. There is NO counter window: selling happens at the market stall (content/placeables/placeables.json). Visitors never go inside. Every stage shares one 4x4-tile footprint (16 px tiles). 'canvas' is [width, height] in px of the CODE-DRAWN placeholder only (used while a sheet has no art); with art, the building's click and click-through area come from the opaque pixels of its sheet. The sheet's pivot (x 32, y 112) is the footprint's middle: the building's feet are 16 px below it.",
+	"sheet": "home.main",
+	"canvas": [128, 128],
 	"flags": {"first_sale": "Make a first sale at the market stall", "busy_shop": "Sell 20 units in total"},
 	"layout": {"door": [3, 2], "delivery": [4, 2]},
 	"start": "tent",
@@ -11,10 +12,9 @@
 			"storage_cap": 20,
 			"carry_bonus": 0,
 			"resident_cap": 2,
-			"next": ["cabin", "fishing_hut"],
-			"layers": [
-				{"id": "body"},
-			]
+			"next": ["cabin"],
+			"looks": [{"id": "a", "name": "Tent", "frame": 0}],
+			"layers": [{"id": "body"}]
 		},
 		"cabin": {
 			"name": "Wooden cabin",
@@ -25,73 +25,35 @@
 			"carry_bonus": 1,
 			"resident_cap": 4,
 			"build_hours": 0.25,
-			"next": ["cottage", "workshop"],
-			"layers": [
-				{"id": "body"},
-				{"id": "windows", "when": "lit"}
-			]
-		},
-		"fishing_hut": {
-			"name": "Fishing hut",
-			"description": "Nets on the wall, a lantern on the porch. Smells of fish.",
-			"requires": {"residents": 2},
-			"cost": 40,
-			"storage_cap": 60,
-			"carry_bonus": 1,
-			"resident_cap": 4,
-			"build_hours": 0.25,
-			"next": ["lighthouse"],
-			"layers": [
-				{"id": "body"},
-				{"id": "windows", "when": "lit"}
-			]
+			"next": ["cottage"],
+			"looks": [{"id": "a", "name": "Blue walls", "frame": 1}, {"id": "b", "name": "Green walls", "frame": 5}],
+			"layers": [{"id": "body"}]
 		},
 		"cottage": {
 			"name": "Garden cottage",
-			"description": "Climbing vines, a window box and a smoking chimney.",
+			"description": "A second floor, a flat for the roof and room for more.",
 			"requires": {"weeds": 8, "creatures": 2, "residents": 3, "hours_since_upgrade": 0.25},
 			"cost": 150,
 			"storage_cap": 80,
 			"carry_bonus": 2,
 			"resident_cap": 6,
 			"build_hours": 0.5,
-			"next": [],
-			"layers": [
-				{"id": "body"},
-				{"id": "windows", "when": "lit"},
-				{"id": "smoke", "animated": true, "fps": 3}
-			]
+			"next": ["tower"],
+			"looks": [{"id": "a", "name": "Red roof", "frame": 2}, {"id": "b", "name": "Purple walls", "frame": 6}],
+			"layers": [{"id": "body"}]
 		},
-		"workshop": {
-			"name": "Workshop",
-			"description": "A bench, a forge and a lot of half-finished ideas.",
-			"requires": {"weeds": 8, "residents": 3, "hours_since_upgrade": 0.25},
-			"cost": 180,
-			"storage_cap": 70,
-			"carry_bonus": 4,
-			"resident_cap": 6,
-			"build_hours": 0.5,
-			"next": [],
-			"layers": [
-				{"id": "body"},
-				{"id": "windows", "when": "lit"},
-				{"id": "smoke", "animated": true, "fps": 3}
-			]
-		},
-		"lighthouse": {
-			"name": "Lighthouse",
-			"description": "A tall white tower. Its light sweeps the clouds all night.",
-			"requires": {"residents": 4, "flags": ["busy_shop"], "hours_since_upgrade": 0.5},
-			"cost": 200,
+		"tower": {
+			"name": "Tower house",
+			"description": "Three storeys of stacked rooms. You can see everything from the top.",
+			"requires": {"residents": 5, "flags": ["busy_shop"], "hours_since_upgrade": 0.5},
+			"cost": 300,
 			"storage_cap": 120,
-			"carry_bonus": 2,
-			"resident_cap": 6,
+			"carry_bonus": 3,
+			"resident_cap": 8,
 			"build_hours": 1.0,
 			"next": [],
-			"layers": [
-				{"id": "body"},
-				{"id": "beam", "when": "night", "animated": true, "fps": 2}
-			]
+			"looks": [{"id": "a", "name": "Red walls", "frame": 3}, {"id": "b", "name": "Blue walls", "frame": 7}],
+			"layers": [{"id": "body"}]
 		}
 	}
 }
