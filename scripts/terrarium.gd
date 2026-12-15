@@ -21,6 +21,7 @@ signal building_clicked(id: String)
 var ui_outside_click := Callable()
 var _home_hover := false
 var _stall_hover := false
+var _workshop_hover := false
 ## The shop window was clicked: the HUD shows the stock readout.
 
 const GRID := Tuning.GRID
@@ -1415,6 +1416,11 @@ func _update_home_hover() -> void:
 		_stall_hover = st
 		if Kiosk.stall != null:
 			Kiosk.stall.modulate = Color(1.2, 1.2, 1.2) if st else Color.WHITE
+	var ws := held == null and _workshop_hit() and not _over_ui(get_viewport().get_mouse_position())
+	if ws != _workshop_hover:
+		_workshop_hover = ws
+		if Workshop.exists():
+			Workshop.building.modulate = Color(1.2, 1.2, 1.2) if ws else Color.WHITE
 
 
 # ---------------------------------------------------------------- placed objects
