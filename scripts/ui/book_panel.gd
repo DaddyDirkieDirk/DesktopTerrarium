@@ -971,6 +971,8 @@ func _on_upgrade_placed(po: PlacedObject) -> void:
 func _buy_placed_upgrade(po: PlacedObject, look_id: String, cost: int) -> void:
 	if Economy.spend(cost):
 		po.apply_upgrade(look_id)
+		if terrarium != null:
+			terrarium.objects_changed.emit()
 		var st := Kiosk.stall_of(po)
 		if st != null:
 			st.refresh_overlay()  # the shelf layer comes from the upgraded row of the sheet

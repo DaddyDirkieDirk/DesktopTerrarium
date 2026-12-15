@@ -147,6 +147,14 @@ func _draw() -> void:
 			_placeholder(id, f)
 
 
+## Draws the body picture only (no scaffold, no placeholder) into `ci` at this building's place: the cloud shadow uses it for the part that sticks out.
+func draw_body_into(ci: CanvasItem) -> void:
+	if Home.building != "":
+		Art.draw(ci, "home.construction", 0, position + _pivot())
+	elif Art.sheet(Home.sheet_id) != null:
+		Art.draw_variant(ci, Home.sheet_id, Home.look_frame(), position + _pivot())
+
+
 ## Footprint corners relative to this node (N, E, S, W).
 func _corners() -> PackedVector2Array:
 	var hw := float(Tuning.HOME_PLOT_W + Tuning.HOME_PLOT_D) * Tuning.TILE.x * 0.25

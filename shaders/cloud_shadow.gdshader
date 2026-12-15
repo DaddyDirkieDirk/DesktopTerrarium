@@ -14,6 +14,13 @@ uniform float scale = 150.0;          // pixels per noise tile, big layer
 uniform float bands = 4.0;            // soft edge in this many steps (pixel-art look); 0 = smooth
 uniform float softness = 0.2;
 
+// Building sprites that stick out above the land are drawn by a second node (skip_land = true): where the land tiles already carry
+// the shadow (land_mask = 1) those pixels are skipped, so the shadow is not laid on twice.
+uniform bool skip_land = false;
+uniform sampler2D land_mask : filter_nearest;
+uniform vec2 mask_origin = vec2(0.0);
+uniform vec2 mask_size = vec2(1.0);
+
 varying vec2 local;
 
 void vertex() {
@@ -36,5 +43,11 @@ void fragment() {
 	if (a <= 0.0) {
 		discard;
 	}
-	COLOR = vec4(0.05, 0.08, 0.2, a * strength);
+	if (skip_land) {
+		vec2 m = (local - mask_origin) / mask_size;
+		if (m.x >= 0.0 && m.y >= 0.0 && m.x < 1.0 && m.y < 1.0 && texture(land_mask, m).r > 0.5) {
+			discard;
+		}
+	}
+	COLOR = vec4(0.05, 0.08, 0.2, a * strength * texture(TEXTURE, UV).a);
 }

@@ -13,6 +13,8 @@ signal mode_changed
 signal manual_placement_changed
 ## The island was (re)laid out: its scale, position, outline and dock anchor changed.
 signal layout_changed
+## A placed object or the home building appeared, moved, left or changed its picture (the cloud shadow redraws the part that sticks out).
+signal objects_changed
 ## The player clicked the home building.
 signal home_clicked
 ## A placed building (the market stall) was clicked: the book opens on its chapter.
@@ -123,6 +125,7 @@ func _ready() -> void:
 	_last_tick_ms = Time.get_ticks_msec()
 	Home.counts_provider = home_counts
 	Home.changed.connect(_apply_home_layout)
+	Home.changed.connect(func() -> void: objects_changed.emit())
 	Visits.attach(self)
 	Shop.attach(self)
 	Kiosk.attach(self)
@@ -1328,6 +1331,7 @@ func _place_home() -> void:
 		home_building.position = HomeBuilding.stand_position(map.home_cell)
 		_apply_home_layout()
 	home_building.queue_redraw()
+	objects_changed.emit()
 
 
 ## What the building's requirements count (see Home.requirement_status).
@@ -1338,6 +1342,7 @@ func home_counts() -> Dictionary:
 ## The outline changed without a re-layout (the bus came or left): the window shape must be rebuilt.
 func hull_changed() -> void:
 	layout_version += 1
+	objects_changed.emit()
 
 
 ## Debug only: every few seconds, check that the claim map still matches the characters (repairs and warns). Off by default.

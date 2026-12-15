@@ -10,15 +10,22 @@ var _terrarium: Terrarium
 var _mat := ShaderMaterial.new()
 var _tween: Tween
 var _dirty := true
+var _objects: Objects
+var _objects_mat: ShaderMaterial
+var _mask_origin := Vector2.ZERO
 ## What the shader is showing now (tweened between weathers).
 var cover := 0.0:
 	set(v):
 		cover = v
 		_mat.set_shader_parameter("cover", v)
+		if _objects_mat != null:
+			_objects_mat.set_shader_parameter("cover", v)
 var strength := 0.0:
 	set(v):
 		strength = v
 		_mat.set_shader_parameter("strength", v)
+		if _objects_mat != null:
+			_objects_mat.set_shader_parameter("strength", v)
 
 
 func setup(t: Terrarium) -> void:
@@ -31,6 +38,13 @@ func setup(t: Terrarium) -> void:
 	_mat.set_shader_parameter("scale", Tuning.CLOUD_SCALE)
 	_mat.set_shader_parameter("drift", Vector2.from_angle(deg_to_rad(Tuning.WIND_DIRECTION_DEG)))
 	material = _mat
+	_objects_mat = _mat.duplicate() as ShaderMaterial
+	_objects_mat.set_shader_parameter("skip_land", true)
+	_objects = Objects.new()
+	_objects.shadow = self
+	_objects.material = _objects_mat
+	add_child(_objects)
+	t.objects_changed.connect(_objects.queue_redraw)
 	t.layout_changed.connect(func() -> void:
 		_dirty = true
 		queue_redraw())
@@ -50,6 +64,7 @@ static func _make_noise() -> ImageTexture:
 func _motion_changed() -> void:
 	var amount: float = Tuning.MOTION_LEVELS[Settings.motion]["amount"]
 	_mat.set_shader_parameter("speed", amount)
+	_objects_mat.set_shader_parameter("speed", amount)
 	visible = not Wind.paused
 
 
@@ -70,7 +85,61 @@ func set_weather(cfg: Dictionary, instant: bool) -> void:
 
 func _draw() -> void:
 	_dirty = false
+	var polys: Array[PackedVector2Array] = []
 	for c in _terrarium.map.land_cells:
 		var poly := _terrarium.map.cell_polygon(c)
 		if poly.size() >= 3:
 			draw_colored_polygon(poly, Color.WHITE)
+			polys.append(poly)
+	_build_land_mask(polys)
+	_objects.queue_redraw()
+
+
+## A 1-bit picture of the land (one pixel per island pixel) for the shader: where it is set the land tiles already carry the shadow.
+func _build_land_mask(polys: Array[PackedVector2Array]) -> void:
+	if polys.is_empty():
+		return
+	var lo := Vector2(INF, INF)
+	var hi := Vector2(-INF, -INF)
+	for poly in polys:
+		for p in poly:
+			lo = lo.min(p)
+			hi = hi.max(p)
+	lo = lo.floor()
+	hi = hi.ceil()
+	var size := Vector2i(hi - lo)
+	var img := Image.create(size.x, size.y, false, Image.FORMAT_L8)
+	for poly in polys:
+		var b := Vector2.ZERO
+		var bhi := Vector2(-INF, -INF)
+		b = Vector2(INF, INF)
+		for p in poly:
+			b = b.min(p)
+			bhi = bhi.max(p)
+		for y in range(int(floorf(b.y)), int(ceilf(bhi.y))):
+			for x in range(int(floorf(b.x)), int(ceilf(bhi.x))):
+				if Geometry2D.is_point_in_polygon(Vector2(x + 0.5, y + 0.5), poly):
+					img.set_pixel(x - int(lo.x), y - int(lo.y), Color.WHITE)
+	_objects_mat.set_shader_parameter("land_mask", ImageTexture.create_from_image(img))
+	_objects_mat.set_shader_parameter("mask_origin", lo)
+	_objects_mat.set_shader_parameter("mask_size", Vector2(size))
+
+
+## What sticks out above the land (the placed buildings, the home) gets the shadow too: this layer draws their sprites; the
+## shader leaves out the pixels over the land tiles, which the parent node already shadows (so nothing is darkened twice).
+class Objects extends Node2D:
+	var shadow: CloudShadow
+
+	func _draw() -> void:
+		var t := shadow._terrarium
+		for po in t.placed:
+			if po.visible and not po.lifted and po.texture != null:
+				var r := po.region_rect if po.region_enabled else Rect2(Vector2.ZERO, po.texture.get_size())
+				var at := po.position + po.offset - (r.size * 0.5 if po.centered else Vector2.ZERO)
+				var rect := Rect2(at.round(), r.size)
+				if po.flip_h:
+					rect = Rect2(Vector2(rect.end.x, rect.position.y), Vector2(-r.size.x, r.size.y))
+				draw_texture_rect_region(po.texture, rect, r)
+		var hb := t.home_building
+		if hb != null and hb.visible:
+			hb.draw_body_into(self)
