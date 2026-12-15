@@ -102,10 +102,10 @@ func type_name(id: String) -> String:
 
 # ------------------------------------------------------------------ the queue (one per stall)
 
-## `kind` is a bubble kind (see Bubbles); `res` is the resource the visitor wants, for the bubbles that show it.
+## `kind` is a bubble kind (see Bubbles); the bubble also shows the icon of the resource the visitor wants (p.want).
 func _bubble(p: Person, kind: String) -> void:
 	if terrarium != null and terrarium.bubbles != null:
-		terrarium.bubbles.show_bubble(p, kind)
+		terrarium.bubbles.show_bubble(p, kind, Tuning.BUBBLE_SECONDS, p.want)
 
 
 ## A buying visitor heads for the stall that sells what they want.

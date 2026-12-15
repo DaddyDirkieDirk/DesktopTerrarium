@@ -68,9 +68,14 @@ func _no_stall() -> void:
 	_expect(_t.bubbles.active_count() >= 1, "no stall: a buying visitor shows a purchase bubble")
 	_expect(Economy.money == 0, "no stall: nothing is sold")
 	for i in 20:
-		_t.bubbles.show_bubble(v, "purchase")
+		_t.bubbles.show_bubble(v, "purchase", Tuning.BUBBLE_SECONDS, "produce")
 	_expect(_t.bubbles.active_count() <= Tuning.BUBBLE_CAP, "the bubble pool never exceeds its cap (%d)" % _t.bubbles.active_count())
-	_expect(_t.bubbles.get_child_count() <= Tuning.BUBBLE_CAP + 1, "the pool made at most cap sprites")
+	var shown := 0
+	for ch in _t.bubbles.get_children():
+		if ch is NeedBalloon and ch.visible:
+			shown += 1
+	_expect(shown >= 1, "a bubble with a wanted resource shows that resource icon beside it")
+	_expect(_t.bubbles.get_child_count() <= Tuning.BUBBLE_CAP * 2 + 1, "the pool made at most cap bubbles and cap icons")
 	Visits.debug_clear_people()
 
 

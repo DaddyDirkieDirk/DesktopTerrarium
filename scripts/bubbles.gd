@@ -20,6 +20,7 @@ static func frame_of(kind: String) -> int:
 
 var _pool: Array[Sprite2D] = []
 var _until: Array[float] = []  # real-time (msec) each bubble should disappear at
+var _icons: Array[NeedBalloon] = []  # per slot: the round "wants <resource>" balloon used instead of the sign when a resource is given
 var _timer: Timer
 var _tex: Texture2D
 
@@ -37,13 +38,14 @@ func _ready() -> void:
 ## How many are showing now (debug).
 func active_count() -> int:
 	var n := 0
-	for s in _pool:
-		if s.visible:
+	for i in _pool.size():
+		if _pool[i].visible or _icons[i].visible:
 			n += 1
 	return n
 
 
-func show_bubble(who: Node2D, kind: String, seconds := Tuning.BUBBLE_SECONDS) -> void:
+## `res` (a resource id, optional) swaps the sign for a round balloon with that resource's icon inside: "I want fish ... but it is sold out / closed / not built".
+func show_bubble(who: Node2D, kind: String, seconds := Tuning.BUBBLE_SECONDS, res := "") -> void:
 	if who == null or not is_instance_valid(who) or _tex == null:
 		return
 	if not FRAMES.has(kind):
@@ -54,14 +56,20 @@ func show_bubble(who: Node2D, kind: String, seconds := Tuning.BUBBLE_SECONDS) ->
 	var s := _pool[i]
 	s.region_rect = Rect2(float(FRAMES[kind]) * 16.0, 0.0, 16.0, 16.0)
 	s.position = who.position + Vector2(0, -34)
-	s.visible = true
+	var ic := _icons[i]
+	var icon_tex: Texture2D = Content.resource_icon(res) if res != "" else null
+	ic.position = who.position + Vector2(0, -34)
+	ic.visible = icon_tex != null
+	s.visible = icon_tex == null
+	if icon_tex != null:
+		ic.setup(icon_tex, kind)
 	_until[i] = Time.get_ticks_msec() + seconds * 1000.0
 	_rearm()
 
 
 func _free_index() -> int:
 	for i in _pool.size():
-		if not _pool[i].visible:
+		if not _pool[i].visible and not _icons[i].visible:
 			return i
 	if _pool.size() < Tuning.BUBBLE_CAP:
 		var s := Sprite2D.new()
@@ -72,6 +80,10 @@ func _free_index() -> int:
 		s.visible = false
 		add_child(s)
 		_pool.append(s)
+		var ic := NeedBalloon.new()
+		ic.visible = false
+		add_child(ic)
+		_icons.append(ic)
 		_until.append(0.0)
 		return _pool.size() - 1
 	var oldest := 0  # all busy: the one that would vanish first is reused
@@ -84,7 +96,7 @@ func _free_index() -> int:
 func _rearm() -> void:
 	var next := INF
 	for i in _pool.size():
-		if _pool[i].visible:
+		if _pool[i].visible or _icons[i].visible:
 			next = minf(next, _until[i])
 	if next < INF:
 		_timer.start(maxf(0.05, (next - Time.get_ticks_msec()) / 1000.0))
@@ -93,12 +105,15 @@ func _rearm() -> void:
 func _expire() -> void:
 	var now := Time.get_ticks_msec()
 	for i in _pool.size():
-		if _pool[i].visible and _until[i] <= now + 20.0:
+		if (_pool[i].visible or _icons[i].visible) and _until[i] <= now + 20.0:
 			_pool[i].visible = false
+			_icons[i].visible = false
 	_rearm()
 
 
 func clear() -> void:
 	for s in _pool:
 		s.visible = false
+	for ic in _icons:
+		ic.visible = false
 	_timer.stop()
