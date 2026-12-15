@@ -24,15 +24,41 @@
 				{"name": "Workshop II", "cost": 100, "looks": [{"id": "a", "name": "Look A", "frame": 1}, {"id": "b", "name": "Look B", "frame": 5}]},
 				{"name": "Workshop III", "cost": 250, "looks": [{"id": "a", "name": "Look A", "frame": 2}, {"id": "b", "name": "Look B", "frame": 6}]}]},
 			"cost": 0, "appeal": 0.0, "provides_activity_spot": []},
-		"market_stall": {"category": "building", "name": "Market stall", "footprint": [3, 1], "orientations": [0, 1], "blocks": true,
+		"market_stall": {"category": "building", "kind": "stall", "unique": true, "resource": "fish", "name": "Fish stall", "footprint": [3, 1], "orientations": [0, 1], "blocks": true,
 			"access": [
 				{"offset": [1, 1], "tag": "serving"}, {"offset": [0, 1], "tag": "waiting"}, {"offset": [2, 1], "tag": "waiting"}, {"offset": [1, 2], "tag": "waiting"},
 				{"offset": [1, -1], "tag": "stand"}],
-			"canvas": [32, 32], "anchor": [16, 24], "stock_cap": 12, "staff": "dirk",
-			"art": {"atlas": "buildings/spr_stall.png", "rect": [0, 0, 32, 32],
+			"canvas": [64, 64], "anchor": [24, 56], "stock_cap": 12, "staff": "dirk",
+			"art": {"atlas": "buildings/spr_stall_fish.png", "rect": [0, 0, 64, 64],
 				"overlays": [],
-				"stock_overlay": {"atlas": "buildings/spr_stall_overlay.png", "frame": [32, 32]},
-				"coin_at": [0, -30]},
+				"stock_overlay": {"atlas": "buildings/spr_stall_fish.png", "frame": [64, 64], "columns": 4, "frames": [[4, 5], [8, 9], [12, 13]]},
+				"coin_at": [0, -34]},
+			"upgrades": {"frame": [64, 64], "columns": 4, "levels": [
+				{"name": "Fish stall II", "cost": 80, "looks": [{"id": "a", "name": "Upgraded", "frame": 1}]}]},
+			"cost": 0, "appeal": 0.0, "provides_activity_spot": []},
+		"market_stall_produce": {"category": "building", "kind": "stall", "unique": true, "resource": "produce", "unlock_resource": "produce", "name": "Produce stall", "footprint": [3, 1], "orientations": [0, 1], "blocks": true,
+			"access": [
+				{"offset": [1, 1], "tag": "serving"}, {"offset": [0, 1], "tag": "waiting"}, {"offset": [2, 1], "tag": "waiting"}, {"offset": [1, 2], "tag": "waiting"},
+				{"offset": [1, -1], "tag": "stand"}],
+			"canvas": [64, 64], "anchor": [24, 56], "stock_cap": 12, "staff": "nigel",
+			"art": {"atlas": "buildings/spr_stall_produce.png", "rect": [0, 0, 64, 64],
+				"overlays": [],
+				"stock_overlay": {"atlas": "buildings/spr_stall_produce.png", "frame": [64, 64], "columns": 4, "frames": [[4, 5], [8, 9], [12, 13]]},
+				"coin_at": [0, -34]},
+			"upgrades": {"frame": [64, 64], "columns": 4, "levels": [
+				{"name": "Produce stall II", "cost": 80, "looks": [{"id": "a", "name": "Upgraded", "frame": 1}]}]},
+			"cost": 0, "appeal": 0.0, "provides_activity_spot": []},
+		"market_stall_goods": {"category": "building", "kind": "stall", "unique": true, "resource": "goods", "unlock_resource": "goods", "name": "Goods stall", "footprint": [3, 1], "orientations": [0, 1], "blocks": true,
+			"access": [
+				{"offset": [1, 1], "tag": "serving"}, {"offset": [0, 1], "tag": "waiting"}, {"offset": [2, 1], "tag": "waiting"}, {"offset": [1, 2], "tag": "waiting"},
+				{"offset": [1, -1], "tag": "stand"}],
+			"canvas": [64, 64], "anchor": [24, 56], "stock_cap": 12, "staff": "bram",
+			"art": {"atlas": "buildings/spr_stall_goods.png", "rect": [0, 0, 64, 64],
+				"overlays": [],
+				"stock_overlay": {"atlas": "buildings/spr_stall_goods.png", "frame": [64, 64], "columns": 4, "frames": [[4, 5], [8, 9], [12, 13]]},
+				"coin_at": [0, -34]},
+			"upgrades": {"frame": [64, 64], "columns": 4, "levels": [
+				{"name": "Goods stall II", "cost": 80, "looks": [{"id": "a", "name": "Upgraded", "frame": 1}]}]},
 			"cost": 0, "appeal": 0.0, "provides_activity_spot": []}
 	}
 }

@@ -44,7 +44,7 @@ func _ready() -> void:
 	# --- things to work on: a workshop, a stall, a decoration, a work object
 	var shop := _t.place_object("workshop", _spot("workshop", 0), 0)
 	var stall := _t.place_object("market_stall", _spot("market_stall", 0), 0)
-	Kiosk.stock = 5
+	_k().stock = 5
 	var dc_tile := _spot("potted_plant", 0)
 	var deco := _t.place_object("potted_plant", dc_tile, 0)
 	var ws := Worksites.place("farm_plot", "")
@@ -134,7 +134,7 @@ func _ready() -> void:
 	_expect(not pl.lifted and pl.tile == nt and pl.get_state()["crops"] == before, "put down at the new spot with its crops")
 
 	# --- move the stall, mirrored: stock and keeper stay, the tags follow
-	var keeper := Kiosk.keeper
+	var keeper := _k().keeper
 	ed._act(ed._entry_at(stall.cells[0]))
 	_expect(_t.placement.move_target == stall, "the stall is lifted")
 	var st := _spot("market_stall", 1)
@@ -142,8 +142,8 @@ func _ready() -> void:
 	_t.placement.tile = st
 	_t.placement.confirm()
 	_expect(stall.orientation == 1 and stall.mirrored and stall.tile == st, "the stall moved and is mirrored")
-	_expect(Kiosk.stall == stall and Kiosk.stock == 5 and Kiosk.keeper == keeper, "its stock and its keeper are unchanged")
-	_expect(Kiosk.serving_cell() == st + Vector2i(1, 1), "its serving cell follows")
+	_expect(_k().po == stall and _k().stock == 5 and _k().keeper == keeper, "its stock and its keeper are unchanged")
+	_expect(_k().serving_cell() == st + Vector2i(1, 1), "its serving cell follows")
 	ed.stop()
 
 	# --- the inventory is part of the workshop state; placing from it is free
@@ -158,3 +158,7 @@ func _ready() -> void:
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(TEST_SAVE))
 	print("check_edit_mode: %d failures" % _bad)
 	get_tree().quit()
+
+
+func _k() -> Stall:
+	return Kiosk.by_id("market_stall")

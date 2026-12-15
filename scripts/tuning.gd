@@ -274,7 +274,7 @@ const CANDIDATE_STAY_DAYS := 3.0
 
 # -------------------------------------------------------------------- saving
 const MASK_PAD := 4.0  # px added around each upright object's canvas in the click-through window shape
-const SAVE_VERSION := 17  # 17: the decoration inventory (removed or bought but unplaced decorations) is part of the workshop state; 16: the hints-seen set lives in the save (not settings.cfg); 15: the workshop, its build queue and Markus; 14: work objects are placed by the player and may be unowned; 13: kiosk stock and the market stall's keeper; 12: placed objects (decorations, later buildings and work objects); 11: weeds are data-driven types with 3 growth stages (small, medium, large); 10: Miso is a normal resident; 9: animals, sleep offsets, worksite state
+const SAVE_VERSION := 19  # 19: several market stalls (`kiosk.stalls`, a shelf per stall id); 18: the store holds fish, produce and goods separately (`economy.stock` is a dictionary); 17: the decoration inventory (removed or bought but unplaced decorations) is part of the workshop state; 16: the hints-seen set lives in the save (not settings.cfg); 15: the workshop, its build queue and Markus; 14: work objects are placed by the player and may be unowned; 13: kiosk stock and the market stall's keeper; 12: placed objects (decorations, later buildings and work objects); 11: weeds are data-driven types with 3 growth stages (small, medium, large); 10: Miso is a normal resident; 9: animals, sleep offsets, worksite state
 const AUTOSAVE_INTERVAL := 30.0
 
 # ----------------------------------------------------------------------- characters: fishing rod and the hop

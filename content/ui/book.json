@@ -6,11 +6,15 @@
 	"chapters": {
 		"main": {"name": "Main building", "icon": "book_icon_main",
 			"pages": [{"id": "home", "name": "Home"}, {"id": "residents", "name": "Residents"}]},
-		"market_stall": {"name": "Market stall", "icon": "book_icon_market_stall", "pages": [{"id": "stall", "name": "Stall"}]},
+		"market_stall": {"name": "Fish stall", "icon": "book_icon_market_stall", "pages": [{"id": "stall", "name": "Stall"}]},
+		"market_stall_produce": {"name": "Produce stall", "icon": "book_icon_market_stall", "pages": [{"id": "stall", "name": "Stall"}]},
+		"market_stall_goods": {"name": "Goods stall", "icon": "book_icon_market_stall", "pages": [{"id": "stall", "name": "Stall"}]},
 		"workshop": {"name": "Workshop", "icon": "book_icon_workshop", "pages": [{"id": "workshop", "name": "Workshop"}]}
 	},
 	"build_list": [
-		{"id": "market_stall", "name": "Market stall", "cost": 0, "requires": "", "enabled": true, "note": "Sells to visitors, run by a shopkeeper."},
+		{"id": "market_stall", "name": "Fish stall", "cost": 0, "requires": "", "enabled": true, "note": "Sells fish to visitors, run by Dirk."},
+		{"id": "market_stall_produce", "name": "Produce stall", "cost": 0, "requires": "", "enabled": true, "note": "Sells crops and mushrooms, run by Nigel."},
+		{"id": "market_stall_goods", "name": "Goods stall", "cost": 0, "requires": "", "enabled": true, "note": "Sells honey and eggs, run by Bram."},
 		{"id": "workshop", "name": "Workshop", "cost": 0, "requires": "", "enabled": true, "note": "Sells decorations and builds everything you place."}
 	]
 }

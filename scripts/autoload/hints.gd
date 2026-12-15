@@ -75,11 +75,11 @@ func fire(trigger: String, ctx := {}) -> void:
 func _allowed(h: Dictionary) -> bool:
 	match str(h.get("requires", "")):
 		"no_stall":
-			return Kiosk.stall == null
+			return not Kiosk.any()
 		"no_workshop":
 			return not Workshop.exists()
 		"stall":
-			return Kiosk.stall != null
+			return Kiosk.any()
 	return true
 
 
@@ -94,7 +94,8 @@ func _who(h: Dictionary, ctx: Dictionary) -> Node2D:
 					return p
 			return null
 		"stall_keeper":
-			return Kiosk.keeper if Kiosk.keeper != null and is_instance_valid(Kiosk.keeper) else null
+			var fs := Kiosk.first()
+			return fs.keeper if fs != null and fs.keeper != null and is_instance_valid(fs.keeper) else null
 	return terrarium.home_building
 
 
@@ -103,7 +104,7 @@ func _target_node(kind: String) -> Object:
 		"home":
 			return terrarium.home_building
 		"stall":
-			return Kiosk.stall
+			return Kiosk.first().po if Kiosk.any() else null
 		"workshop":
 			return Workshop.building if Workshop.exists() else null
 	return null

@@ -57,7 +57,7 @@ func _ready() -> void:
 	_expect(book.page == 1, "no page past the last")
 	book.turn(-1)
 	await get_tree().process_frame
-	_expect(book._stall_place_btn != null and book._stall_place_btn.text == "Market stall", "the Home page lists the market stall")
+	_expect(book._stall_place_btn != null and book._stall_place_btn.text == "Fish stall", "the Home page lists the fish stall")
 	_expect(book._title.text.contains("Home"), "back on Home")
 	Residents.debug_add("barry")
 	Visits.debug_call_bus(true)

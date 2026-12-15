@@ -25,6 +25,9 @@ var asked_to_leave := false
 var visitor_type := ""
 var budget := 0
 var shopper := false
+## The resource this visitor came for (fish, produce or goods), and the stall they are queueing at.
+var want := "fish"
+var shop_stall: Stall
 var shop_tries := 0
 var has_bag := false
 ## The shopkeeper: units fetched from the store for the shelf (in his hands), standing at the stall's post, on a restock trip.
@@ -614,9 +617,10 @@ func _resident_step() -> void:
 	else:
 		# A resource job waits while the store is full; a service job never does.
 		var can_work := not job.is_empty() \
-			and (str(job.get("kind", "")) == "service" or not Residents.resource_jobs_paused())
+			and (str(job.get("kind", "")) == "service" or not Residents.resource_jobs_paused(carry_resource()))
 		if can_work and str(job.get("kind", "")) == "shop":
-			can_work = Kiosk.stall != null and Kiosk.post_cell() != IslandMap.NO_CELL
+			var my_stall := Kiosk.of_keeper(self)
+			can_work = my_stall != null and my_stall.post_cell() != IslandMap.NO_CELL
 		if can_work and str(job.get("kind", "")) == "builder":
 			can_work = Workshop.exists() and Workshop.post_cell() != IslandMap.NO_CELL
 		working = can_work and not leisure_now and (randf() < _work_share() or _shop_needs_me(job))
@@ -628,7 +632,7 @@ func _resident_step() -> void:
 	# cycle of the job only needs a delivery when one more yield would not fit in their hands. If the store
 	# has no room they keep it and carry on regardless (they hand it in once there is space).
 	var must_deliver := carry > 0 and (not working or carry + job_yield() > carry_capacity())
-	if must_deliver and Economy.space() > 0:
+	if must_deliver and Economy.space(carry_resource()) > 0:
 		_deliver(next)
 	else:
 		next.call()
@@ -638,7 +642,7 @@ func _resident_step() -> void:
 ## what fits into the store, then carry on with `then`. Nobody goes inside.
 func _deliver(then: Callable) -> void:
 	_activity = "deliver"
-	_status = "Delivering %d %s" % [carry, Tuning.UNIT_NAME]
+	_status = "Delivering %d %s" % [carry, Content.resource_name(carry_resource())]
 	_anim_slot = "idle"
 	var hand_in := func() -> void:
 		_after_wait = func() -> void:
@@ -700,8 +704,9 @@ func _finish_cycle(job: Dictionary) -> void:
 func _shop_needs_me(job: Dictionary) -> bool:
 	if str(job.get("kind", "")) == "builder":
 		return Workshop.exists() and not Workshop.jobs.is_empty()
-	return str(job.get("kind", "")) == "shop" and Kiosk.stall != null \
-		and (not Kiosk.is_open() or Kiosk.needs_restock() or Kiosk.visitors_present())
+	var s := Kiosk.of_keeper(self)
+	return str(job.get("kind", "")) == "shop" and s != null \
+		and (not s.is_open() or s.needs_restock() or Kiosk.visitors_present())
 
 
 ## The stall was just built (or the keeper just woke): start the shift now instead of wandering first.
@@ -715,13 +720,16 @@ func start_shift_now() -> void:
 ## A shift at the stall: walk to the post behind the counter, open the stall, stay for the cycle (restock trips happen inside it).
 func _start_shop_cycle(job: Dictionary) -> void:
 	var cyc: Array = job.get("cycle", [40, 70])
-	var post := Kiosk.post_cell()
+	var s := Kiosk.of_keeper(self)
+	if s == null:
+		return
+	var post := s.post_cell()
 	_trip = false
 	_walk_raw(terrarium.map.anchor(post), func() -> void:
 		_facing = 1.0
-		Kiosk.at_post = true
+		s.at_post = true
 		_post_wait(randf_range(float(cyc[0]), float(cyc[1])))
-		Kiosk.keeper_changed())
+		s.keeper_changed())
 
 
 ## Standing at the post for `secs` game seconds, then the shift ends. A trip interrupts it and starts a fresh one when he is back.
@@ -732,7 +740,8 @@ func _post_wait(secs: float) -> void:
 
 func _end_shift(secs: float) -> void:
 	# Visitors are about: the shift simply carries on, he does not wander off.
-	if Kiosk.keeper == self and Kiosk.at_post and Kiosk.visitors_present() and not _wants_bed():
+	var s := Kiosk.of_keeper(self)
+	if s != null and s.at_post and Kiosk.visitors_present() and not _wants_bed():
 		_post_wait(secs)
 		return
 	_leave_post()
@@ -741,21 +750,23 @@ func _end_shift(secs: float) -> void:
 
 
 func _leave_post() -> void:
-	if Kiosk.keeper == self:
-		Kiosk.at_post = false
-		Kiosk.on_trip = false
-		Kiosk.keeper_changed()
+	var s := Kiosk.of_keeper(self)
+	if s != null:
+		s.at_post = false
+		s.on_trip = false
+		s.keeper_changed()
 	_trip = false
 
 
 ## The shelf is low: fetch units from the store at the delivery point, carry them back and put them on the shelf. The stall shows its
 ## back-soon sign meanwhile. Called by the Kiosk only when he stands idle at his post.
 func begin_restock() -> void:
-	if _trip or _leaving or not Kiosk.at_post or terrarium.map.entrance == IslandMap.NO_CELL:
+	var s := Kiosk.of_keeper(self)
+	if s == null or _trip or _leaving or not s.at_post or terrarium.map.entrance == IslandMap.NO_CELL:
 		return
 	_trip = true
-	Kiosk.on_trip = true
-	Kiosk.keeper_changed()
+	s.on_trip = true
+	s.keeper_changed()
 	_timer.stop()
 	_after_wait = Callable()
 	_status = "Fetching stock"
@@ -765,21 +776,26 @@ func begin_restock() -> void:
 
 
 func _trip_loaded() -> void:
-	var n := mini(mini(carry_capacity(), Kiosk.free_space()), Economy.stock)
+	var s := Kiosk.of_keeper(self)
+	if s == null:
+		_trip = false
+		return
+	var res := s.resource()
+	var n := mini(mini(carry_capacity(), s.free_space()), Economy.stock_of(res))
 	if n > 0:
-		kiosk_load = Economy.take_stock(n)
+		kiosk_load = Economy.take_stock(n, res)
 	_status = "Carrying stock to the stall"
 	queue_redraw()
-	walk_to(terrarium.map.anchor(Kiosk.post_cell()), func() -> void:
-		var added := Kiosk.add(kiosk_load)
+	walk_to(terrarium.map.anchor(s.post_cell()), func() -> void:
+		var added := s.add(kiosk_load)
 		if added < kiosk_load:
-			Economy.add_stock(kiosk_load - added)
+			Economy.add_stock(kiosk_load - added, res)
 		kiosk_load = 0
 		_trip = false
-		Kiosk.on_trip = false
+		s.on_trip = false
 		_status = "Minding the stall"
 		_post_wait(30.0)
-		Kiosk.keeper_changed())
+		s.keeper_changed())
 
 
 # ------------------------------------------------------------------ the builder (the workshop)

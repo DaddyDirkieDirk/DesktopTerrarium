@@ -212,6 +212,14 @@ func resident_count() -> int:
 	return n
 
 
+## Does a resident (not a building keeper) live here whose job makes `res`? That unlocks the stall that sells it.
+func has_resource_job(res: String) -> bool:
+	for p in people():
+		if p.role == Person.Role.RESIDENT and not is_building_resident(p.archetype) and str(job_for(p.archetype).get("resource", "")) == res:
+			return true
+	return false
+
+
 func is_building_resident(arch: String) -> bool:
 	return building_residents.has(arch)
 
@@ -325,7 +333,7 @@ func release(p: Person) -> void:
 	if p.role != Person.Role.RESIDENT:
 		return
 	if p.carry > 0:
-		Economy.add_stock(p.carry)
+		Economy.add_stock(p.carry, p.carry_resource())
 		p.carry = 0
 	set_on_duty(p, 0.0)
 	declined[p.archetype] = Visits.bus_count
@@ -377,10 +385,10 @@ func appeal() -> float:
 
 # ------------------------------------------------------------------ production hooks
 
-## True while resource jobs should not start: the store is full and has not yet dropped below the resume
-## threshold (Economy). Service jobs ignore it.
-func resource_jobs_paused() -> bool:
-	return Economy.jobs_paused()
+## True while the jobs that make `res` should not start: that pile of the store is full and has not yet dropped below the resume
+## threshold (Economy). Other resources and service jobs ignore it.
+func resource_jobs_paused(res: String) -> bool:
+	return Economy.jobs_paused(res)
 
 
 ## A resident finished a resource cycle worth `units`: it goes into their hands. They hand it in
@@ -435,7 +443,7 @@ func simulate_offline(game_seconds: float) -> Dictionary:
 	var carried := 0
 	for m in members:
 		if is_instance_valid(m) and m.carry > 0:
-			var put := Economy.add_stock(m.carry)
+			var put := Economy.add_stock(m.carry, m.carry_resource())
 			m.carry -= put
 			carried += put
 			m.queue_redraw()
@@ -448,7 +456,12 @@ func simulate_offline(game_seconds: float) -> Dictionary:
 		if n > 0:
 			made[m] = n
 			total += n
-	var stored := Economy.add_stock(total) if total > 0 else 0
+	var stored := 0
+	var per_res := {}  # resource -> units made
+	for m in made:
+		per_res[m.carry_resource()] = int(per_res.get(m.carry_resource(), 0)) + int(made[m])
+	for res in per_res:
+		stored += Economy.add_stock(int(per_res[res]), str(res))
 	var by: Array = []
 	for m in made:
 		# Everyone's share of what fitted, rounded down (the last bit goes to nobody in particular).
@@ -464,7 +477,7 @@ func offline_text(report: Dictionary) -> String:
 	for e in report["by"]:
 		if int(e["units"]) > 0:
 			parts.append("%s %d" % [e["name"], e["units"]])
-	var s := "%d %s were brought in while you were away" % [report["stored"], Tuning.UNIT_NAME]
+	var s := "%d things were brought in while you were away" % report["stored"]
 	s += " (%s)" % ", ".join(parts) if not parts.is_empty() else ""
 	if int(report["lost"]) > 0:
 		s += ". The store filled up, so %d more had nowhere to go" % report["lost"]
@@ -484,7 +497,7 @@ func debug_text() -> String:
 			m.carry, m.carry_capacity(), rate, ", on break" if m is Person and (m as Person)._resting else ""])
 		if m is Person:
 			lines.append("   sleep: %s" % sleep_text(m as Person))
-	lines.append("Offline total %.1f %s/h at full efficiency; away time counts x%.2f, at most %d h." % [per_hour, Tuning.UNIT_NAME,
+	lines.append("Offline total %.1f %s/h at full efficiency; away time counts x%.2f, at most %d h." % [per_hour, "units",
 		Tuning.OFFLINE_EFFICIENCY, int(Tuning.OFFLINE_CAP_SECONDS / 3600.0)])
 	return "\n".join(lines)
 

@@ -1,0 +1,13 @@
+{
+	"_readme": "RESOURCES: what the jobs make and the stalls sell. id -> name (as shown), icon (frame of art/icons/spr_resources.png, 16x16 frames: 0 fish, 1 crops, 2 goods, 3 coin, 4 mushroom), price (coins per unit, paid by a visitor), visit_weight (how often a visitor comes for it; a visitor type may override with its own `wants` in visitors.json). A job names the resource it makes ('resource' in content/residents/jobs.json). All resources share ONE store (Home 'storage_cap'). 'order' is the order they are listed in. 'coin' and 'mushroom' are extra icon frames, not resources.",
+	"sheet": "res://art/icons/spr_resources.png",
+	"frame": 16,
+	"coin_icon": 3,
+	"mushroom_icon": 4,
+	"order": ["fish", "produce", "goods"],
+	"resources": {
+		"fish": {"name": "fish", "icon": 0, "price": 2, "visit_weight": 6},
+		"produce": {"name": "produce", "icon": 1, "price": 3, "visit_weight": 3},
+		"goods": {"name": "goods", "icon": 2, "price": 4, "visit_weight": 2}
+	}
+}

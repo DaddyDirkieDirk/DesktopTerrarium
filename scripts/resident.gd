@@ -24,6 +24,11 @@ func carry_capacity() -> int:
 	return clampi(base + Home.carry_bonus(), 1, Tuning.CARRY_HARD_MAX)
 
 
+## Which resource this resident's job makes (fish, produce or goods).
+func carry_resource() -> String:
+	return str(Residents.job_for(archetype).get("resource", "fish"))
+
+
 ## What one cycle of this resident's job yields.
 func job_yield() -> int:
 	return maxi(1, int(Residents.job_for(archetype).get("yield", 1)))
@@ -34,7 +39,7 @@ func job_yield() -> int:
 func hand_over() -> int:
 	if carry <= 0:
 		return 0
-	var n := Economy.add_stock(carry)
+	var n := Economy.add_stock(carry, carry_resource())
 	carry -= n
 	if n > 0 and terrarium != null:
 		terrarium.spawn_fx("handoff", position + Vector2(0, -12), {"text": "+%d" % n})

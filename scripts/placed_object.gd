@@ -143,6 +143,7 @@ func reset_layers() -> void:
 		_stock_sprite.queue_free()
 		_stock_sprite = null
 	_stock_frame = 0
+	_stock_lv = 0
 
 
 ## Puts an overlay layer (top-left `at` from the anchor, size `r`) where it belongs when this building is mirrored: it moves to the mirrored position and,
@@ -195,14 +196,19 @@ func show_overlay(id: String) -> void:
 
 var _stock_sprite: Sprite2D
 var _stock_frame := 0
+var _stock_lv := 0
 
 
-## Draws frame `i` of the placeable's `art.stock_overlay` ({"atlas", "frame": [w, h]}: frames side by side, frame 0 = empty) over the body, same canvas
-## and anchor. Frame 0 shows nothing. The sprite is made on first use and only changes its region afterwards.
+## Draws the shelf layer of the placeable's `art.stock_overlay` over the body (same canvas and anchor): frame 0 shows nothing. Two forms:
+##  - {"atlas", "frame": [w, h]}: frames side by side, frame `i` of the strip;
+##  - {"atlas", "frame": [w, h], "columns": n, "frames": [[low, ...], [medium, ...], [full, ...]]}: a grid sheet; the row is the fill (1..3) and the column the
+##    upgrade level (the last entry is used for higher levels), each entry a frame number counted left to right, then down.
+## The sprite is made on first use and only changes its region afterwards.
 func show_stock_frame(i: int) -> void:
-	if i == _stock_frame:
+	if i == _stock_frame and level == _stock_lv:
 		return
 	_stock_frame = i
+	_stock_lv = level
 	var so: Dictionary = (Content.placeables.get(def_id, {}).get("art", {}) as Dictionary).get("stock_overlay", {})
 	if so.is_empty():
 		return
@@ -216,7 +222,14 @@ func show_stock_frame(i: int) -> void:
 		_stock_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		add_child(_stock_sprite)
 	var f: Array = so.get("frame", [32, 32])
-	_stock_sprite.region_rect = Rect2(float(f[0]) * i, 0.0, float(f[0]), float(f[1]))
+	var table: Array = so.get("frames", [])
+	if table.is_empty():
+		_stock_sprite.region_rect = Rect2(float(f[0]) * i, 0.0, float(f[0]), float(f[1]))
+	elif i > 0:
+		var row: Array = table[mini(i, table.size()) - 1]
+		var idx := int(row[mini(level, row.size() - 1)])
+		var cols := maxi(1, int(so.get("columns", 1)))
+		_stock_sprite.region_rect = Rect2(float(f[0]) * (idx % cols), float(f[1]) * (idx / cols), float(f[0]), float(f[1]))
 	_stock_sprite.visible = i > 0
 
 

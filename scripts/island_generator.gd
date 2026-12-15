@@ -10,6 +10,8 @@ static func generate(seed_value: int, island: Terrarium) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value
 
+	_lay_ground_patches(rng, island)
+
 	var cells := island.free_weed_cells()
 	_shuffle(rng, cells)
 
@@ -78,3 +80,36 @@ static func _shuffle(rng: RandomNumberGenerator, arr: Array) -> void:
 		arr[j] = tmp
 
 
+
+
+## Ground patches (content/world/ground.json "generate": how many patches, how many tiles each). Each patch grows from a free tile
+## outwards over free neighbours, so it is one connected blob. Runs before the weeds, which keep off ground that forbids them.
+static func _lay_ground_patches(rng: RandomNumberGenerator, island: Terrarium) -> void:
+	for id in Content.ground_types:
+		var gen: Dictionary = (Content.ground_types[id] as Dictionary).get("generate", {})
+		if gen.is_empty():
+			continue
+		var pr: Array = gen.get("patches", [0, 0])
+		var sr: Array = gen.get("size", [1, 1])
+		for _p in rng.randi_range(int(pr[0]), int(pr[1])):
+			var free := island.free_weed_cells().filter(func(c: Vector2i) -> bool: return island.ground_problem(c, id) == "")
+			if free.is_empty():
+				return
+			var start: Vector2i = free[rng.randi_range(0, free.size() - 1)]
+			var want := rng.randi_range(int(sr[0]), int(sr[1]))
+			var blob: Array = [start]
+			var edge: Array = [start]
+			while blob.size() < want and not edge.is_empty():
+				var from: Vector2i = edge[rng.randi_range(0, edge.size() - 1)]
+				var opts: Array = []
+				for d in IslandMap.DIRS4:
+					var n: Vector2i = from + d
+					if not blob.has(n) and free.has(n):
+						opts.append(n)
+				if opts.is_empty():
+					edge.erase(from)
+					continue
+				var pick: Vector2i = opts[rng.randi_range(0, opts.size() - 1)]
+				blob.append(pick)
+				edge.append(pick)
+			island.paint_ground(blob, id, false)

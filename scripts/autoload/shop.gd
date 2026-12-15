@@ -1,14 +1,15 @@
 extends Node
-## The market stall as a shop: visitors buy from the stall's shelf (the Kiosk) for money. This is the only income in the game.
+## The market stalls as a shop: visitors buy from the shelf of the stall that sells what they WANT (fish, produce or goods) for money. This is the only
+## income in the game.
 ##
-## A visitor from the bus is rolled once (`roll_visitor`): a type from content/visitors/visitors.json, a budget, and whether they feel like
-## buying (Tuning.purchase_chance of the island's appeal). A buyer goes to the stall: one is served at a time at its serving tile, up to as many
-## as it has waiting tiles wait in line, anyone else wanders for a moment and tries again (Tuning.SHOP_RETRIES times), then gives up.
+## A visitor from the bus is rolled once (`roll_visitor`): a type from content/visitors/visitors.json, a budget, a resource they want, and whether they feel
+## like buying (Tuning.purchase_chance of the island's appeal). A buyer goes to the stall of that resource: one is served at a time at its serving tile, up to
+## as many as it has waiting tiles wait in line, anyone else wanders for a moment and tries again (Tuning.SHOP_RETRIES times), then gives up.
 ## The keeper sells only while he stands at his post. While the stall is closed or restocking, customers in line wait up to Tuning.SHOP_PATIENCE and
-## then wander off unhappy; sold out or asleep they do not queue at all. A pooled bubble tells them why (closed, sold out). Without a stall at all a
-## buying visitor just shows a purchase bubble (a couple of times per visit). Visitors never go inside the building.
+## then wander off unhappy; sold out or asleep they do not queue at all. A pooled bubble tells them why (closed, sold out). Without a stall for
+## what they want, a buying visitor just shows a purchase bubble (a couple of times per visit). Visitors never go inside a building.
 ##
-## Event driven: every step starts from a walk ending, a timer, or the Kiosk's `changed`. Nothing polls.
+## Each stall keeps its own queue (see Stall). Event driven: every step starts from a walk ending, a timer, or the Kiosk's `changed`. Nothing polls.
 
 signal sale(units: int, money: int)
 
@@ -19,14 +20,12 @@ var terrarium: Terrarium
 var types := {}
 ## Debug: every visitor feels like buying.
 var debug_always_buy := false
+## Debug: every visitor wants this resource ("" = rolled as usual).
+var debug_want := ""
 ## Totals since the game started (debug panel: income per bus and units sold).
 var sold_units := 0
 var earned := 0
 
-var _serving: Person
-var _queue: Array[Person] = []
-var _ready_at_counter := false
-var _buying := false
 var _patience := {}  # Person -> true while a patience timer runs for them
 var _nostall := {}  # Person -> how many no-stall bubbles they showed
 
@@ -56,7 +55,7 @@ func _load() -> void:
 
 # ------------------------------------------------------------------ rolling a visitor
 
-## Gives a new visitor a type, a budget and the decision whether they buy.
+## Gives a new visitor a type, a budget, the resource they want and the decision whether they buy.
 func roll_visitor(p: Person, rng: RandomNumberGenerator) -> void:
 	var ids: Array = types.keys()
 	ids.sort()
@@ -73,47 +72,66 @@ func roll_visitor(p: Person, rng: RandomNumberGenerator) -> void:
 	var b: Array = types[pick].get("budget", [3, 8])
 	p.visitor_type = pick
 	p.budget = rng.randi_range(int(b[0]), int(b[1]))
-	p.shopper = p.budget >= Tuning.UNIT_PRICE \
+	p.want = debug_want if debug_want != "" else roll_want(types[pick], rng)
+	p.shopper = p.budget >= Content.resource_price(p.want) \
 		and (debug_always_buy or rng.randf() < Tuning.purchase_chance(Residents.appeal()))
+
+
+## The resource a visitor came for: the type's own `wants` weights if it has them, else each resource's `visit_weight` (content/world/resources.json).
+func roll_want(type_entry: Dictionary, rng: RandomNumberGenerator) -> String:
+	var own: Dictionary = type_entry.get("wants", {})
+	var weights := {}
+	var total := 0.0
+	for res in Content.resource_order:
+		var w := float(own[res]) if own.has(res) else float((Content.resources[res] as Dictionary).get("visit_weight", 1.0))
+		weights[res] = maxf(w, 0.0)
+		total += weights[res]
+	if total <= 0.0:
+		return Content.resource_order[0]
+	var r := rng.randf() * total
+	for res in Content.resource_order:
+		r -= float(weights[res])
+		if r <= 0.0:
+			return res
+	return Content.resource_order[Content.resource_order.size() - 1]
 
 
 func type_name(id: String) -> String:
 	return str(types.get(id, {}).get("name", "Visitor"))
 
 
-# ------------------------------------------------------------------ the queue
+# ------------------------------------------------------------------ the queue (one per stall)
 
-func _waiting_cells() -> Array[Vector2i]:
-	return Kiosk.cells_tagged("waiting")
-
-
+## `kind` is a bubble kind (see Bubbles); `res` is the resource the visitor wants, for the bubbles that show it.
 func _bubble(p: Person, kind: String) -> void:
 	if terrarium != null and terrarium.bubbles != null:
 		terrarium.bubbles.show_bubble(p, kind)
 
 
-## A buying visitor heads for the stall.
+## A buying visitor heads for the stall that sells what they want.
 func join(p: Person) -> void:
 	if not is_instance_valid(p) or terrarium == null:
 		return
-	if Kiosk.stall == null or Kiosk.serving_cell() == IslandMap.NO_CELL:
+	var s := Kiosk.for_resource(p.want)
+	if s == null or s.serving_cell() == IslandMap.NO_CELL:
 		_no_stall(p)
 		return
-	var st := Kiosk.state()
+	p.shop_stall = s
+	var st := s.state()
 	if st == "sold_out" or st == "asleep":
 		_bubble(p, "sold_out" if st == "sold_out" else "closed")
 		p.shrug(p.finish_shopping)
 		return
-	if _serving == null and _queue.is_empty():
-		_send_to_counter(p)
-	elif _queue.size() < _waiting_cells().size():
-		_queue.append(p)
-		_send_to_spot(p, _queue.size() - 1)
+	if s.serving == null and s.queue.is_empty():
+		_send_to_counter(s, p)
+	elif s.queue.size() < s.cells_tagged("waiting").size():
+		s.queue.append(p)
+		_send_to_spot(s, p, s.queue.size() - 1)
 	else:
 		_overflow(p)
 
 
-## No stall on the island: the visitor would have bought something. A purchase bubble, a limited number of times.
+## No stall for what they want: the visitor would have bought something. A purchase bubble, a limited number of times.
 func _no_stall(p: Person, n := 0) -> void:
 	if not is_instance_valid(p):
 		return
@@ -129,7 +147,7 @@ func _no_stall(p: Person, n := 0) -> void:
 		var wr: WeakRef = weakref(p)
 		get_tree().create_timer(Tuning.NOSTALL_BUBBLE_REPEAT / TimeSystem.speed()).timeout.connect(func() -> void:
 			var who: Person = wr.get_ref()
-			if who != null and Kiosk.stall == null:
+			if who != null and Kiosk.for_resource(who.want) == null:
 				_no_stall(who, n + 1))
 	if n == 0:
 		p.finish_shopping()
@@ -144,65 +162,66 @@ func _overflow(p: Person) -> void:
 	p.wander_then(Tuning.SHOP_RETRY_WAIT, func() -> void: join(p))
 
 
-func _send_to_counter(p: Person) -> void:
-	_serving = p
-	_ready_at_counter = false
-	p.walk_to(terrarium.map.anchor(Kiosk.serving_cell()), func() -> void: _at_counter(p))
+func _send_to_counter(s: Stall, p: Person) -> void:
+	s.serving = p
+	s.ready_at_counter = false
+	p.walk_to(terrarium.map.anchor(s.serving_cell()), func() -> void: _at_counter(s, p))
 
 
-func _send_to_spot(p: Person, index: int) -> void:
-	var cells := _waiting_cells()
+func _send_to_spot(s: Stall, p: Person, index: int) -> void:
+	var cells := s.cells_tagged("waiting")
 	if index >= cells.size():
 		return
 	p.walk_to(terrarium.map.anchor(cells[index]), func() -> void:
 		p.queue_redraw()
-		_arm_patience(p))
+		_arm_patience(s, p))
 
 
-func _at_counter(p: Person) -> void:
-	if _serving != p:
+func _at_counter(s: Stall, p: Person) -> void:
+	if s.serving != p:
 		return
-	_ready_at_counter = true
-	_try_serve()
-	if _serving == p and not _buying:
-		_arm_patience(p)
+	s.ready_at_counter = true
+	_try_serve(s)
+	if s.serving == p and not s.buying:
+		_arm_patience(s, p)
 
 
 ## The customer at the counter is served as soon as the stall is open.
-func _try_serve() -> void:
-	if _serving == null or not _ready_at_counter or _buying:
+func _try_serve(s: Stall) -> void:
+	if s.serving == null or not s.ready_at_counter or s.buying:
 		return
-	var p := _serving
-	if Kiosk.state() == "sold_out":
-		_give_up(p, "sold_out")
+	var p := s.serving
+	if s.state() == "sold_out":
+		_give_up(s, p, "sold_out")
 		return
-	if not Kiosk.is_open():
+	if not s.is_open():
 		return
-	_buying = true
-	p.begin_buying(Tuning.BUY_SECONDS, func() -> void: _complete(p))
+	s.buying = true
+	p.begin_buying(Tuning.BUY_SECONDS, func() -> void: _complete(s, p))
 
 
 ## The sale: units off the shelf, money in, a coin indicator over the stall, and the visitor leaves with a bag.
-func _complete(p: Person) -> void:
-	_buying = false
+func _complete(s: Stall, p: Person) -> void:
+	s.buying = false
+	var price := Content.resource_price(s.resource())
 	var want := randi_range(Tuning.BUY_UNITS_MIN, Tuning.BUY_UNITS_MAX)
-	var n := mini(mini(want, p.budget / Tuning.UNIT_PRICE), Kiosk.stock)
-	_release(p)
+	var n := mini(mini(want, p.budget / price), s.stock)
+	_release(s, p)
 	if n <= 0:
 		_bubble(p, "sold_out")
 		p.shrug(p.finish_shopping)
-		Kiosk.check_restock()
+		s.check_restock()
 		return
-	var took := Kiosk.take(n)
-	var paid := took * Tuning.UNIT_PRICE
+	var took := s.take(n)
+	var paid := took * price
 	Economy.add_money(paid)
-	Kiosk.record_sale(paid)
+	s.record_sale(paid)
 	p.budget -= paid
 	p.has_bag = true
 	p.queue_redraw()
 	sold_units += took
 	earned += paid
-	terrarium.spawn_fx("coin", Kiosk.coin_pos(), {"text": "+%d" % paid})
+	terrarium.spawn_fx("coin", s.coin_pos(), {"text": "+%d" % paid})
 	Economy.units_sold += took
 	if not Home.flag_set("first_sale"):
 		Hints.fire("first_sale")
@@ -212,18 +231,13 @@ func _complete(p: Person) -> void:
 		Home.set_flag("busy_shop")
 	sale.emit(took, paid)
 	p.finish_shopping()
-	Kiosk.check_restock()
-
-
-## True while a customer is at the counter being served (the keeper finishes the sale before a restock trip).
-func sale_in_progress() -> bool:
-	return _buying
+	s.check_restock()
 
 
 ## Patience: a customer who has to wait for a closed or restocking stall gives up after Tuning.SHOP_PATIENCE. One timer per waiting person,
 ## only while the stall is not open.
-func _arm_patience(p: Person) -> void:
-	if not is_instance_valid(p) or Kiosk.is_open() or _patience.has(p):
+func _arm_patience(s: Stall, p: Person) -> void:
+	if not is_instance_valid(p) or s.is_open() or _patience.has(p):
 		return
 	_patience[p] = true
 	var wr: WeakRef = weakref(p)
@@ -232,90 +246,99 @@ func _arm_patience(p: Person) -> void:
 		if who == null:
 			return
 		_patience.erase(who)
-		if not (who == _serving or _queue.has(who)) or Kiosk.is_open():
+		if not (who == s.serving or s.queue.has(who)) or s.is_open():
 			return
-		_give_up(who, "closed"))
+		_give_up(s, who, "closed"))
 
 
 ## Out of the line (or the counter) unhappy: a bubble says why, a shrug, then they wander.
-func _give_up(p: Person, why: String) -> void:
+func _give_up(s: Stall, p: Person, why: String) -> void:
 	forget(p)
-	_bubble(p, why if why != "closed" or Kiosk.state() != "restocking" else "back_soon")
+	_bubble(p, why if why != "closed" or s.state() != "restocking" else "back_soon")
 	p.shrug(p.finish_shopping)
 
 
-## The stall changed (keeper arrived or left, shelf filled or emptied, stall built or removed).
+## A stall changed (keeper arrived or left, shelf filled or emptied, stall built or removed).
 func _on_kiosk_changed() -> void:
-	if Kiosk.stall == null:
-		return
-	_try_serve()
-	if Kiosk.state() == "sold_out":
-		for p in _queue.duplicate():
-			_give_up(p, "sold_out")
-		if _serving != null and not _buying:
-			_give_up(_serving, "sold_out")
-		return
-	if not Kiosk.is_open():
-		if _serving != null and _ready_at_counter and not _buying:
-			_arm_patience(_serving)
-		for p in _queue:
-			_arm_patience(p)
+	for s in Kiosk.stalls.duplicate():
+		_stall_changed(s)
 
 
-## The stall was removed: everyone in line gives up and wanders.
-func stall_gone() -> void:
-	var all: Array[Person] = _queue.duplicate()
-	if _serving != null:
-		all.append(_serving)
-	reset_scene()
+func _stall_changed(s: Stall) -> void:
+	_try_serve(s)
+	if s.state() == "sold_out":
+		for p in s.queue.duplicate():
+			_give_up(s, p, "sold_out")
+		if s.serving != null and not s.buying:
+			_give_up(s, s.serving, "sold_out")
+		return
+	if not s.is_open():
+		if s.serving != null and s.ready_at_counter and not s.buying:
+			_arm_patience(s, s.serving)
+		for p in s.queue:
+			_arm_patience(s, p)
+
+
+## A stall was removed: everyone in its line gives up and wanders.
+func stall_gone(s: Stall) -> void:
+	var all: Array[Person] = s.queue.duplicate()
+	if s.serving != null:
+		all.append(s.serving)
+	s.queue.clear()
+	s.serving = null
+	s.ready_at_counter = false
+	s.buying = false
 	for p in all:
 		if is_instance_valid(p):
+			p.shop_stall = null
+			_patience.erase(p)
 			p.finish_shopping()
 
 
 ## The counter is free again: the first in line steps up, the rest move forward one spot.
-func _release(p: Person) -> void:
-	if _serving == p:
-		_serving = null
-		_ready_at_counter = false
-	_advance()
+func _release(s: Stall, p: Person) -> void:
+	if s.serving == p:
+		s.serving = null
+		s.ready_at_counter = false
+	_advance(s)
 
 
-func _advance() -> void:
-	if _serving != null or _queue.is_empty():
+func _advance(s: Stall) -> void:
+	if s.serving != null or s.queue.is_empty():
 		return
-	var next: Person = _queue.pop_front()
-	_send_to_counter(next)
-	for i in _queue.size():
-		_send_to_spot(_queue[i], i)
+	var next: Person = s.queue.pop_front()
+	_send_to_counter(s, next)
+	for i in s.queue.size():
+		_send_to_spot(s, s.queue[i], i)
 
 
 ## A visitor is leaving or gone: out of the line (and the counter) without a sale.
 func forget(p: Person) -> void:
 	_patience.erase(p)
 	_nostall.erase(p)
-	_queue.erase(p)
-	if _serving == p:
-		_serving = null
-		_ready_at_counter = false
-		_buying = false
-		_advance()
+	var s: Stall = p.shop_stall
+	if s == null:
+		return
+	s.queue.erase(p)
+	if s.serving == p:
+		s.serving = null
+		s.ready_at_counter = false
+		s.buying = false
+		_advance(s)
 
 
 ## The island is being cleared or replaced.
 func reset_scene() -> void:
-	_serving = null
-	_ready_at_counter = false
-	_buying = false
-	_queue.clear()
 	_patience.clear()
 	_nostall.clear()
 
 
 # ------------------------------------------------------------------ debug
 
-## Debug: the shop's queue as text.
+## Debug: the shops' queues as text.
 func debug_text() -> String:
-	return "Shop: serving %s, %d waiting. Sold %d %s for %s so far. %s" % [
-		_serving.display_name if _serving != null else "nobody", _queue.size(), sold_units, Tuning.UNIT_NAME,
-		Economy.money_text(earned), Kiosk.debug_text()]
+	var lines := PackedStringArray()
+	for s in Kiosk.stalls:
+		lines.append("%s: serving %s, %d waiting" % [s.display_name(), s.serving.display_name if s.serving != null else "nobody", s.queue.size()])
+	return "Shop: %s. Sold %d units for %s so far. %s" % [
+		"; ".join(lines) if not lines.is_empty() else "no stalls", sold_units, Economy.money_text(earned), Kiosk.debug_text()]

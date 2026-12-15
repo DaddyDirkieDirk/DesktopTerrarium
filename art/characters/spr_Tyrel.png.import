@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dtvyw058sntdg"
-path="res://.godot/imported/spr_Tyrel.png-99925ca6caf271fdd0c690b437da48f1.ctex"
+uid="uid://dd2oxfpvr4ng8"
+path="res://.godot/imported/spr_tyrel.png-6ef3236610c67533695feffd9ea6a8c4.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://art/characters/spr_Tyrel.png"
-dest_files=["res://.godot/imported/spr_Tyrel.png-99925ca6caf271fdd0c690b437da48f1.ctex"]
+source_file="res://art/characters/spr_tyrel.png"
+dest_files=["res://.godot/imported/spr_tyrel.png-6ef3236610c67533695feffd9ea6a8c4.ctex"]
 
 [params]
 

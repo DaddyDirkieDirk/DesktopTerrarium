@@ -26,7 +26,8 @@ func _ready() -> void:
 	await get_tree().process_frame
 	TimeSystem.frozen = true
 	_expect(Content.ground_types.has("stone") and Content.ground_types.has("grass"), "ground types are loaded")
-	_expect(_t.map.ground.is_empty(), "a new island is plain grass")
+	_expect(not _t.map.ground.is_empty() and _t.map.ground.values().all(func(g): return str(g) == "dirt"), "a new island has dirt patches and nothing else")
+	_t.map.ground.clear()
 
 	var free := _t.free_weed_cells()
 	_expect(free.size() > 6, "free tiles to paint")
@@ -74,7 +75,7 @@ func _ready() -> void:
 	# A new island forgets the ground.
 	_t.new_island(99)
 	await get_tree().process_frame
-	_expect(_t.map.ground.is_empty(), "a new island starts as plain grass again")
+	_expect(_t.map.ground.values().all(func(g): return str(g) == "dirt"), "a new island forgets the painted stone (only generated dirt patches)")
 	print("check_ground: %d failures" % _bad)
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(TEST_SAVE))
 	get_tree().quit(1 if _bad > 0 else 0)

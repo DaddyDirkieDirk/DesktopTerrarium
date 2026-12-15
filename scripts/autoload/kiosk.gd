@@ -1,28 +1,17 @@
 extends Node
-## The market stall's shelf (Phase 5): the stock the keeper (Dirk) sells from, apart from the main building's store. The keeper walks
-## units from the store to the shelf (a restock trip) and visitors buy from the shelf, so the stall is the only way money comes in.
+## The market stalls: the list of `Stall`s on the island (one per resource: the fish stall "market_stall", the produce stall and the goods stall).
+## Each Stall holds its own shelf, keeper and queue (scripts/stall.gd); this autoload keeps the list, finds a stall by building, resource or keeper,
+## and forwards every stall's `changed` as its own. Event driven: nothing runs on a timer.
 ##
-## Event driven: nothing here polls or runs on a timer. State changes come from the stall being placed or removed, the keeper reaching
-## his post, a sale finishing and the store's stock changing.
-##
-## States (`state()`): none (no stall), closed (the keeper is away from his post), open, restocking (a trip, or one is about to start),
-## sold_out (shelf and store are both empty) and asleep.
+## A stall unlocks when a resident whose job makes its resource lives on the island (see `unlocked`); the fish stall is there from the start.
 
 signal changed
-## Hook for art: the shelf's fill (0..1) and a level step, like the store's `stock_fill_changed`. Nothing listens yet.
-signal stock_fill_changed(fraction: float, level: int)
 
 var terrarium: Terrarium
-var stall: PlacedObject
-var keeper: Person
-var stock := 0
-var earned_today := 0
-## Set by the keeper: standing at his post, and away on a restock trip.
-var at_post := false
-var on_trip := false
+var stalls: Array[Stall] = []
 
-var _day := -1
-var _level := 0
+## Saved shelves by stall id, waiting for the stall to be placed (a save is read before its objects are all back).
+var _pending := {}
 
 
 func _ready() -> void:
@@ -33,135 +22,123 @@ func attach(t: Terrarium) -> void:
 	terrarium = t
 
 
-# ------------------------------------------------------------------ the stall
+# ------------------------------------------------------------------ finding stalls
 
-func cap() -> int:
-	if stall == null:
-		return 0
-	return maxi(1, int(Content.placeables.get(stall.def_id, {}).get("stock_cap", 12)))
+func any() -> bool:
+	return not stalls.is_empty()
 
 
-func free_space() -> int:
-	return maxi(0, cap() - stock)
+## The first stall in build order (the fish stall in practice), or null.
+func first() -> Stall:
+	return stalls[0] if not stalls.is_empty() else null
 
 
-func needs_restock() -> bool:
-	return stall != null and Economy.stock > 0 and free_space() > 0 and stock <= int(floor(cap() * Tuning.KIOSK_RESTOCK_FRACTION))
+func stall_of(po: PlacedObject) -> Stall:
+	for s in stalls:
+		if s.po == po:
+			return s
+	return null
 
 
-## The access cells of the stall by tag, as island cells (empty if there is no stall).
-func cells_tagged(tag: String) -> Array[Vector2i]:
-	var out: Array[Vector2i] = []
-	if stall == null:
-		return out
-	for a in Occupancy.access_cells(Content.placeable_def(stall.def_id), stall.tile, stall.orientation):
-		if str(a["tag"]) == tag:
-			out.append(a["cell"])
-	return out
+## The stall with this placeable id ("market_stall", "market_stall_produce", ...), or null.
+func by_id(id: String) -> Stall:
+	for s in stalls:
+		if s.po.def_id == id:
+			return s
+	return null
 
 
-func serving_cell() -> Vector2i:
-	var c := cells_tagged("serving")
-	return c[0] if not c.is_empty() else IslandMap.NO_CELL
+## The stall that sells `res`, or null if there is none.
+func for_resource(res: String) -> Stall:
+	for s in stalls:
+		if s.resource() == res:
+			return s
+	return null
 
 
-func post_cell() -> Vector2i:
-	var c := cells_tagged("stand")
-	return c[0] if not c.is_empty() else IslandMap.NO_CELL
+func of_keeper(p: Person) -> Stall:
+	for s in stalls:
+		if s.keeper == p:
+			return s
+	return null
 
 
-## Where the coin popup of a sale appears (island-local).
-func coin_pos() -> Vector2:
-	var at: Array = (Content.placeables.get(stall.def_id, {}).get("art", {}) as Dictionary).get("coin_at", [0, -30])
-	return stall.position + Vector2(-float(at[0]) if stall.mirrored else float(at[0]), float(at[1]))
+## The stall whose picture is under `local_pos` (island-local), or null. The last one built is on top.
+func stall_at(local_pos: Vector2) -> Stall:
+	for i in range(stalls.size() - 1, -1, -1):
+		var s := stalls[i]
+		if is_instance_valid(s.po) and s.po.canvas_rect().has_point(local_pos):
+			return s
+	return null
 
 
-func state() -> String:
-	if stall == null:
-		return "none"
-	if keeper == null or not is_instance_valid(keeper) or keeper.is_sleeping():
-		return "asleep"
-	if on_trip:
-		return "restocking"
-	if not at_post:
-		return "closed"
-	if stock > 0:
-		return "open"
-	return "restocking" if Economy.stock > 0 else "sold_out"
+## Is a placeable id one of the stalls?
+func is_stall_id(id: String) -> bool:
+	return str(Content.placeables.get(id, {}).get("kind", "")) == "stall"
 
 
-func state_text() -> String:
-	match state():
-		"open":
-			return "Open"
-		"restocking":
-			return "Back soon (restocking)"
-		"sold_out":
-			return "Sold out"
-		"asleep":
-			return "Closed (asleep)"
-		"closed":
-			return "Closed (away from the stall)"
-	return "No stall"
+## May this stall be built now? The fish stall always; the others once a resident makes what it sells.
+func unlocked(id: String) -> bool:
+	var need := str(Content.placeables.get(id, {}).get("unlock_resource", ""))
+	return need == "" or Residents.has_resource_job(need)
 
 
-## Customers can buy right now.
-func is_open() -> bool:
-	return state() == "open"
+# ------------------------------------------------------------------ placing, moving and removing
+
+## A placed stall exists (new or loaded): it gets its Stall and the shelf it had in the save.
+func register(po: PlacedObject) -> Stall:
+	var s := stall_of(po)
+	if s != null:
+		return s
+	s = Stall.new(po)
+	s.changed.connect(func() -> void: changed.emit())
+	stalls.append(s)
+	if _pending.has(po.def_id):
+		s.set_state(_pending[po.def_id])
+		_pending.erase(po.def_id)
+	return s
 
 
-func take(units: int) -> int:
-	var n := clampi(units, 0, stock)
-	if n > 0:
-		stock -= n
-		_updated()
-	return n
+## The player placed a stall: its keeper appears at the staff tile.
+func on_placed(po: PlacedObject, with_effect := true) -> void:
+	var s := register(po)
+	s.at_post = false
+	s.on_trip = false
+	s.ensure_keeper(with_effect)
+	s.refresh_overlay()
+	changed.emit()
+	if s.keeper != null and with_effect:
+		s.keeper.start_shift_now()
+	if with_effect:
+		Hints.fire("stall_placed")
 
 
-func add(units: int) -> int:
-	var n := clampi(units, 0, free_space())
-	if n > 0:
-		stock += n
-		_updated()
-	return n
+## The stall was moved: same stall, same shelf, same keeper; he goes to the new post.
+func on_moved(po: PlacedObject) -> void:
+	var s := stall_of(po)
+	if s == null:
+		return
+	s.at_post = false
+	s.refresh_overlay()
+	changed.emit()
+	if s.keeper != null and is_instance_valid(s.keeper):
+		s.keeper.start_shift_now()
 
 
-func record_sale(paid: int) -> void:
-	_roll_day()
-	earned_today += paid
+## The stall is being removed: the keeper goes, the shelf goes back into the store.
+func on_removed(po: PlacedObject) -> void:
+	var s := stall_of(po)
+	if s == null:
+		return
+	Shop.stall_gone(s)
+	s.shut_down()
+	stalls.erase(s)
 	changed.emit()
 
 
-func _roll_day() -> void:
-	if _day != TimeSystem.day_count:
-		_day = TimeSystem.day_count
-		earned_today = 0
+# ------------------------------------------------------------------ shared rules
 
-
-func earned_today_value() -> int:
-	_roll_day()
-	return earned_today
-
-
-func _updated() -> void:
-	var frac := float(stock) / float(maxi(1, cap()))
-	var lvl := 0 if stock <= 0 else clampi(1 + int(frac * 3.0), 1, 4)
-	if lvl != _level:
-		_level = lvl
-	stock_fill_changed.emit(frac, lvl)
-	changed.emit()
-	refresh_overlay()
-	check_restock()
-
-
-## The keeper's state changed (reached his post, left it, started a trip, fell asleep).
-func keeper_changed() -> void:
-	changed.emit()
-	refresh_overlay()
-	check_restock()
-
-
-## Any visitor from the bus is on the island: the keeper stays at his stall (or goes back to it) until they have all left.
+## Any visitor from the bus is on the island: the keepers stay at their stalls (or go back) until they have all left.
 func visitors_present() -> bool:
 	for v in Visits.visitors:
 		if is_instance_valid(v) and v.role == Person.Role.VISITOR:
@@ -169,143 +146,50 @@ func visitors_present() -> bool:
 	return false
 
 
-## A visitor just arrived: a keeper who is off wandering goes back to the stall now.
+## A visitor just arrived: every keeper who is off wandering goes back to his stall now.
 func visitor_arrived() -> void:
-	if stall == null or keeper == null or not is_instance_valid(keeper) or at_post or on_trip:
-		return
-	keeper.start_shift_now()
+	for s in stalls:
+		s.visitor_arrived()
 
 
-## If the keeper is at his post and idle, a low shelf sends him for more (a sale in progress finishes first).
 func check_restock() -> void:
-	if stall == null or keeper == null or not is_instance_valid(keeper) or not at_post or on_trip:
-		return
-	if needs_restock() and not Shop.sale_in_progress():
-		keeper.begin_restock()
+	for s in stalls:
+		s.check_restock()
 
 
-# ------------------------------------------------------------------ the sign on the stall
-
-## Which frame of the stall's stock overlay shows the shelf: 0 empty, 1 about 25%, 2 about 50%, 3 about 75% and more (any stock at all shows at least 1).
-func stock_frame() -> int:
-	if stock <= 0:
-		return 0
-	var frac := float(stock) / float(cap())
-	return 3 if frac >= 0.625 else (2 if frac >= 0.375 else 1)
-
-
-## Shows the sign that matches the state: closed, back soon, sold out; none while open.
-func refresh_overlay() -> void:
-	if stall == null or not is_instance_valid(stall):
-		return
-	var want := ""
-	match state():
-		"open":
-			want = "open"
-		"closed", "asleep":
-			want = "closed"
-		"restocking":
-			want = "back_soon"
-		"sold_out":
-			want = "sold_out"
-	stall.show_overlay(want)
-	stall.show_stock_frame(stock_frame())
-
-
-# ------------------------------------------------------------------ placing and removing the stall
-
-## A stall was placed (or loaded): its keeper appears at the staff tile.
-func on_placed(po: PlacedObject, with_effect := true) -> void:
-	stall = po
-	at_post = false
-	on_trip = false
-	_ensure_keeper(with_effect)
-	refresh_overlay()
-	changed.emit()
-	if keeper != null and with_effect:
-		keeper.start_shift_now()
-	if with_effect:
-		Hints.fire("stall_placed")
-
-
-## The stall was moved (Phase 3): same stall, same shelf, same keeper; he goes to the new post.
-func on_moved(po: PlacedObject) -> void:
-	if po != stall:
-		return
-	at_post = false
-	refresh_overlay()
-	changed.emit()
-	if keeper != null and is_instance_valid(keeper):
-		keeper.start_shift_now()
-
-
-## The stall is being removed: the keeper goes, the shelf goes back into the store.
-func on_removed(po: PlacedObject) -> void:
-	if po != stall:
-		return
-	if keeper != null and is_instance_valid(keeper):
-		Economy.add_stock(keeper.kiosk_load)
-		keeper.kiosk_load = 0
-		Residents.remove_keeper(keeper)
-	keeper = null
-	if stock > 0:
-		Economy.add_stock(stock)
-	stock = 0
-	stall = null
-	at_post = false
-	on_trip = false
-	Shop.stall_gone()
-	changed.emit()
-
-
-func _ensure_keeper(with_effect: bool) -> void:
-	for p in Residents.people():
-		if Residents.is_building_resident(p.archetype) and str(Residents.archetype(p.archetype).get("building", "")) == stall.def_id:
-			keeper = p
-			return
-	var arch := str(Content.placeables.get(stall.def_id, {}).get("staff", "dirk"))
-	var c := post_cell()
-	if c == IslandMap.NO_CELL:
-		return
-	var e := Residents.archetype(arch)
-	keeper = Residents.spawn_person(str(e.get("name", "Dirk")), 0.5, arch, terrarium.map.anchor(c), arch)
-	if with_effect:
-		terrarium.spawn_fx("sparkle", keeper.position)
-	keeper.place_by_clock()
-
-
-## After a save was loaded: the shelf is as saved; the keeper is there if the stall is.
+## After a save was loaded: the shelves are as saved; each keeper is there with his stall.
 func after_load() -> void:
-	if stall != null:
-		_ensure_keeper(false)
-		refresh_overlay()
+	for s in stalls:
+		s.ensure_keeper(false)
+		s.refresh_overlay()
 	changed.emit()
 
 
 func reset_scene() -> void:
-	stall = null
-	keeper = null
-	stock = 0
-	at_post = false
-	on_trip = false
+	stalls.clear()
+	_pending.clear()
 
 
 # ------------------------------------------------------------------ saving
 
 func get_state() -> Dictionary:
-	_roll_day()
-	return {"stock": stock, "earned_today": earned_today, "day": _day}
+	var out := {}
+	for s in stalls:
+		out[s.po.def_id] = s.get_state()
+	return {"stalls": out}
 
 
 func set_state(d: Dictionary) -> void:
-	stock = int(d.get("stock", 0))
-	earned_today = int(d.get("earned_today", 0))
-	_day = int(d.get("day", -1))
-	if stall != null:
-		stock = mini(stock, cap())
-	else:
-		stock = 0
+	_pending = (d.get("stalls", {}) as Dictionary).duplicate(true)
+	for s in stalls:
+		if _pending.has(s.po.def_id):
+			s.set_state(_pending[s.po.def_id])
+			_pending.erase(s.po.def_id)
+		s.refresh_overlay()
 
 
 func debug_text() -> String:
-	return "Stall: %s. Shelf %d/%d, store %d, earned today %d." % [state_text(), stock, cap(), Economy.stock, earned_today_value()]
+	var parts := PackedStringArray()
+	for s in stalls:
+		parts.append(s.debug_text())
+	return " ".join(parts) if not parts.is_empty() else "No stalls."

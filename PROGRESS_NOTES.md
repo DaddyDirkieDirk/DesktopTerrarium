@@ -1,4 +1,4 @@
-# Where we are (updated 2026-12-13)
+# Where we are (updated 2026-12-15)
 
 Project: desktop terrarium, Godot 4.7.2, GDScript, GL Compatibility, transparent always-on-top 400x336 window, 16 px isometric grid, sky island (cliff edges, no water), low idle CPU, reduce-motion setting.
 Working rule: finish a phase, report what to test + performance, WAIT for the user's confirmation, only then commit and continue. Ask before any big restructure.
@@ -18,7 +18,13 @@ Tests never touch the real save: use `SaveSystem.path = "user://check_xxx_save.j
 | 6 | Building list on the Home page, Build page removed, lock and tick icons | done `c26d2cd` |
 | 7 | Docs, legacy Markus remove-job cleanup, Undo refuses a second copy (coop exploit), final performance report | done |
 
-Save version: 17.
+Save version: 19.
+
+## Resources and stalls (2026-12-15, Phases 1 and 2 of 3; NOT committed yet, waiting for the user to confirm)
+- **Phase 1, resources:** `content/world/resources.json` (fish, produce, goods: name, icon frame in `art/icons/spr_resources.png`, price, `visit_weight`); every resource job names its `resource` in `jobs.json` (fishing = fish; farming and mushrooms = produce; honey and eggs = goods; cooking = goods until it is reworked). `Economy` keeps a count per resource and EACH RESOURCE HAS ITS OWN CAP (the stage `storage_cap` per resource), its own "full" state and its own paused jobs (`Economy.jobs_paused(res)`); a full pile never blocks another resource. The book shows icon-and-number rows (`_icon_row`).
+- **Phase 2, stalls:** `Kiosk` is now a manager of `Stall` objects (`scripts/stall.gd`: shelf, keeper, queue, one per stall id). Placeables `market_stall` (fish, Dirk), `market_stall_produce` (Nigel) and `market_stall_goods` (Bram): kind `stall`, `unique`, `resource`, `unlock_resource` (a resident whose job makes it, `Residents.has_resource_job`), 3x1 footprint, canvas 64x64, anchor (24, 56), `upgrades` (frame 1, cost 80, looks only) and a `stock_overlay` table: sheet frames [[4,5],[8,9],[12,13]] = fill low, medium, full by upgrade level. Visitors roll a `want` (resource weights in resources.json, or `wants` per visitor type) and queue at the stall of that resource (`Shop`, per-stall queue); with no stall for it they show the purchase bubble. Save version 19 (kiosk state is `{stalls: {id: {stock, earned_today, day}}}`).
+- **Phase 3 (next):** need bubbles with the resource icons (wants X but sold out, closed or not built).
+- Tools: `check_resources`, `check_stalls`; `check_stall` and friends use `_k()` (the fish stall). Debug panel: produce and goods stock, build buttons, visitors that want produce or goods.
 
 ## To tackle later (rough edges and open ideas)
 1. **Move onto its own old footprint:** a decoration or work object cannot be placed overlapping its own old tiles, because it stays until Markus lifts it. Idea: treat the object's own tiles as free while choosing the new spot.

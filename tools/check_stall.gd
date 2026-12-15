@@ -59,8 +59,9 @@ func _ready() -> void:
 
 
 func _no_stall() -> void:
-	_expect(Kiosk.state() == "none", "no stall: state none")
+	_expect(not Kiosk.any(), "no stall: the list is empty")
 	Shop.debug_always_buy = true
+	Shop.debug_want = "fish"
 	Visits.debug_spawn_visitor()
 	var v: Person = Visits.visitors[-1]
 	v.shopper = true
@@ -76,32 +77,32 @@ func _no_stall() -> void:
 func _with_stall() -> void:
 	var before := Residents.resident_count()
 	_expect(_t.debug_build_stall(), "the stall fits somewhere on the island")
-	_expect(Kiosk.stall != null and Kiosk.keeper != null, "placing the stall brings its keeper")
+	_expect(Kiosk.any() and _k().keeper != null, "placing the stall brings its keeper")
 	_expect(Residents.resident_count() == before, "the keeper does not count as a resident")
-	_expect(not Residents.can_leave(Kiosk.keeper), "the keeper cannot be asked to leave")
-	_expect(Residents.is_building_resident(Kiosk.keeper.archetype), "he is a building resident")
+	_expect(not Residents.can_leave(_k().keeper), "the keeper cannot be asked to leave")
+	_expect(Residents.is_building_resident(_k().keeper.archetype), "he is a building resident")
 	_expect(not Residents.pool.has("dirk"), "he is not in the pool")
 	_expect(Residents.can_be_offered("barry") or true, "pool offers unaffected")
-	_expect(Kiosk.serving_cell() != IslandMap.NO_CELL and Kiosk.post_cell() != IslandMap.NO_CELL, "serving and post tiles exist")
-	_expect(not Kiosk.cells_tagged("waiting").is_empty(), "waiting tiles exist")
-	_expect(_t.map.occ.has_tag(Kiosk.serving_cell(), Occupancy.Tag.SERVING), "serving tile is tagged")
+	_expect(_k().serving_cell() != IslandMap.NO_CELL and _k().post_cell() != IslandMap.NO_CELL, "serving and post tiles exist")
+	_expect(not _k().cells_tagged("waiting").is_empty(), "waiting tiles exist")
+	_expect(_t.map.occ.has_tag(_k().serving_cell(), Occupancy.Tag.SERVING), "serving tile is tagged")
 	Economy.debug_add_stock(10)
-	_expect(await _until(func() -> bool: return Kiosk.at_post), "the keeper walks to his post")
-	_expect(await _until(func() -> bool: return Kiosk.stock > 0), "the restock trip puts units on the shelf")
+	_expect(await _until(func() -> bool: return _k().at_post), "the keeper walks to his post")
+	_expect(await _until(func() -> bool: return _k().stock > 0), "the restock trip puts units on the shelf")
 	_expect(Economy.stock < 10, "the units came from the store (%d left)" % Economy.stock)
-	_expect(Kiosk.stock <= Kiosk.cap(), "the shelf never exceeds its cap")
-	_expect(await _until(func() -> bool: return Kiosk.state() == "open"), "the stall opens")
+	_expect(_k().stock <= _k().cap(), "the shelf never exceeds its cap")
+	_expect(await _until(func() -> bool: return _k().state() == "open"), "the stall opens")
 
 
 func _sale() -> void:
 	var m := Economy.money
-	var s := Kiosk.stock
+	var s := _k().stock
 	Visits.debug_spawn_visitor()
 	var v: Person = Visits.visitors[-1]
 	v.budget = 20
 	_expect(await _until(func() -> bool: return Economy.money > m), "a visitor buys at the stall")
-	_expect(Kiosk.stock < s or Kiosk.stock > 0, "the shelf gave the units")
-	_expect(Kiosk.earned_today_value() > 0, "earnings today recorded")
+	_expect(_k().stock < s or _k().stock > 0, "the shelf gave the units")
+	_expect(_k().earned_today_value() > 0, "earnings today recorded")
 	_expect(Home.flag("first_sale") if Home.has_method("flag") else true, "first sale flag")
 
 
@@ -109,40 +110,40 @@ func _sale() -> void:
 func _stays_while_visitors() -> void:
 	_clear_visitors()
 	_expect(not Kiosk.visitors_present(), "no visitors: none present")
-	var d := Kiosk.keeper
+	var d := _k().keeper
 	# Off duty and wandering: a visitor arriving sends him back to the post.
 	d._leave_post()
 	d._start_activity(d._pick_activity(), false)
-	_expect(not Kiosk.at_post, "Dirk is away from his post")
+	_expect(not _k().at_post, "Dirk is away from his post")
 	Visits.debug_spawn_visitor()
 	_expect(Kiosk.visitors_present(), "a visitor is present")
-	_expect(await _until(func() -> bool: return Kiosk.at_post), "a visitor arrives: Dirk walks back to the stall")
+	_expect(await _until(func() -> bool: return _k().at_post), "a visitor arrives: Dirk walks back to the stall")
 	# His shift runs out while the visitor is still there: he stays.
 	d._end_shift(30.0)
-	_expect(Kiosk.at_post, "shift ended with a visitor about: Dirk stays at the post")
+	_expect(_k().at_post, "shift ended with a visitor about: Dirk stays at the post")
 	_clear_visitors()
 	_expect(not Kiosk.visitors_present(), "visitors gone: none present")
 	d._end_shift(30.0)
-	_expect(not Kiosk.at_post, "no visitors: the shift ends as usual")
+	_expect(not _k().at_post, "no visitors: the shift ends as usual")
 	d.start_shift_now()
-	await _until(func() -> bool: return Kiosk.at_post)
+	await _until(func() -> bool: return _k().at_post)
 
 
 func _closed_states() -> void:
-	Kiosk.take(Kiosk.stock)
+	_k().take(_k().stock)
 	Economy.take_stock(Economy.stock)
-	if Kiosk.keeper != null and Kiosk.keeper._trip:
-		await _until(func() -> bool: return not Kiosk.on_trip, 10.0)
-	_expect(await _until(func() -> bool: return Kiosk.state() == "sold_out", 10.0), "both empty: sold out")
-	_expect(Kiosk.stock_frame() == 0 and Kiosk.stall._stock_frame == 0, "empty shelf: stock overlay frame 0")
-	var cap0 := Kiosk.cap()
+	if _k().keeper != null and _k().keeper._trip:
+		await _until(func() -> bool: return not _k().on_trip, 10.0)
+	_expect(await _until(func() -> bool: return _k().state() == "sold_out", 10.0), "both empty: sold out")
+	_expect(_k().stock_frame() == 0 and _k().po._stock_frame == 0, "empty shelf: stock overlay frame 0")
+	var cap0 := _k().cap()
 	for pair in [[1, 1], [cap0 / 2, 2], [cap0, 3]]:
-		Kiosk.stock = int(pair[0])
-		Kiosk.refresh_overlay()
-		_expect(Kiosk.stall._stock_frame == int(pair[1]) and Kiosk.stall._stock_sprite.visible, "stock %d of %d shows overlay frame %d (got %d)" % [pair[0], cap0, pair[1], Kiosk.stall._stock_frame])
-	Kiosk.stock = 0
-	Kiosk.refresh_overlay()
-	_expect(not Kiosk.stall._stock_sprite.visible, "empty again: overlay hidden")
+		_k().stock = int(pair[0])
+		_k().refresh_overlay()
+		_expect(_k().po._stock_frame == int(pair[1]) and _k().po._stock_sprite.visible, "stock %d of %d shows overlay frame %d (got %d)" % [pair[0], cap0, pair[1], _k().po._stock_frame])
+	_k().stock = 0
+	_k().refresh_overlay()
+	_expect(not _k().po._stock_sprite.visible, "empty again: overlay hidden")
 	var m := Economy.money
 	Visits.debug_spawn_visitor()
 	var v: Person = Visits.visitors[-1]
@@ -151,19 +152,19 @@ func _closed_states() -> void:
 	await get_tree().create_timer(0.5).timeout
 	_expect(Economy.money == m, "sold out: nothing is sold")
 	Economy.debug_add_stock(6)
-	_expect(await _until(func() -> bool: return Kiosk.stock > 0), "stock arriving restocks the empty shelf")
+	_expect(await _until(func() -> bool: return _k().stock > 0), "stock arriving restocks the empty shelf")
 
 
 func _sleep() -> void:
-	Residents.debug_bed(Kiosk.keeper)
-	_expect(await _until(func() -> bool: return Kiosk.state() == "asleep"), "the keeper goes to bed: the stall is closed (asleep)")
-	Residents.debug_wake(Kiosk.keeper)
+	Residents.debug_bed(_k().keeper)
+	_expect(await _until(func() -> bool: return _k().state() == "asleep"), "the keeper goes to bed: the stall is closed (asleep)")
+	Residents.debug_wake(_k().keeper)
 	await get_tree().create_timer(0.3).timeout
 
 
 func _save_round_trip() -> void:
-	Kiosk.add(3)
-	var stock := Kiosk.stock
+	_k().add(3)
+	var stock := _k().stock
 	var st := _t.get_state()
 	var ks := Kiosk.get_state()
 	var rs := Residents.get_state()
@@ -171,22 +172,23 @@ func _save_round_trip() -> void:
 	Residents.set_state(rs)
 	Kiosk.set_state(ks)
 	Kiosk.after_load()
-	_expect(Kiosk.stall != null, "the stall survives a save and load")
-	_expect(Kiosk.stock == stock, "the shelf survives (%d vs %d)" % [Kiosk.stock, stock])
+	_expect(Kiosk.any(), "the stall survives a save and load")
+	_expect(_k().stock == stock, "the shelf survives (%d vs %d)" % [_k().stock, stock])
 	var keepers := 0
 	for p in Residents.people():
 		if Residents.is_building_resident(p.archetype):
 			keepers += 1
 	_expect(keepers == 1, "exactly one keeper after loading (%d)" % keepers)
-	_expect(Kiosk.keeper != null, "the keeper is known")
+	_expect(_k().keeper != null, "the keeper is known")
 
 
 func _removal() -> void:
 	Economy.take_stock(Economy.stock)
-	var shelf := Kiosk.stock
-	_t.remove_placed(Kiosk.stall)
-	_expect(Kiosk.state() == "none", "removed: no stall")
-	_expect(Kiosk.keeper == null, "removed: the keeper is gone")
+	var shelf := _k().stock
+	var gone_keeper := _k().keeper
+	_t.remove_placed(_k().po)
+	_expect(not Kiosk.any(), "removed: no stall")
+	_expect(gone_keeper == null or not is_instance_valid(gone_keeper) or gone_keeper.is_queued_for_deletion(), "removed: the keeper is gone")
 	_expect(Economy.stock >= shelf, "the shelf went back into the store")
 	var keepers := 0
 	for p in Residents.people():
@@ -200,3 +202,7 @@ func _clear_visitors() -> void:
 	for v in Visits.visitors.duplicate():
 		Visits.visitors.erase(v)
 		v.queue_free()
+
+
+func _k() -> Stall:
+	return Kiosk.by_id("market_stall")

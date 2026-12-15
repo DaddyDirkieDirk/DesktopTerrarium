@@ -150,8 +150,8 @@ func screen_rect() -> Rect2:
 ## The chapters that exist now: one per BUILT building, in build order. The main building is always there.
 func chapters() -> Array[String]:
 	var out: Array[String] = ["main"]
-	if Kiosk.stall != null:
-		out.append("market_stall")
+	for s in Kiosk.stalls:
+		out.append(s.po.def_id)
 	if Workshop.exists():
 		out.append("workshop")
 	return out
@@ -332,6 +332,34 @@ func _text(text: String, soft := false, color := Color.TRANSPARENT) -> Label:
 	return l
 
 
+## A row of icon + text pairs ([texture, "text", tooltip]), e.g. the store's stock per resource.
+func _icon_row(items: Array, soft := false) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 3)
+	_body.add_child(row)
+	for it in items:
+		var pair := HBoxContainer.new()
+		pair.add_theme_constant_override("separation", 1)
+		pair.mouse_filter = Control.MOUSE_FILTER_PASS
+		pair.tooltip_text = str(it[2]) if (it as Array).size() > 2 else ""
+		if it[0] != null:
+			var t := TextureRect.new()
+			t.texture = it[0]
+			t.stretch_mode = TextureRect.STRETCH_KEEP
+			t.custom_minimum_size = Vector2(16, 16)
+			t.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			pair.add_child(t)
+		var l := Label.new()
+		l.text = str(it[1])
+		l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		if soft:
+			l.add_theme_color_override("font_color", BookTheme.INK_SOFT)
+		pair.add_child(l)
+		row.add_child(pair)
+	return row
+
+
 func _button(text: String, cb: Callable, parent: Node = null, disabled := false, tip := "") -> Button:
 	var b := Button.new()
 	b.text = text
@@ -362,7 +390,10 @@ func _page_home() -> void:
 	_text(str(cur.get("name", "Home")))
 	_text(str(cur.get("description", "")), true)
 	_text("Houses %d (you have %d). Carry +%d each." % [Residents.resident_cap(), Residents.resident_count(), Home.carry_bonus()], true)
-	_text("Stock: %d / %d %s" % [Economy.stock, Economy.capacity(), Tuning.UNIT_NAME])
+	var stock_items: Array = []
+	for r in Content.resource_order:
+		stock_items.append([Content.resource_icon(r), "%d/%d" % [Economy.stock_of(r), Economy.capacity()], "%s in the store (it holds %d of each)" % [Content.resource_name(r), Economy.capacity()]])
+	_icon_row(stock_items)
 	_building_list()
 	_gap()
 	if Home.building != "":
@@ -738,15 +769,17 @@ func _building_list() -> void:
 	_stall_place_btn = null
 	for entry in cfg.get("build_list", []):
 		var id := str(entry["id"])
-		var built := (id == "market_stall" and Kiosk.stall != null) or (id == "workshop" and Workshop.exists()) \
+		var built := (Kiosk.is_stall_id(id) and Kiosk.by_id(id) != null) or (id == "workshop" and Workshop.exists()) \
 			or (terrarium != null and bool((Content.placeables.get(id, {}) as Dictionary).get("unique", false)) and terrarium.is_placed(id))
-		var enabled := bool(entry.get("enabled", false)) and terrarium != null
-		var why := str(entry.get("requires", ""))
+		var need := str(Content.placeables.get(id, {}).get("unlock_resource", ""))
+		var unlocked := need == "" or Residents.has_resource_job(need)
+		var enabled := bool(entry.get("enabled", false)) and terrarium != null and unlocked
+		var why := str(entry.get("requires", "")) if unlocked else "a resident who makes %s" % Content.resource_name(need)
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 2)
 		_body.add_child(row)
 		var b := Button.new()
-		b.icon = item_icon(id)
+		b.icon = Content.resource_icon(str(Content.placeables.get(id, {}).get("resource", ""))) if Kiosk.is_stall_id(id) else item_icon(id)
 		b.text = str(entry.get("name", id))
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -763,7 +796,7 @@ func _building_list() -> void:
 			mark.texture = load("res://art/ui/icon_tick.png") as Texture2D
 			mark.tooltip_text = "Built."
 			row.add_child(mark)
-		elif not bool(entry.get("enabled", false)):
+		elif not bool(entry.get("enabled", false)) or not unlocked:
 			mark.texture = load("res://art/ui/icon_lock.png") as Texture2D
 			mark.tooltip_text = ("Needs: " + why) if why != "" else "Not available yet."
 			mark.mouse_filter = Control.MOUSE_FILTER_PASS
@@ -789,31 +822,35 @@ func _place(id: String) -> void:
 # ------------------------------------------------------------------ page: Stall
 
 func _page_stall() -> void:
-	if Kiosk.stall == null:
+	var s := Kiosk.by_id(chapter)
+	if s == null:
 		_text("There is no market stall.", true)
 		return
+	var arch := s.keeper.archetype if s.keeper != null and is_instance_valid(s.keeper) else str(s.data().get("staff", "dirk"))
 	var row := HBoxContainer.new()
 	_body.add_child(row)
 	var portrait := CharacterPortrait.new(1)
-	portrait.show_person(Kiosk.keeper.archetype if Kiosk.keeper != null and is_instance_valid(Kiosk.keeper) else "dirk")
+	portrait.show_person(arch)
 	row.add_child(portrait)
 	var col := VBoxContainer.new()
 	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(col)
 	var name_label := Label.new()
-	name_label.text = Residents.entry_name("dirk")
+	name_label.text = Residents.entry_name(arch)
 	col.add_child(name_label)
 	var status := Label.new()
-	status.text = Kiosk.state_text()
+	status.text = s.state_text()
 	status.add_theme_color_override("font_color", BookTheme.INK_SOFT)
 	col.add_child(status)
 	_gap(4)
-	_text("Shelf: %d of %d %s" % [Kiosk.stock, Kiosk.cap(), Tuning.UNIT_NAME])
-	_text("Store: %d %s" % [Economy.stock, Tuning.UNIT_NAME], true)
-	_text("Price: %s each" % Economy.money_text(Tuning.UNIT_PRICE))
-	_text("Earned today: %s" % Economy.money_text(Kiosk.earned_today_value()))
+	var res := s.resource()
+	_icon_row([[Content.resource_icon(res), "Shelf: %d of %d" % [s.stock, s.cap()], "On the shelf"]])
+	_icon_row([[Content.resource_icon(res), "Store: %d" % Economy.stock_of(res), "In the store"]], true)
+	_icon_row([[Content.coin_icon(), "%d each" % Content.resource_price(res), "Price of one"]])
+	_icon_row([[Content.coin_icon(), "Earned today: %d" % s.earned_today_value(), "Coins earned today"]])
 	_gap(3)
-	_text(str(Residents.archetype("dirk").get("description", "")), true)
+	_placed_upgrade(s.po)
+	_text(str(Residents.archetype(arch).get("description", "")), true)
 
 
 # ------------------------------------------------------------------ page: Workshop (the one page of the workshop chapter)
@@ -888,7 +925,11 @@ func _page_workshop() -> void:
 
 ## The workshop's Upgrade row (same button, price and look window as the main building; the looks are only pictures, what a level unlocks is decided later).
 func _workshop_upgrade() -> void:
-	var po := Workshop.building
+	_placed_upgrade(Workshop.building)
+
+
+## The Upgrade row of a placed building that has `upgrades` (the workshop, the stalls).
+func _placed_upgrade(po: PlacedObject) -> void:
 	var nx := po.next_upgrade()
 	if nx.is_empty():
 		return
@@ -930,6 +971,9 @@ func _on_upgrade_placed(po: PlacedObject) -> void:
 func _buy_placed_upgrade(po: PlacedObject, look_id: String, cost: int) -> void:
 	if Economy.spend(cost):
 		po.apply_upgrade(look_id)
+		var st := Kiosk.stall_of(po)
+		if st != null:
+			st.refresh_overlay()  # the shelf layer comes from the upgraded row of the sheet
 		SaveSystem.save_game()
 
 

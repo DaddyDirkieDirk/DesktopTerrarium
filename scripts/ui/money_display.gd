@@ -9,9 +9,9 @@ var _icon := TextureRect.new()
 
 
 func configure(cfg: Dictionary) -> void:
-	_icon.texture = BookTheme.tex(str(cfg.get("icon", "coin")))
+	_icon.texture = Content.coin_icon() if str(cfg.get("icon", "coin")) == "coin" and Content.coin_icon() != null else BookTheme.tex(str(cfg.get("icon", "coin")))
 	_icon.stretch_mode = TextureRect.STRETCH_KEEP
-	_icon.custom_minimum_size = Vector2(8, 8)
+	_icon.custom_minimum_size = Vector2(16, 16)
 	_icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var col: Array = cfg.get("color", [])
 	if col.size() >= 3:

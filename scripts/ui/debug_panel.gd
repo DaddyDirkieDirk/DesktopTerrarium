@@ -130,10 +130,13 @@ func _build_debug(col: VBoxContainer) -> void:
 	var erow := HFlowContainer.new()
 	_debug_box.add_child(erow)
 	var eco_buttons := [
-		["+10 stock", func() -> void: Economy.debug_add_stock(10)],
-		["-10 stock", func() -> void: Economy.debug_add_stock(-10)],
-		["Fill store", func() -> void: Economy.debug_add_stock(Economy.capacity())],
-		["Empty store", func() -> void: Economy.debug_add_stock(-Economy.stock)],
+		["+10 fish", func() -> void: Economy.debug_add_stock(10, "fish")],
+		["+10 produce", func() -> void: Economy.debug_add_stock(10, "produce")],
+		["+10 goods", func() -> void: Economy.debug_add_stock(10, "goods")],
+		["-10 fish", func() -> void: Economy.debug_add_stock(-10, "fish")],
+		["Fill store", func() -> void: Economy.debug_add_stock(Economy.capacity(), "fish")],
+		["Fill produce", func() -> void: Economy.debug_add_stock(Economy.capacity(), "produce")],
+		["Empty store", func() -> void: Economy.debug_clear_stock()],
 	]
 	for entry in eco_buttons:
 		var eb := Button.new()
@@ -179,7 +182,7 @@ func _build_debug(col: VBoxContainer) -> void:
 	_residents_label.modulate = Color(1, 1, 1, 0.8)
 	_residents_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_debug_box.add_child(_residents_label)
-	Economy.stock_fill_changed.connect(func(_f: float, _l: int) -> void: _update_economy())
+	Economy.stock_fill_changed.connect(func(_r: String, _f: float, _l: int) -> void: _update_economy())
 	Economy.stock_changed.connect(func(_s: int) -> void: _update_economy())  # keeps the flow line current
 	_build_weed_debug()
 	_use_tab("People")
@@ -382,21 +385,18 @@ func _update_shop() -> void:
 		_shop_label.text = Shop.debug_text()
 
 
+func _stock_breakdown() -> String:
+	var parts := PackedStringArray()
+	for r in Content.resource_order:
+		parts.append("%d %s%s" % [Economy.stock_of(r), Content.resource_name(r), " (full, jobs paused)" if Economy.jobs_paused(r) else ""])
+	return ", ".join(parts)
+
+
 ## Stock, cap, fill level and money (the player only ever sees the money).
 func _update_economy() -> void:
 	if _economy_label != null:
-		_economy_label.text = "Stock %d / %d %s (fill %d%%, level %d of %d)%s, money %s" % [Economy.stock, Economy.capacity(),
-			Tuning.UNIT_NAME, roundi(Economy.fill() * 100.0), _fill_level(), Tuning.STOCK_LEVELS.size(),
-			", jobs paused" if Economy.jobs_paused() else "", Economy.money_text(Economy.money)]
+		_economy_label.text = "Stock (cap %d each): %s, money %s" % [Economy.capacity(), _stock_breakdown(), Economy.money_text(Economy.money)]
 		_economy_label.text += "\n" + Economy.flow_text()
-
-
-func _fill_level() -> int:
-	var n := 0
-	for t in Tuning.STOCK_LEVELS:
-		if Economy.fill() >= t - 0.0001:
-			n += 1
-	return n
 
 
 ## The hidden island appeal and what it does to a visitor's chance to buy (Phase 4).
@@ -464,11 +464,11 @@ func _build_weed_debug() -> void:
 		["Print owed / spare", func() -> void: print("owed: ", Worksites.owed_all(), " spares: ", Worksites.spares().size())]],
 		[["Build stall now", func() -> void: terr.call().debug_build_stall()],
 		["Place stall", func() -> void: terr.call().placement.start("market_stall", {"free": true})],
-		["Shelf +5", func() -> void: Kiosk.add(5)],
-		["Empty shelf", func() -> void: Kiosk.take(Kiosk.stock)],
+		["Shelf +5", func() -> void: if Kiosk.any(): Kiosk.first().add(5)],
+		["Empty shelf", func() -> void: if Kiosk.any(): Kiosk.first().take(Kiosk.first().stock)],
 		["Store +10", func() -> void: Economy.debug_add_stock(10)]],
-		[["Force restock", func() -> void: if Kiosk.keeper != null: Kiosk.keeper.begin_restock()],
-		["Empty store", func() -> void: Economy.take_stock(Economy.stock)],
+		[["Force restock", func() -> void: if Kiosk.any() and Kiosk.first().keeper != null: Kiosk.first().keeper.begin_restock()],
+		["Empty store", func() -> void: Economy.debug_clear_stock()],
 		["Visitors buy", func() -> void: Shop.debug_always_buy = true; Visits.debug_spawn_visitor()],
 		["Show bubbles", func() -> void: for v in Visits.visitors: terr.call().bubbles.show_bubble(v, "purchase")]],
 		[["Claims overlay", func() -> void: terr.call().get_node("DebugOverlay").toggle_claims()],
@@ -672,13 +672,18 @@ func _build_world_debug() -> void:
 		["Build now (first free tile)", func() -> void: terr.call().debug_build(picked.call())]],
 		[["Build stall now", func() -> void: terr.call().debug_build_stall()],
 		["Build workshop now", func() -> void: if not Workshop.exists(): terr.call().debug_build("workshop")]],
-		[["Dirk: restock trip", func() -> void: if Kiosk.keeper != null: Kiosk.keeper.begin_restock()],
-		["Dirk: start shift", func() -> void: if Kiosk.keeper != null: Kiosk.keeper.start_shift_now()],
-		["Dirk: end shift", func() -> void: if Kiosk.keeper != null: Kiosk.keeper._end_shift(0.0)]],
+		[["Fish stall: restock trip", func() -> void: if Kiosk.any() and Kiosk.first().keeper != null: Kiosk.first().keeper.begin_restock()],
+		["Fish stall: start shift", func() -> void: if Kiosk.any() and Kiosk.first().keeper != null: Kiosk.first().keeper.start_shift_now()],
+		["Fish stall: end shift", func() -> void: if Kiosk.any() and Kiosk.first().keeper != null: Kiosk.first().keeper._end_shift(0.0)]],
+		[["Build produce stall", func() -> void: if Kiosk.by_id("market_stall_produce") == null: terr.call().debug_build("market_stall_produce")],
+		["Build goods stall", func() -> void: if Kiosk.by_id("market_stall_goods") == null: terr.call().debug_build("market_stall_goods")],
+		["Visitors want produce", func() -> void: Shop.debug_want = "produce"; Shop.debug_always_buy = true; Visits.debug_spawn_visitor()],
+		["Visitors want goods", func() -> void: Shop.debug_want = "goods"; Shop.debug_always_buy = true; Visits.debug_spawn_visitor()],
+		["Visitors as usual", func() -> void: Shop.debug_want = ""; Shop.debug_always_buy = false]],
 		[["Remove mode", func() -> void: terr.call().edit.start("remove")],
 		["Move mode", func() -> void: terr.call().edit.start("move")],
 		["Hit tile in the info line", func() -> void: terr.call().edit.debug_hit = not terr.call().edit.debug_hit],
-		["Mirror stall", func() -> void: terr.call().debug_mirror(Kiosk.stall)],
+		["Mirror stall", func() -> void: terr.call().debug_mirror(Kiosk.first().po if Kiosk.any() else null)],
 		["Mirror workshop", func() -> void: terr.call().debug_mirror(Workshop.building)]],
 		[["Print click paths", func() -> void: print(CLICK_PATHS)]],
 		[["Money +100", func() -> void: Economy.add_money(100)],

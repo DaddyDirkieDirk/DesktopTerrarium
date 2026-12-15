@@ -66,11 +66,11 @@ func _ready() -> void:
 	var po := _t.place_object("market_stall", st, 1)
 	_expect(po != null and po.mirrored and po.flip_h and po.orientation == 1, "the stall is mirrored and its sprite flipped")
 	var an: Array = Content.placeables["market_stall"]["anchor"]
-	_expect(is_equal_approx(po.offset.x, -(32.0 - float(an[0]))), "the flipped canvas extends the other way around the anchor")
-	_expect(Kiosk.serving_cell() == st + Vector2i(1, 1) and Kiosk.post_cell() == st + Vector2i(-1, 1), "serving cell and Dirk's post found for the mirrored stall")
+	_expect(is_equal_approx(po.offset.x, -(64.0 - float(an[0]))), "the flipped canvas extends the other way around the anchor")
+	_expect(_k().serving_cell() == st + Vector2i(1, 1) and _k().post_cell() == st + Vector2i(-1, 1), "serving cell and Dirk's post found for the mirrored stall")
 	_expect(_t.map.occ.has_tag(st + Vector2i(1, 0), Occupancy.Tag.WAITING) and _t.map.occ.has_tag(st + Vector2i(1, 2), Occupancy.Tag.WAITING) and po.cells.size() == 3 and po.cells[0] == st and po.cells[2] == st + Vector2i(0, 2), "waiting tags set, footprint 1x3")
 	_expect((po.get_state() as Dictionary)["o"] == 1, "the mirror flag is saved with the building")
-	var coin_n: Vector2 = Kiosk.coin_pos() - po.position
+	var coin_n: Vector2 = _k().coin_pos() - po.position
 	_expect(coin_n.x == -float(Content.placeables["market_stall"]["art"]["coin_at"][0]), "the coin popup mirrors")
 	# layers: moved to the mirrored position, flipped unless the layer says no
 	var s1 := Sprite2D.new()
@@ -104,3 +104,7 @@ func _ready() -> void:
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(TEST_SAVE))
 	print("check_mirror: %d failures" % _bad)
 	get_tree().quit()
+
+
+func _k() -> Stall:
+	return Kiosk.by_id("market_stall")

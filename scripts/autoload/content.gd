@@ -27,6 +27,7 @@ func _ready() -> void:
 	load_weed_types()
 	load_placeables()
 	load_ground()
+	load_resources()
 
 
 const GROUND_PATH := "res://content/world/ground.json"
@@ -45,6 +46,11 @@ func load_ground(path := GROUND_PATH) -> void:
 		var e: Dictionary = (g[id] as Dictionary).duplicate(true)
 		e["id"] = str(id)
 		ground_types[str(id)] = e
+
+
+## The tile atlas (a sheet id) a ground type is drawn from, "" if it has none (flat colour fill).
+func ground_sheet(id: String) -> String:
+	return str((ground_types.get(id, {}) as Dictionary).get("sheet", ""))
 
 
 ## How costly a tile of this ground is to cross (1.0 = grass; "" is grass).
@@ -170,3 +176,82 @@ func _resource_paths(dir: String) -> PackedStringArray:
 		if file_name.ends_with(".tres"):
 			out.append(dir.path_join(file_name))
 	return out
+
+
+# ------------------------------------------------------------------ resources (fish, produce, goods)
+
+const RESOURCES_PATH := "res://content/world/resources.json"
+## Resource id -> {name, icon, price}, and the order they are listed in (content/world/resources.json).
+var resources := {}
+var resource_order: Array[String] = []
+var _resource_sheet: Texture2D
+var _resource_frame := 16
+var _coin_frame := 3
+var _mushroom_frame := 4
+var _icons := {}  # frame -> AtlasTexture, made once
+
+
+func load_resources(path := RESOURCES_PATH) -> void:
+	resources.clear()
+	resource_order.clear()
+	_icons.clear()
+	var json := JSON.new()
+	if not FileAccess.file_exists(path) or json.parse(FileAccess.get_file_as_string(path)) != OK or not json.data is Dictionary:
+		push_warning("Content: %s missing or not valid JSON; falling back to fish only." % path)
+		resources = {"fish": {"name": "fish", "icon": 0, "price": Tuning.UNIT_PRICE}}
+		resource_order = ["fish"]
+		return
+	var d: Dictionary = json.data
+	_resource_frame = int(d.get("frame", 16))
+	_coin_frame = int(d.get("coin_icon", 3))
+	_mushroom_frame = int(d.get("mushroom_icon", 4))
+	var sheet_path := str(d.get("sheet", "res://art/icons/spr_resources.png"))
+	_resource_sheet = load(sheet_path) as Texture2D if ResourceLoader.exists(sheet_path) else null
+	var r: Dictionary = d.get("resources", {})
+	for id in d.get("order", r.keys()):
+		if r.has(id):
+			resource_order.append(str(id))
+			resources[str(id)] = (r[id] as Dictionary).duplicate(true)
+
+
+func resource_name(id: String) -> String:
+	return str((resources.get(id, {}) as Dictionary).get("name", id))
+
+
+func resource_price(id: String) -> int:
+	return maxi(1, int((resources.get(id, {}) as Dictionary).get("price", Tuning.UNIT_PRICE)))
+
+
+## The 16x16 icon of a resource (null if the sheet is missing).
+func resource_icon(id: String) -> Texture2D:
+	return sheet_icon(int((resources.get(id, {}) as Dictionary).get("icon", 0)))
+
+
+## The lowest price of any resource (a visitor needs at least this much to shop).
+func cheapest_price() -> int:
+	var best := 0
+	for id in resources:
+		var p := resource_price(str(id))
+		best = p if best == 0 else mini(best, p)
+	return maxi(1, best)
+
+
+func coin_icon() -> Texture2D:
+	return sheet_icon(_coin_frame)
+
+
+func mushroom_icon() -> Texture2D:
+	return sheet_icon(_mushroom_frame)
+
+
+## Frame `i` of the resource icon sheet (shared, cached).
+func sheet_icon(i: int) -> Texture2D:
+	if _resource_sheet == null:
+		return null
+	if not _icons.has(i):
+		var at := AtlasTexture.new()
+		at.atlas = _resource_sheet
+		var cols := maxi(1, int(_resource_sheet.get_width()) / _resource_frame)
+		at.region = Rect2(float(i % cols * _resource_frame), float(i / cols * _resource_frame), float(_resource_frame), float(_resource_frame))
+		_icons[i] = at
+	return _icons[i]

@@ -20,7 +20,7 @@ signal building_clicked(id: String)
 ## Called on a click that is not on the UI (the HUD closes the open book with it).
 var ui_outside_click := Callable()
 var _home_hover := false
-var _stall_hover := false
+var _stall_hover: PlacedObject = null
 var _workshop_hover := false
 ## The shop window was clicked: the HUD shows the stock readout.
 
@@ -793,8 +793,9 @@ func _input(event: InputEvent) -> void:
 				and home_building.hit_test(get_local_mouse_position()):
 			home_clicked.emit()
 			return
-		if held == null and _stall_hit():
-			building_clicked.emit("market_stall")
+		var clicked_stall: Stall = Kiosk.stall_at(get_local_mouse_position()) if held == null else null
+		if clicked_stall != null:
+			building_clicked.emit(clicked_stall.po.def_id)
 			return
 		if held == null and _workshop_hit():
 			building_clicked.emit("workshop")
@@ -968,8 +969,9 @@ func _info_text() -> String:
 	if home_building != null and home_building.visible and not _over_ui(get_viewport().get_mouse_position()) \
 			and home_building.hit_test(get_local_mouse_position()):
 		return "%s. Click to open." % Home.current().get("name", "Home")
-	if _stall_hit() and not _over_ui(get_viewport().get_mouse_position()):
-		return "Market stall. Click to open."
+	var tip_stall: Stall = Kiosk.stall_at(get_local_mouse_position())
+	if tip_stall != null and not _over_ui(get_viewport().get_mouse_position()):
+		return "%s. Click to open." % tip_stall.display_name()
 	if _workshop_hit() and not _over_ui(get_viewport().get_mouse_position()):
 		return "Workshop. Click to open."
 	if hover != NO_CELL:
@@ -1169,6 +1171,7 @@ func _draw() -> void:
 	for s in map.fish_spots:
 		_draw_cloud(IslandMap.cloud_pos(s), -float(s["facing"]))
 
+	_ground_drawn.clear()
 	_draw_underside(hx, hy, band)
 	var atlas := Art.sheet("tiles.atlas")
 
@@ -1183,6 +1186,13 @@ func _draw() -> void:
 	for c in _draw_order:
 		var piece: String = map.pieces[c]
 		var p := cell_to_pos(c)
+		# Ground with its own atlas (dirt ...) is drawn from that instead of the grass piece.
+		var gsheet := Content.ground_sheet(map.ground_id(c))
+		if gsheet != "":
+			var gatlas := Art.sheet(gsheet)
+			if gatlas != null and _draw_atlas_tile(gatlas, piece, c, p, gsheet):
+				_ground_drawn[c] = true
+				continue
 		if atlas != null and _draw_atlas_tile(atlas, piece, c, p):
 			continue
 		IslandPlaceholder.draw_piece(self, piece, p, c.x + c.y, c)
@@ -1203,7 +1213,7 @@ func _draw() -> void:
 
 ## Draws tile `piece` from the tile atlas (art/tiles/tiles_atlas.png). False if this piece has no
 ## art (a blank cell or an unknown name), so the code-drawn placeholder is used for it alone.
-func _draw_atlas_tile(atlas: Art.Sheet, piece: String, c: Vector2i, p: Vector2) -> bool:
+func _draw_atlas_tile(atlas: Art.Sheet, piece: String, c: Vector2i, p: Vector2, sheet_id := "tiles.atlas") -> bool:
 	var want := piece
 	if piece == "interior":
 		want = "interior_%d" % ((c.x + c.y) % 2)
@@ -1214,7 +1224,7 @@ func _draw_atlas_tile(atlas: Art.Sheet, piece: String, c: Vector2i, p: Vector2) 
 	var i := atlas.index_of(want)
 	if i < 0 or atlas.is_blank(i):
 		return false
-	return Art.draw(self, "tiles.atlas", i, p)
+	return Art.draw(self, sheet_id, i, p)
 
 
 ## The hanging rock: a cone from every cliff edge down to one point under the island,
@@ -1374,7 +1384,7 @@ func debug_claim_conflict() -> String:
 
 ## Debug: the market stall on the first tile where it fits, without the placement mode (and without paying).
 func debug_build_stall() -> bool:
-	if Kiosk.stall != null:
+	if Kiosk.by_id("market_stall") != null:
 		return false
 	return debug_build("market_stall")
 
@@ -1392,10 +1402,6 @@ func debug_build(id: String) -> bool:
 				return true
 	return false
 
-## The mouse is over the market stall.
-func _stall_hit() -> bool:
-	return Kiosk.stall != null and is_instance_valid(Kiosk.stall) and Kiosk.stall.canvas_rect().has_point(get_local_mouse_position())
-
 
 ## The mouse is over the workshop.
 func _workshop_hit() -> bool:
@@ -1411,11 +1417,14 @@ func _update_home_hover() -> void:
 		_home_hover = on
 		if home_building != null:
 			home_building.set_hover(on)
-	var st := held == null and _stall_hit() and not _over_ui(get_viewport().get_mouse_position())
-	if st != _stall_hover:
-		_stall_hover = st
-		if Kiosk.stall != null:
-			Kiosk.stall.modulate = Color(1.2, 1.2, 1.2) if st else Color.WHITE
+	var hs: Stall = Kiosk.stall_at(get_local_mouse_position()) if held == null and not _over_ui(get_viewport().get_mouse_position()) else null
+	var hpo: PlacedObject = hs.po if hs != null else null
+	if hpo != _stall_hover:
+		if _stall_hover != null and is_instance_valid(_stall_hover):
+			_stall_hover.modulate = Color.WHITE
+		_stall_hover = hpo
+		if hpo != null:
+			hpo.modulate = Color(1.2, 1.2, 1.2)
 	var ws := held == null and _workshop_hit() and not _over_ui(get_viewport().get_mouse_position())
 	if ws != _workshop_hover:
 		_workshop_hover = ws
@@ -1518,9 +1527,15 @@ func paint_ground(cells: Array, id: String, charge := true) -> Dictionary:
 
 
 ## Placeholder look of the paved tiles until there is ground art: a flat fill and a faint edge on the tile's top.
+## Ground cells that the land loop already drew from their own atlas this redraw.
+var _ground_drawn := {}
+
+
 func _draw_ground() -> void:
 	for c in map.ground:
 		var e: Dictionary = Content.ground_types.get(map.ground[c], {})
+		if _ground_drawn.has(c):
+			continue  # already drawn from its own atlas with the land
 		var col: Array = e.get("color", [0.5, 0.5, 0.5])
 		var poly := map.cell_polygon(c)
 		if poly.size() < 3:
@@ -1540,7 +1555,7 @@ func place_object(id: String, tile: Vector2i, o: int) -> PlacedObject:
 	var cells: Array[Vector2i] = r["cells"] if not (r["cells"] as Array).is_empty() else Occupancy.footprint_cells(def, tile, o)
 	var po := _create_placed(id, def, tile, o, cells)
 	_make_room(cells)
-	if id == "market_stall":
+	if Kiosk.is_stall_id(id):
 		Kiosk.on_placed(po)
 	if id == "workshop":
 		Workshop.on_placed(po)
@@ -1577,8 +1592,8 @@ func _create_placed(id: String, def: Dictionary, tile: Vector2i, o: int, cells: 
 	var po := PlacedObject.new()
 	po.setup(map, id, tile, o, cells)
 	po.apply_season(Seasons.season)
-	if id == "market_stall":
-		Kiosk.stall = po
+	if Kiosk.is_stall_id(id):
+		Kiosk.register(po)
 	if id == "workshop":
 		Workshop.building = po
 	_entities.add_child(po)
@@ -1635,7 +1650,7 @@ func drop_placed(po: PlacedObject, tile: Vector2i, o: int) -> void:
 	po.lifted = false
 	_occupy_placed(po, def)
 	_make_room(cells)
-	if po == Kiosk.stall:
+	if Kiosk.stall_of(po) != null:
 		Kiosk.on_moved(po)
 	if po == Workshop.building:
 		Workshop.on_moved(po)
@@ -1658,7 +1673,7 @@ func debug_mirror(po: PlacedObject) -> void:
 
 ## Removes a placed object and frees its tiles and access tags (edit mode, Phase 7).
 func remove_placed(po: PlacedObject) -> void:
-	if po == Kiosk.stall:
+	if Kiosk.stall_of(po) != null:
 		Kiosk.on_removed(po)
 	if po == Workshop.building:
 		Workshop.on_removed(po)
