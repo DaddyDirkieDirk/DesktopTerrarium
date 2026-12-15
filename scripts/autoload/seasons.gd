@@ -32,6 +32,7 @@ var _data := {}
 var _timer: Timer
 var _tween: Tween
 var _fx: WeatherFx
+var _clouds: CloudShadow
 var _started := false
 
 
@@ -55,6 +56,9 @@ func attach(t: Terrarium) -> void:
 	_fx = WeatherFx.new()
 	t.add_child(_fx)
 	_fx.setup(t)
+	_clouds = CloudShadow.new()
+	t.add_child(_clouds)
+	_clouds.setup(t)
 	if _timer == null:
 		_timer = Timer.new()
 		_timer.wait_time = Tuning.SEASON_CHECK_SECONDS
@@ -149,6 +153,8 @@ func _apply(instant: bool) -> void:
 	if terrarium != null:
 		for po in terrarium.placed:
 			po.apply_season(season)
+	if _clouds != null:
+		_clouds.set_weather(wd.get("clouds", {}), instant)
 	if _fx != null:
 		_fx.set_weather(str(wd.get("particles", "")), _data.get("particles", {}))
 	changed.emit()

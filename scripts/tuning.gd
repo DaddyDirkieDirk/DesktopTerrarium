@@ -461,3 +461,9 @@ const WEATHER_FADE := 2.0
 const WEATHER_MAX_PARTICLES := 64
 ## How often the season and weather are re-evaluated (real seconds); they also run at launch.
 const SEASON_CHECK_SECONDS := 3600.0
+## Cosmetic cloud shadows (scripts/cloud_shadow.gd): noise scrolling over the land at all times. How much cloud and how dark
+## depends on the weather ("clouds" in content/world/seasons.json). Z is below speech bubbles (20); scale = pixels per noise tile;
+## bands = soft edge in this many steps (0 = smooth).
+const CLOUD_SHADOW_Z := 10
+const CLOUD_SCALE := 1000.0
+const CLOUD_BANDS := 4
