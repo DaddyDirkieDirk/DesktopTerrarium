@@ -154,6 +154,8 @@ func chapters() -> Array[String]:
 		out.append(s.po.def_id)
 	if Workshop.exists():
 		out.append("workshop")
+	if terrarium != null and terrarium.stand() != null:
+		out.append("groundskeeper")
 	return out
 
 
@@ -274,6 +276,8 @@ func _rebuild() -> void:
 			_page_stall()
 		"workshop":
 			_page_workshop()
+		"ground":
+			_page_ground()
 	_restore_scroll.call_deferred(keep)
 	_apply_pulse()
 	# While the main building is under construction the progress bar needs a slow tick (the one timer, only while open).
@@ -851,6 +855,56 @@ func _page_stall() -> void:
 	_gap(3)
 	_placed_upgrade(s.po)
 	_text(str(Residents.archetype(arch).get("description", "")), true)
+
+
+# ------------------------------------------------------------------ page: Ground (the Groundskeeper's stand)
+
+func _page_ground() -> void:
+	if terrarium == null or terrarium.stand() == null:
+		_text("There is no Groundskeeper's stand.", true)
+		return
+	var arch := Groundskeeper.keeper.archetype if Groundskeeper.keeper != null and is_instance_valid(Groundskeeper.keeper) else "gunther"
+	var hrow := HBoxContainer.new()
+	_body.add_child(hrow)
+	var portrait := CharacterPortrait.new(1)
+	portrait.show_person(arch)
+	hrow.add_child(portrait)
+	var col := VBoxContainer.new()
+	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hrow.add_child(col)
+	var name_label := Label.new()
+	name_label.text = Residents.entry_name(arch)
+	col.add_child(name_label)
+	var status := Label.new()
+	status.text = Groundskeeper.state_text()
+	status.add_theme_color_override("font_color", BookTheme.INK_SOFT)
+	col.add_child(status)
+	_gap(3)
+	if Groundskeeper.has_orders():
+		_text("%d tile(s) waiting to be laid." % Groundskeeper.orders.size(), true)
+	_text("Pick a ground, then click or drag over the island to order it; the Groundskeeper lays each tile. Each costs the price shown.", true)
+	_gap(3)
+	for id in terrarium.paint.offered():
+		var e: Dictionary = Content.ground_types[id]
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 2)
+		_body.add_child(row)
+		var b := Button.new()
+		b.text = str(e.get("name", id))
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.tooltip_text = "Weeds cannot grow here." if not bool(e.get("weeds", true)) else "Weeds can grow here."
+		b.pressed.connect(func() -> void: _start_paint(id))
+		row.add_child(b)
+		_price(row, int(e.get("cost", 0)))
+	_gap(3)
+	_placed_upgrade(terrarium.stand())
+
+
+func _start_paint(id: String) -> void:
+	if terrarium != null and terrarium.paint != null:
+		close()
+		terrarium.paint.start(id)
 
 
 # ------------------------------------------------------------------ page: Workshop (the one page of the workshop chapter)

@@ -578,6 +578,7 @@ func _build_panels() -> void:
 ## True while a big panel is open (the whole window is then clickable, not only the island).
 func is_modal_open() -> bool:
 	return _journal_panel.visible or _debug_panel.visible or (terrarium != null and terrarium.placement != null and terrarium.placement.active) \
+		or (terrarium != null and terrarium.paint != null and terrarium.paint.active) \
 		or (terrarium != null and terrarium.edit != null and terrarium.edit.active())
 
 

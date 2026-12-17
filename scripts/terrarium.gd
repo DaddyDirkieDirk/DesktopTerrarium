@@ -24,6 +24,7 @@ var ui_outside_click := Callable()
 var _home_hover := false
 var _stall_hover: PlacedObject = null
 var _workshop_hover := false
+var _stand_hover := false
 ## The shop window was clicked: the HUD shows the stock readout.
 
 const GRID := Tuning.GRID
@@ -71,6 +72,7 @@ var soft := SoftClaims.new()
 ## Placement mode (the ghost) and what the player placed (decorations; buildings and work objects use the same).
 var placement: Placement
 var edit: EditMode  ## Remove and Move modes (Phase 3)
+var paint: GroundPaint  ## the Groundskeeper stand's paint mode
 ## The pooled speech bubbles (purchase, closed, sold out ...).
 var bubbles: Bubbles
 var placed: Array[PlacedObject] = []
@@ -106,6 +108,13 @@ func _ready() -> void:
 		placement_changed.emit(on)
 		hull_changed()  # the click-through shape: the whole window while placing
 		_emit_info())
+	paint = GroundPaint.new()
+	paint.terrarium = self
+	add_child(paint)
+	paint.changed.connect(func(on: bool) -> void:
+		placement_changed.emit(on)  # like placing: the book steps aside and the whole window takes the mouse
+		hull_changed()
+		_emit_info())
 	edit = EditMode.new()
 	edit.terrarium = self
 	add_child(edit)
@@ -130,6 +139,7 @@ func _ready() -> void:
 	Shop.attach(self)
 	Kiosk.attach(self)
 	Workshop.attach(self)
+	Groundskeeper.attach(self)
 	bubbles = Bubbles.new()
 	add_child(bubbles)
 	Residents.attach(self)
@@ -646,11 +656,14 @@ func clear_all() -> void:
 	soft.clear()
 	Kiosk.reset_scene()
 	Workshop.reset_scene()
+	Groundskeeper.reset_scene()
 	Hints.reset_scene()
 	if bubbles != null:
 		bubbles.clear()
 	if edit != null:
 		edit.stop()
+	if paint != null:
+		paint.stop()
 	if placement != null:
 		placement.cancel()
 	for po in placed:
@@ -735,6 +748,11 @@ func _update_hover() -> void:
 
 
 func _input(event: InputEvent) -> void:
+	if paint != null and paint.active:  # paint mode: it owns the mouse and Esc
+		paint.handle_input(event)
+		if event is InputEventMouseButton or event is InputEventKey:
+			get_viewport().set_input_as_handled()
+		return
 	if placement != null and placement.active:  # placement mode: everything goes to the ghost, nothing else reacts
 		placement.handle_input(event)
 		if event is InputEventMouseButton or event is InputEventKey:
@@ -802,6 +820,9 @@ func _input(event: InputEvent) -> void:
 			return
 		if held == null and _workshop_hit():
 			building_clicked.emit("workshop")
+			return
+		if held == null and _stand_hit():
+			building_clicked.emit("groundskeeper")
 			return
 		var c := _cell_at_mouse()
 		if c != NO_CELL:
@@ -954,6 +975,8 @@ func _emit_info() -> void:
 
 
 func _info_text() -> String:
+	if paint != null and paint.active:
+		return paint.info_text()
 	if edit != null and edit.active():
 		return "Remove: click something to take it away. Esc or right-click ends." if edit.mode == "remove" else "Move: click something to pick it up. Esc or right-click ends."
 	if placement != null and placement.active:
@@ -977,6 +1000,8 @@ func _info_text() -> String:
 		return "%s. Click to open." % tip_stall.display_name()
 	if _workshop_hit() and not _over_ui(get_viewport().get_mouse_position()):
 		return "Workshop. Click to open."
+	if _stand_hit() and not _over_ui(get_viewport().get_mouse_position()):
+		return "Groundskeeper's stand. Click to open."
 	if hover != NO_CELL:
 		var cr := creature_at(hover)
 		if cr != null:
@@ -1410,7 +1435,20 @@ func debug_build(id: String) -> bool:
 
 ## The mouse is over the workshop.
 func _workshop_hit() -> bool:
-	return Workshop.exists() and Workshop.building.canvas_rect().has_point(get_local_mouse_position())
+	return Workshop.exists() and Workshop.building.hit_test(get_local_mouse_position())
+
+
+## The placed Groundskeeper's stand, or null.
+func stand() -> PlacedObject:
+	for po in placed:
+		if po.def_id == "groundskeeper" and not po.lifted:
+			return po
+	return null
+
+
+func _stand_hit() -> bool:
+	var po := stand()
+	return po != null and po.hit_test(get_local_mouse_position())
 
 
 ## A soft highlight on the main building while the mouse is over it (and no UI is). Runs on mouse movement only and touches the
@@ -1435,6 +1473,12 @@ func _update_home_hover() -> void:
 		_workshop_hover = ws
 		if Workshop.exists():
 			Workshop.building.modulate = Color(1.2, 1.2, 1.2) if ws else Color.WHITE
+	var sh := held == null and _stand_hit() and not _over_ui(get_viewport().get_mouse_position())
+	if sh != _stand_hover:
+		_stand_hover = sh
+		var sp := stand()
+		if sp != null:
+			sp.modulate = Color(1.2, 1.2, 1.2) if sh else Color.WHITE
 
 
 # ---------------------------------------------------------------- placed objects
@@ -1564,6 +1608,8 @@ func place_object(id: String, tile: Vector2i, o: int) -> PlacedObject:
 		Kiosk.on_placed(po)
 	if id == "workshop":
 		Workshop.on_placed(po)
+	if id == "groundskeeper":
+		Groundskeeper.on_placed(po)
 	spawn_fx("dust", po.position)
 	SaveSystem.save_game()
 	return po
@@ -1601,6 +1647,8 @@ func _create_placed(id: String, def: Dictionary, tile: Vector2i, o: int, cells: 
 		Kiosk.register(po)
 	if id == "workshop":
 		Workshop.building = po
+	if id == "groundskeeper":
+		Groundskeeper.building = po
 	_entities.add_child(po)
 	placed.append(po)
 	_attach_lantern(po)
@@ -1659,6 +1707,8 @@ func drop_placed(po: PlacedObject, tile: Vector2i, o: int) -> void:
 		Kiosk.on_moved(po)
 	if po == Workshop.building:
 		Workshop.on_moved(po)
+	if po == Groundskeeper.building:
+		Groundskeeper.on_moved(po)
 	spawn_fx("dust", po.position)
 	Animals.refresh_layout()
 	hull_changed()
@@ -1682,6 +1732,8 @@ func remove_placed(po: PlacedObject) -> void:
 		Kiosk.on_removed(po)
 	if po == Workshop.building:
 		Workshop.on_removed(po)
+	if po == Groundskeeper.building:
+		Groundskeeper.on_removed(po)
 	var def := Content.placeable_def(po.def_id)
 	_vacate_placed(po, def)
 	_detach_lantern(po)

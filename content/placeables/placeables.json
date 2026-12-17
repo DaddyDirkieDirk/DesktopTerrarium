@@ -16,13 +16,21 @@
 		"lantern": {"category": "decoration", "name": "Lantern", "footprint": [1, 1], "orientations": [0], "blocks": false, "access": [],
 			"canvas": [16, 32], "anchor": [8, 28], "art": {"atlas": "decorations/decor_atlas.png", "rect": [80, 0, 16, 32], "overlays": []},
 			"cost": 12, "appeal": 0.3, "provides_activity_spot": []},
-		"workshop": {"category": "building", "name": "Workshop", "footprint": [3, 2], "orientations": [0, 1], "blocks": true,
-			"access": [{"offset": [1, 2], "tag": "stand"}],
-			"canvas": [64, 64], "anchor": [26, 51], "staff": "markus",
-			"art": {"atlas": "buildings/spr_workshop.png", "rect": [0, 0, 64, 64], "overlays": []},
-			"upgrades": {"frame": [64, 64], "columns": 4, "levels": [
+		"workshop": {"category": "building", "name": "Workshop", "footprint": [4, 4], "orientations": [0, 1], "blocks": true,
+			"access": [{"offset": [1, 4], "tag": "stand"}],
+			"canvas": [128, 128], "anchor": [32, 112], "staff": "markus",
+			"art": {"atlas": "buildings/spr_workshop.png", "rect": [0, 0, 128, 128], "overlays": []},
+			"upgrades": {"frame": [128, 128], "columns": 4, "levels": [
 				{"name": "Workshop II", "cost": 100, "looks": [{"id": "a", "name": "Look A", "frame": 1}, {"id": "b", "name": "Look B", "frame": 5}]},
 				{"name": "Workshop III", "cost": 250, "looks": [{"id": "a", "name": "Look A", "frame": 2}, {"id": "b", "name": "Look B", "frame": 6}]}]},
+			"cost": 0, "appeal": 0.0, "provides_activity_spot": []},
+		"groundskeeper": {"category": "building", "kind": "ground_stand", "unique": true, "name": "Groundskeeper's stand", "footprint": [2, 3], "orientations": [0, 1], "blocks": true,
+			"access": [{"offset": [0, 3], "tag": "stand"}],
+			"canvas": [64, 64], "anchor": [32, 52], "staff": "gunther",
+			"art": {"atlas": "buildings/spr_storage.png", "rect": [0, 0, 64, 64], "overlays": []},
+			"upgrades": {"frame": [64, 64], "columns": 4, "levels": [
+				{"name": "Groundskeeper's stand II", "cost": 100, "looks": [{"id": "a", "name": "Look A", "frame": 1}, {"id": "b", "name": "Look B", "frame": 5}]},
+				{"name": "Groundskeeper's stand III", "cost": 250, "looks": [{"id": "a", "name": "Look A", "frame": 2}, {"id": "b", "name": "Look B", "frame": 6}]}]},
 			"cost": 0, "appeal": 0.0, "provides_activity_spot": []},
 		"market_stall": {"category": "building", "kind": "stall", "unique": true, "resource": "fish", "name": "Fish stall", "footprint": [3, 1], "orientations": [0, 1], "blocks": true,
 			"access": [

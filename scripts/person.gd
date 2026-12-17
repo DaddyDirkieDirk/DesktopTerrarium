@@ -615,14 +615,17 @@ func _resident_step() -> void:
 	if _wants_bed():
 		next = _start_sleep
 	else:
-		# A resource job waits while the store is full; a service job never does.
+		# A resource job waits while the store is full; every other job (service, stall, workshop, stand) never does: a keeper whose resource
+		# store is full (he has none; it defaulted to fish) must still do his work first.
 		var can_work := not job.is_empty() \
-			and (str(job.get("kind", "")) == "service" or not Residents.resource_jobs_paused(carry_resource()))
+			and (str(job.get("kind", "")) != "resource" or not Residents.resource_jobs_paused(carry_resource()))
 		if can_work and str(job.get("kind", "")) == "shop":
 			var my_stall := Kiosk.of_keeper(self)
 			can_work = my_stall != null and my_stall.post_cell() != IslandMap.NO_CELL
 		if can_work and str(job.get("kind", "")) == "builder":
 			can_work = Workshop.exists() and Workshop.post_cell() != IslandMap.NO_CELL
+		if can_work and str(job.get("kind", "")) == "gardener":
+			can_work = Groundskeeper.exists() and Groundskeeper.post_cell() != IslandMap.NO_CELL
 		working = can_work and not leisure_now and (randf() < _work_share() or _shop_needs_me(job))
 		if working:
 			next = _start_job_cycle.bind(job)
@@ -669,6 +672,9 @@ func _start_job_cycle(job: Dictionary) -> void:
 	if str(job.get("kind", "")) == "builder":
 		_start_builder_cycle(job)
 		return
+	if str(job.get("kind", "")) == "gardener":
+		_start_gardener_cycle(job)
+		return
 	var cyc: Array = job.get("cycle", [10, 20])
 	if str(job.get("spot", "")) == "worksite":
 		_start_worksite_cycle()
@@ -704,6 +710,8 @@ func _finish_cycle(job: Dictionary) -> void:
 func _shop_needs_me(job: Dictionary) -> bool:
 	if str(job.get("kind", "")) == "builder":
 		return Workshop.exists() and not Workshop.jobs.is_empty()
+	if str(job.get("kind", "")) == "gardener":
+		return Groundskeeper.exists() and Groundskeeper.has_orders()
 	var s := Kiosk.of_keeper(self)
 	return str(job.get("kind", "")) == "shop" and s != null \
 		and (not s.is_open() or s.needs_restock() or Kiosk.visitors_present())
@@ -890,6 +898,87 @@ func _build_next() -> void:
 		_status = "Waiting for work"
 		_builder_wait(30.0)
 		Workshop.keeper_changed())
+
+
+# ------------------------------------------------------------------ the groundskeeper (the stand)
+
+## A shift at the stand: walk to the post, wait for orders. An order sends him out (see begin_ground_work); a long idle shift just ends.
+func _start_gardener_cycle(job: Dictionary) -> void:
+	var cyc: Array = job.get("cycle", [40, 70])
+	var post := Groundskeeper.post_cell()
+	_trip = false
+	_walk_raw(terrarium.map.anchor(post), func() -> void:
+		_facing = 1.0
+		Groundskeeper.at_post = true
+		_gardener_wait(randf_range(float(cyc[0]), float(cyc[1])))
+		Groundskeeper.keeper_changed())
+
+
+func _gardener_wait(secs: float) -> void:
+	_after_wait = _end_gardener_shift
+	_begin_wait(secs)
+
+
+func _end_gardener_shift() -> void:
+	if Groundskeeper.keeper == self:
+		Groundskeeper.at_post = false
+		Groundskeeper.on_trip = false
+		Groundskeeper.keeper_changed()
+	_trip = false
+	_transition("job_cycle_finished")
+	_resident_step()
+
+
+## Orders are waiting: leave the post and go to the nearest ordered tile. Called by the Groundskeeper only when he stands idle at his post.
+func begin_ground_work() -> void:
+	if _trip or _leaving or not Groundskeeper.at_post or not Groundskeeper.has_orders():
+		return
+	_trip = true
+	Groundskeeper.on_trip = true
+	Groundskeeper.keeper_changed()
+	_timer.stop()
+	_after_wait = Callable()
+	_go_lay()
+
+
+## Walk onto the nearest ordered tile, work there, lay it, hop, and on to the next.
+func _go_lay() -> void:
+	var c := Groundskeeper.next_order(cell)
+	if c == IslandMap.NO_CELL:
+		_lay_finished()
+		return
+	_status = "Heading to lay the ground"
+	_anim_slot = "idle"
+	walk_to(terrarium.map.anchor(c), func() -> void:
+		if not Groundskeeper.orders.has(c):
+			_go_lay()
+			return
+		_status = "Laying the ground"
+		_anim_slot = "work"
+		queue_redraw()
+		_after_wait = func() -> void:
+			_anim_slot = "idle"
+			Groundskeeper.complete(c)
+			if _can_hop():
+				_play_hop(1, _go_lay)
+			else:
+				_go_lay()
+		_begin_wait(Tuning.GROUND_SECONDS))
+
+
+func _lay_finished() -> void:
+	var post := Groundskeeper.post_cell()
+	if post == IslandMap.NO_CELL:
+		_trip = false
+		Groundskeeper.on_trip = false
+		return
+	_status = "Walking back to the stand"
+	walk_to(terrarium.map.anchor(post), func() -> void:
+		_trip = false
+		Groundskeeper.on_trip = false
+		_status = "Waiting for work"
+		_gardener_wait(30.0)
+		Groundskeeper.keeper_changed())
 
 
 ## Called before the keeper is removed with the stall: nothing he holds is lost.

@@ -67,7 +67,7 @@ func of_keeper(p: Person) -> Stall:
 func stall_at(local_pos: Vector2) -> Stall:
 	for i in range(stalls.size() - 1, -1, -1):
 		var s := stalls[i]
-		if is_instance_valid(s.po) and s.po.canvas_rect().has_point(local_pos):
+		if is_instance_valid(s.po) and s.po.hit_test(local_pos):
 			return s
 	return null
 

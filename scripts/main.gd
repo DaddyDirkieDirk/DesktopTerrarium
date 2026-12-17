@@ -3,7 +3,7 @@ extends Node
 ## The light of the day, as colour stops along the day fraction (0 = midnight, 0.25 = dawn, 0.5 = noon,
 ## 0.75 = dusk). [offset, island tint, window background]. Colours blend smoothly between stops.
 const SKY := [
-	[0.00, Color(0.50, 0.55, 0.80), Color(0.07, 0.09, 0.18)],  # deep night
+	[0.00, Color(0.35, 0.40, 0.65), Color(0.07, 0.09, 0.18)],  # deep night
 	[0.19, Color(0.50, 0.55, 0.80), Color(0.07, 0.09, 0.18)],
 	[0.26, Color(1.00, 0.80, 0.74), Color(0.93, 0.66, 0.58)],  # dawn: rosy
 	[0.34, Color(1.00, 0.97, 0.90), Color(0.78, 0.86, 0.90)],  # morning

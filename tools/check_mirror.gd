@@ -54,7 +54,7 @@ func _ready() -> void:
 	_expect(Occupancy.turned_offset(stall, Vector2i(1, -1), 1) == Vector2i(-1, 1), "Dirk's post (1,-1) moves to (-1,1)")
 	_expect(Occupancy.turned_offset(stall, Vector2i(0, 1), 0) == Vector2i(0, 1), "orientation 0 changes nothing")
 	_expect(Occupancy.turned_offset(bench, Vector2i(1, 0), 1) == Vector2i(0, 1), "a bench still swaps x and y")
-	_expect(Occupancy.size_of(stall, 1) == Vector2i(1, 3) and Occupancy.size_of(shop, 1) == Vector2i(2, 3), "a mirrored building turns its footprint (w x h becomes h x w)")
+	_expect(Occupancy.size_of(stall, 1) == Vector2i(1, 3) and Occupancy.size_of(shop, 1) == Vector2i(4, 4), "a mirrored building turns its footprint (w x h becomes h x w; the 4x4 workshop stays 4x4)")
 	var t0 := Vector2i(10, 10)
 	var w1 := _tagged(stall, t0, 1, "waiting")
 	_expect(w1.has(Vector2i(11, 10)) and w1.has(Vector2i(11, 12)) and w1.has(Vector2i(12, 11)) and w1.size() == 3, "waiting tiles follow the mirrored footprint")
@@ -85,7 +85,7 @@ func _ready() -> void:
 
 	var wk := _spot("workshop", 1)
 	var wo := _t.place_object("workshop", wk, 1)
-	_expect(wo != null and wo.mirrored and Workshop.post_cell() == wk + Vector2i(2, 1), "Markus's stand tile (1,2) mirrors to (2,1)")
+	_expect(wo != null and wo.mirrored and Workshop.post_cell() == wk + Vector2i(4, 1), "Markus's stand tile (1,4) mirrors to (4,1)")
 	_t.remove_placed(wo)
 
 	# --- save round trip

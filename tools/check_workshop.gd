@@ -26,13 +26,21 @@ func _until(cond: Callable, limit := 40.0) -> bool:
 	return cond.call()
 
 
+## True if `c` is at least 3 tiles from every cell in `avoid` (two decorations side by side can pinch a narrow strip of land shut).
+func _far_from(c: Vector2i, avoid: Array) -> bool:
+	for a in avoid:
+		if absi(c.x - a.x) < 3 and absi(c.y - a.y) < 3:
+			return false
+	return true
+
+
 ## A free cell where a 1x1 decoration fits, not in `avoid`.
 func _free_spot(id: String, avoid: Array = []) -> Vector2i:
 	var def := Content.placeable_def(id)
 	for y in range(Tuning.GRID):
 		for x in range(Tuning.GRID):
 			var c := Vector2i(x, y)
-			if not avoid.has(c) and _t.map.can_place_plus(def, c, 0, _t.people_cells())["ok"]:
+			if _far_from(c, avoid) and _t.map.can_place_plus(def, c, 0, _t.people_cells())["ok"]:
 				return c
 	return IslandMap.NO_CELL
 

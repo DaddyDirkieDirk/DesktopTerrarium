@@ -445,6 +445,7 @@ const CHICKEN_FEED_RADIUS := 4
 const GHOST_ALPHA := 0.5
 ## The workshop (Phase 7): the builder works this long (game seconds) at each spot, and a put-away or moved object refunds this share of its price.
 const BUILD_SECONDS := 6.0
+const GROUND_SECONDS := 1.5  # the Groundskeeper works this long on each ordered tile (game seconds), then hops
 const REFUND_FRACTION := 0.5
 ## Remove mode (Phase 3): how long the "Undo" bubble stays next to the tile of the thing you just removed, in real seconds.
 const UNDO_SECONDS := 6.0

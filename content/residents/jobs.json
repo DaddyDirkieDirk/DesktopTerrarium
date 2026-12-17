@@ -30,6 +30,8 @@
 		"shopkeeping": {"name": "Shopkeeping", "title": "Shopkeeper", "kind": "shop", "spot": "stall", "anim": "idle", "work_animation": "job_idle",
 			"cycle": [40, 70], "status": "Minding the stall"},
 		"building": {"name": "Building", "title": "Builder", "kind": "builder", "spot": "workshop", "anim": "idle", "work_animation": "job_idle",
+			"cycle": [40, 70], "status": "Waiting for work"},
+		"groundkeeping": {"name": "Groundkeeping", "title": "Groundskeeper", "kind": "gardener", "spot": "stand", "anim": "idle", "work_animation": "job_idle",
 			"cycle": [40, 70], "status": "Waiting for work"}
 	}
 }

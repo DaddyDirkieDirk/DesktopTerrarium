@@ -1,5 +1,5 @@
 extends Node
-## Checks the workshop's upgrade levels (looks only): the 64x64 sheet and anchor, one Upgrade button with a price on the workshop page, the look window
+## Checks the workshop's upgrade levels (looks only): the 128x128 sheet and anchor, one Upgrade button with a price on the workshop page, the look window
 ## (Cancel pays nothing, choosing pays and shows the frame), two levels then none, the level and look survive a save and load. Never touches your save.
 ## Run: godot --headless --path . res://tools/check_workshop_upgrade.tscn
 
@@ -29,9 +29,9 @@ func _ready() -> void:
 	await get_tree().process_frame
 	var po: PlacedObject = Workshop.building
 	var e: Dictionary = Content.placeables["workshop"]
-	_expect(int(e["canvas"][0]) == 64 and int(e["canvas"][1]) == 64 and int(e["anchor"][0]) == 26 and int(e["anchor"][1]) == 51, "64x64 canvas, anchor y moved down by 16")
-	_expect(po.region_rect == Rect2(0, 0, 64, 64) and po.offset == Vector2(-26, -51), "default frame 0 drawn from the anchor")
-	_expect(po.level == 0 and po.frame_rect(5) == Rect2(64, 64, 64, 64) and po.frame_rect(2) == Rect2(128, 0, 64, 64), "frame rectangles on the 4-column sheet")
+	_expect(int(e["canvas"][0]) == 128 and int(e["canvas"][1]) == 128 and int(e["anchor"][0]) == 32 and int(e["anchor"][1]) == 112, "128x128 canvas, anchor at the footprint middle like the main building")
+	_expect(po.region_rect == Rect2(0, 0, 128, 128) and po.offset == Vector2(-32, -112), "default frame 0 drawn from the anchor")
+	_expect(po.level == 0 and po.frame_rect(5) == Rect2(128, 128, 128, 128) and po.frame_rect(2) == Rect2(256, 0, 128, 128), "frame rectangles on the 4-column sheet")
 
 	Economy.add_money(-Economy.money)
 	book.open("workshop")

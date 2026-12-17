@@ -58,6 +58,34 @@ func _swaps_footprint(e: Dictionary) -> bool:
 	return int(f[0]) != int(f[1])
 
 
+static var _images := {}  # atlas path -> Image (for the click test only; made on first use)
+
+
+## Is the island-local point on a visible pixel of this building (not just inside its canvas)? Transparent corners do not count, so
+## buildings whose canvases overlap but whose pictures do not can each be clicked.
+func hit_test(local_pos: Vector2) -> bool:
+	var rc := canvas_rect()
+	if not rc.has_point(local_pos):
+		return false
+	var path := texture.resource_path if texture != null else ""
+	if path == "":
+		return true
+	if not _images.has(path):
+		_images[path] = texture.get_image()
+	var img: Image = _images[path]
+	if img == null or img.is_empty():
+		return true
+	var p := local_pos - rc.position
+	var x := int(p.x)
+	if flip_h:
+		x = int(rc.size.x) - 1 - x
+	var px := int(region_rect.position.x) + x
+	var py := int(region_rect.position.y) + int(p.y)
+	if px < 0 or py < 0 or px >= img.get_width() or py >= img.get_height():
+		return false
+	return img.get_pixel(px, py).a > 0.1
+
+
 ## The canvas rectangle (island-local), for the click-through shape of tall objects (buildings).
 func canvas_rect() -> Rect2:
 	return Rect2(position + offset, region_rect.size)
