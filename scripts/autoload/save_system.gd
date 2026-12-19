@@ -59,6 +59,7 @@ func save_game() -> bool:
 		"kiosk": Kiosk.get_state(),
 		"workshop": Workshop.get_state(),
 		"groundskeeper": Groundskeeper.get_state(),
+		"restaurant": Restaurant.get_state(),
 		"hints_seen": Settings.hints_seen.duplicate(),
 		"terrarium": terrarium.get_state(),
 		"window_pos": [get_window().position.x, get_window().position.y],
@@ -116,7 +117,9 @@ func load_game() -> bool:
 	Workshop.set_state(parsed.get("workshop", {}))
 	Workshop.after_load()
 	Groundskeeper.set_state(parsed.get("groundskeeper", {}))
+	Restaurant.set_state(parsed.get("restaurant", {}))
 	Groundskeeper.after_load()
+	Restaurant.after_load()
 	Settings.hints_seen = Array(parsed.get("hints_seen", []))
 	return true
 

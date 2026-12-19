@@ -100,6 +100,46 @@ func type_name(id: String) -> String:
 	return str(types.get(id, {}).get("name", "Visitor"))
 
 
+# ------------------------------------------------------------------ the restaurant (meal seats)
+
+## Does the visitor sit down for a meal? Needs a free meal seat, an open restaurant with food in its pantry, and money for the cheapest meal.
+func can_dine(p: Person) -> bool:
+	if terrarium == null or p.dined or not Restaurant.is_open() or not Seats.has_free(true):
+		return false
+	var cheapest := Restaurant.cheapest_meal()
+	return cheapest > 0 and p.budget >= cheapest
+
+
+## The visitor walks to a free meal seat and sits; the meal is served the moment they sit. Returns false if they cannot dine.
+func dine(p: Person) -> bool:
+	if not is_instance_valid(p) or not can_dine(p):
+		return false
+	var seat := Seats.free_seat(true, p.position)
+	Seats.reserve(seat, p)
+	p.shop_stall = null
+	p.shopper = false
+	p.dined = true
+	p.sit_at(seat, Tuning.MEAL_SECONDS, p.finish_shopping, func() -> void: _serve_meal(p, seat))
+	return true
+
+
+## Seated: a meal of 1 to 3 food components (random, from what the pantry has, fewer if the visitor cannot pay). The components leave the pantry and
+## the restaurant is paid (Restaurant.meal_price).
+func _serve_meal(p: Person, seat: Dictionary) -> void:
+	var picks := Restaurant.choose_meal(randi_range(1, 3), p.budget)
+	if picks.is_empty():
+		_bubble(p, "sold_out")
+		return
+	var paid := Restaurant.serve(picks)
+	p.budget -= paid
+	sold_units += picks.size()
+	earned += paid
+	Economy.units_sold += picks.size()
+	terrarium.spawn_fx("coin", terrarium.map.anchor(seat["cell"]) + Vector2(0, -18), {"text": "+%d" % paid})
+	Home.set_flag("first_sale")
+	sale.emit(picks.size(), paid)
+
+
 # ------------------------------------------------------------------ the queue (one per stall)
 
 ## `kind` is a bubble kind (see Bubbles); the bubble also shows the icon of the resource the visitor wants (p.want).
@@ -112,13 +152,19 @@ func _bubble(p: Person, kind: String) -> void:
 func join(p: Person) -> void:
 	if not is_instance_valid(p) or terrarium == null:
 		return
+	if randf() < Tuning.DINE_CHANCE and dine(p):  # some would rather sit down for a meal
+		return
 	var s := Kiosk.for_resource(p.want)
 	if s == null or s.serving_cell() == IslandMap.NO_CELL:
+		if dine(p):
+			return
 		_no_stall(p)
 		return
 	p.shop_stall = s
 	var st := s.state()
 	if st == "sold_out" or st == "asleep":
+		if dine(p):
+			return
 		_bubble(p, "sold_out" if st == "sold_out" else "closed")
 		p.shrug(p.finish_shopping)
 		return
@@ -341,4 +387,4 @@ func debug_text() -> String:
 	for s in Kiosk.stalls:
 		lines.append("%s: serving %s, %d waiting" % [s.display_name(), s.serving.display_name if s.serving != null else "nobody", s.queue.size()])
 	return "Shop: %s. Sold %d units for %s so far. %s" % [
-		"; ".join(lines) if not lines.is_empty() else "no stalls", sold_units, Economy.money_text(earned), Kiosk.debug_text()]
+		"; ".join(lines) if not lines.is_empty() else "no stalls", sold_units, Economy.money_text(earned), Kiosk.debug_text()] + " " + Restaurant.debug_text() + " " + Seats.debug_text()

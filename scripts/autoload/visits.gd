@@ -213,6 +213,8 @@ func _start_visitor(v: Person) -> void:
 	Kiosk.visitor_arrived()  # the keeper goes back to his stall if he was off wandering
 	if v.shopper:
 		Shop.join(v)
+	elif randf() < Tuning.WALKIN_DINE_CHANCE and Shop.dine(v):  # not here to shop, but hungry
+		pass
 	else:
 		v.start_wandering()
 

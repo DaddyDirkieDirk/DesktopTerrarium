@@ -156,6 +156,8 @@ func chapters() -> Array[String]:
 		out.append("workshop")
 	if terrarium != null and terrarium.stand() != null:
 		out.append("groundskeeper")
+	if Restaurant.exists():
+		out.append("restaurant")
 	return out
 
 
@@ -226,7 +228,7 @@ func turn(dir: int) -> void:
 
 
 func _connect_signals(on: bool) -> void:
-	for sig: Signal in [Home.changed, Economy.changed, Residents.changed, Visits.changed, Kiosk.changed, Worksites.changed, Workshop.changed]:
+	for sig: Signal in [Home.changed, Economy.changed, Residents.changed, Visits.changed, Kiosk.changed, Restaurant.changed, Worksites.changed, Workshop.changed]:
 		if on and not sig.is_connected(_soon):
 			sig.connect(_soon)
 		elif not on and sig.is_connected(_soon):
@@ -278,6 +280,8 @@ func _rebuild() -> void:
 			_page_workshop()
 		"ground":
 			_page_ground()
+		"restaurant":
+			_page_restaurant()
 	_restore_scroll.call_deferred(keep)
 	_apply_pulse()
 	# While the main building is under construction the progress bar needs a slow tick (the one timer, only while open).
@@ -905,6 +909,61 @@ func _start_paint(id: String) -> void:
 	if terrarium != null and terrarium.paint != null:
 		close()
 		terrarium.paint.start(id)
+
+
+# ------------------------------------------------------------------ page: Restaurant
+
+func _page_restaurant() -> void:
+	if not Restaurant.exists():
+		_text("There is no restaurant.", true)
+		return
+	var arch := Restaurant.keeper.archetype if Restaurant.keeper != null and is_instance_valid(Restaurant.keeper) else str(Restaurant.data().get("staff", "francis"))
+	var row := HBoxContainer.new()
+	_body.add_child(row)
+	var portrait := CharacterPortrait.new(1)
+	portrait.show_person(arch)
+	row.add_child(portrait)
+	var col := VBoxContainer.new()
+	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(col)
+	var name_label := Label.new()
+	name_label.text = Residents.entry_name(arch)
+	col.add_child(name_label)
+	var status := Label.new()
+	status.text = Restaurant.state_text()
+	status.add_theme_color_override("font_color", BookTheme.INK_SOFT)
+	col.add_child(status)
+	_gap(4)
+	_text("Pantry", false, BookTheme.GOOD)
+	var cells := []
+	for res in Content.resource_order:
+		cells.append([Content.resource_icon(str(res)), "%d/%d" % [Restaurant.stock_of(str(res)), Restaurant.cap()], "%s in the pantry" % Content.resource_name(str(res))])
+	_icon_row(cells)
+	var store := []
+	for res in Content.resource_order:
+		store.append([Content.resource_icon(str(res)), str(Economy.stock_of(str(res))), "%s in the store" % Content.resource_name(str(res))])
+	_icon_row(store, true)
+	_gap(3)
+	_text("Meals", false, BookTheme.GOOD)
+	var order: Array = Content.resource_order
+	var combos: Array = []
+	for i in order.size():
+		combos.append([order[i]])
+	for i in order.size():
+		for j in range(i + 1, order.size()):
+			combos.append([order[i], order[j]])
+	combos.append(order.duplicate())
+	for combo in combos:
+		var items := []
+		for k in (combo as Array).size():
+			if k > 0:
+				items.append([null, "+"])
+			items.append([Content.resource_icon(str(combo[k])), "", Content.resource_name(str(combo[k]))])
+		items.append([Content.coin_icon(), "= %d" % Restaurant.meal_price(combo), "Price of this meal"])
+		_icon_row(items)
+	_gap(3)
+	_icon_row([[Content.coin_icon(), "Earned today: %d" % Restaurant.earned_today_value(), "Coins earned today"]])
+	_text(str(Residents.archetype(arch).get("description", "")), true)
 
 
 # ------------------------------------------------------------------ page: Workshop (the one page of the workshop chapter)

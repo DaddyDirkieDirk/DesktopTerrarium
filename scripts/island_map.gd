@@ -644,10 +644,11 @@ func can_place(def: Dictionary, tile: Vector2i, orientation := 0) -> Dictionary:
 		if stand == NO_CELL:
 			return _no("no_stand_tile", cells)
 	if def.get("blocks", true) and def.get("occ", Occupancy.Occ.OTHER) != Occupancy.Occ.WEED:
-		for c in cells:
+		var solid := Occupancy.solid_cells(def, tile, orientation)
+		for c in solid:
 			set_blocked(c, true)
 		var ok := _walkable_connected()
-		for c in cells:
+		for c in solid:
 			set_blocked(c, false)
 		if not ok:
 			return _no("splits_island", cells)
@@ -671,14 +672,15 @@ func can_place_plus(def: Dictionary, tile: Vector2i, orientation := 0, people_ce
 	var access := Occupancy.access_cells(def, tile, orientation)
 	for a in access:
 		var c: Vector2i = a["cell"]
-		if cells.has(c) or not is_walkable(c) or _tile_problem(c, def) != "":
+		if (cells.has(c) and Occupancy.solid_cells(def, tile, orientation).has(c)) or not is_walkable(c) or _tile_problem(c, def) != "":
 			return _no("access_blocked", cells)
 	if entrance != NO_CELL and def.get("blocks", true):
+		var solid_cells := Occupancy.solid_cells(def, tile, orientation)
 		var before := _reach(entrance, [])
-		var after := _reach(entrance, cells)
+		var after := _reach(entrance, solid_cells)
 		for t in _must_reach():
 			var tc: Vector2i = t["cell"]
-			if before.has(tc) and not after.has(tc) and not cells.has(tc):
+			if before.has(tc) and not after.has(tc) and not solid_cells.has(tc):
 				return _no("blocks_path:" + str(t["name"]), cells)
 		for a in access:
 			if not after.has(a["cell"]):

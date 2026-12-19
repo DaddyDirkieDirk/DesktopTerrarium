@@ -89,8 +89,27 @@ func placeable_def(id: String) -> Dictionary:
 	var orient: Array = []
 	for o in e.get("orientations", [0]):
 		orient.append(int(o))
-	return Occupancy.def(id, Occupancy.Occ.PLACED, Vector2i(int(f[0]), int(f[1])),
-		{"orientations": orient, "mirror": str(e.get("category", "")) == "building", "blocks": bool(e.get("blocks", true)), "access": access, "displaces_weeds": true, "placement": str(e.get("placement", "land"))})
+	var extra := {}
+	# LAYOUT: rows of characters, one per footprint row (y), one character per column (x): X = solid (blocks walking), anything else walks.
+	var layout: Array = e.get("layout", [])
+	if not layout.is_empty():
+		var solid: Array[Vector2i] = []
+		for y in layout.size():
+			var row := str(layout[y])
+			for x in row.length():
+				if row[x] == "X":
+					solid.append(Vector2i(x, y))
+		extra["solid"] = solid
+	var seats := []
+	for s in e.get("seats", []):
+		var so: Array = s.get("offset", [0, 0])
+		var sd := (s as Dictionary).duplicate()
+		sd["offset"] = Vector2i(int(so[0]), int(so[1]))
+		seats.append(sd)
+	if not seats.is_empty():
+		extra["seats"] = seats
+	extra.merge({"orientations": orient, "mirror": str(e.get("category", "")) == "building", "blocks": bool(e.get("blocks", true)), "access": access, "displaces_weeds": true, "placement": str(e.get("placement", "land"))}, false)
+	return Occupancy.def(id, Occupancy.Occ.PLACED, Vector2i(int(f[0]), int(f[1])), extra)
 
 
 func load_weed_types(path := WEED_PATH) -> void:

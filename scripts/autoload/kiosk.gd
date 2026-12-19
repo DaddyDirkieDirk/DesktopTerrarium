@@ -148,6 +148,7 @@ func visitors_present() -> bool:
 
 ## A visitor just arrived: every keeper who is off wandering goes back to his stall now.
 func visitor_arrived() -> void:
+	Restaurant.visitor_arrived()
 	for s in stalls:
 		s.visitor_arrived()
 

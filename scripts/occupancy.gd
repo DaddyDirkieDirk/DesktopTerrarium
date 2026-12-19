@@ -78,6 +78,32 @@ static func turned_offset(_d: Dictionary, off: Vector2i, orientation: int) -> Ve
 	return Vector2i(off.y, off.x) if orientation == 1 else off
 
 
+## The cells of a placement that BLOCK walking. A def with a `solid` list (offsets from the layout's X marks, see content/placeables/placeables.json
+## "layout") blocks only those; every other def blocks its whole footprint (or nothing when `blocks` is false).
+static func solid_cells(d: Dictionary, tile: Vector2i, orientation := 0) -> Array[Vector2i]:
+	if not bool(d.get("blocks", true)):
+		return []
+	if not d.has("solid"):
+		return footprint_cells(d, tile, orientation)
+	var out: Array[Vector2i] = []
+	for off in d["solid"]:
+		out.append(tile + turned_offset(d, off, orientation))
+	return out
+
+
+## The SEATS of a placement in the world: [{cell, face (1 = faces right on screen, -1 = left), lift (px the sitter is raised), meal, index}].
+## Offsets turn with the building like every other offset; mirroring the building also turns the way a chair faces.
+static func seat_cells(d: Dictionary, tile: Vector2i, orientation := 0) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var i := 0
+	for s in d.get("seats", []):
+		var face := int(s.get("face", 1))
+		out.append({"cell": tile + turned_offset(d, s["offset"], orientation), "face": -face if orientation == 1 else face,
+			"lift": float(s.get("lift", 2)), "meal": bool(s.get("meal", false)), "index": i})
+		i += 1
+	return out
+
+
 ## The ACCESS tiles in the world for a placement: [{cell, tag}] (tag "" = just kept free). `access` offsets swap (x, y) at orientation 1.
 static func access_cells(d: Dictionary, tile: Vector2i, orientation := 0) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []

@@ -1,4 +1,4 @@
-# Where we are (updated 2026-12-15)
+# Where we are (updated 2026-12-19)
 
 Project: desktop terrarium, Godot 4.7.2, GDScript, GL Compatibility, transparent always-on-top 400x336 window, 16 px isometric grid, sky island (cliff edges, no water), low idle CPU, reduce-motion setting.
 Working rule: finish a phase, report what to test + performance, WAIT for the user's confirmation, only then commit and continue. Ask before any big restructure.
@@ -20,7 +20,32 @@ Tests never touch the real save: use `SaveSystem.path = "user://check_xxx_save.j
 
 Save version: 19.
 
-## Resources and stalls (2026-12-15, Phases 1 and 2 of 3; NOT committed yet, waiting for the user to confirm)
+## Restaurant (2026-12-19, committed)
+- Placeable `restaurant` (kind `restaurant`, unique, 4x4, mirrorable, `layout` string rows with X = solid, `seats` list, `stock_cap` 8, `staff` francis, `meal_extra` 1). Art `art/buildings/spr_diner.png` (512x256 sheet, the building is drawn at x 40-87, y 83-127, so the rect is [32, 64, 64, 64], canvas 64x64, anchor [32, 56]). No upgrade frames yet. Old `spr_restaurant.png` is unused (delete when sure).
+- `scripts/autoload/restaurant.gd` (pantry per resource, keeper fetches from the store, meals of 1-3 components, price = sum + `meal_extra` per extra component, open only while keeper awake and food in stock) and `scripts/autoload/seats.gd` (any placeable can have `seats`; chairs are their own y-sorted sprites; `Shop.dine`). Event driven, no polling. Saved under `restaurant` in the save. Check: `tools/check_restaurant.tscn` (0 failures).
+- Chair art `art/props/spr_chair.png` is a placeholder.
+
+## Direction (user answers, 2026-12-19) - READ BEFORE PLANNING
+The island is a STICKER on the desktop: it must NOT grow much. Idle performance is the top priority; every feature event driven, with a reduce-motion version.
+- **Island expansion:** at most a tiny, bounded step; probably not. Do not propose big grids.
+- **Milestones / goals:** wanted ("planned for sure"). Unlocks, not an endless idle loop.
+- **Upgrades with real effects** (stock cap, shelf slot, speed): wanted, brainstorm.
+- **Restaurant menu / recipes / reputation:** liked but "a bit more work"; do after the cheaper things.
+- **Resident likes/moods:** residents CANNOT pick houses or neighbours. Instead a **narrative daily log** (needs many text variants, data-driven in JSON). Mood from job, weather, events.
+- **Events** (birthday, storm, festival, visiting merchant): wanted, brainstorm. Data-driven.
+- **Visitor types with tastes, rare visitors, collection page:** wanted, brainstorm.
+- **Weather / seasons that change rates:** NO, the player has no control over it. Cosmetic-only weather is fine if cheap.
+- **Order of work agreed:** (1) restaurant wrap-up (done) (2) brainstorm and pick from the lists below (3) milestones + upgrade effects (4) daily log and events (5) visitor tastes and collection (6) restaurant menu layer. Benchmark with the editor closed before and after each step; settle the 4.4 -> 7-10 ms question first.
+
+### Brainstorm (nothing built)
+- **Milestones:** first meal served; 25/100/500 meals; earn 500/2000 in a day; all three stalls stocked at once; 5 residents; appeal 10/20; 7 days in a row open. Rewards: a decoration, a stall look, a new visitor type, a new resident, a title in the book. A "goals" page in the book with 3 open goals at a time keeps it short.
+- **Upgrade effects:** stall II = +cap, III = +cap and faster serve; restaurant II = 5th chair, III = menu slot; main building = more storage or carry bonus; keepers get a skill level that speeds serving.
+- **Daily log:** one line per notable thing, chosen from tagged templates ("{name} caught {n} fish before breakfast"), 3-5 lines per day, kept for the last 7 days, shown in the book. Variants per job and per event; templates in `content/ui/log.json`.
+- **Events:** festival day (visitors x2, a bunting decoration appears), visiting merchant (buys surplus at a bonus, one day), birthday (a resident's cake, small mood and a log line), storm night (visitors stay home, residents indoors, a log line), shooting-star night (cosmetic, rare visitor chance). Trigger on day change only, one roll per day.
+- **Visitor tastes:** gourmet (3-component meals, tips), hiker (cheap fish, fast), collector (buys goods only), child (produce only, small). Rare visitors (bard, painter, old sailor) with a stamp in a collection page; a painter could leave a decoration.
+- **Restaurant menu (later):** named combos, a "dish of the day" (+price), reputation number that nudges visitor flow.
+
+## Resources and stalls (2026-12-15; Phases 1-3 committed, last `d9099df`)
 - **Phase 1, resources:** `content/world/resources.json` (fish, produce, goods: name, icon frame in `art/icons/spr_resources.png`, price, `visit_weight`); every resource job names its `resource` in `jobs.json` (fishing = fish; farming and mushrooms = produce; honey and eggs = goods; cooking = goods until it is reworked). `Economy` keeps a count per resource and EACH RESOURCE HAS ITS OWN CAP (the stage `storage_cap` per resource), its own "full" state and its own paused jobs (`Economy.jobs_paused(res)`); a full pile never blocks another resource. The book shows icon-and-number rows (`_icon_row`).
 - **Phase 2, stalls:** `Kiosk` is now a manager of `Stall` objects (`scripts/stall.gd`: shelf, keeper, queue, one per stall id). Placeables `market_stall` (fish, Dirk), `market_stall_produce` (Nigel) and `market_stall_goods` (Bram): kind `stall`, `unique`, `resource`, `unlock_resource` (a resident whose job makes it, `Residents.has_resource_job`), 3x1 footprint, canvas 64x64, anchor (24, 56), `upgrades` (frame 1, cost 80, looks only) and a `stock_overlay` table: sheet frames [[4,5],[8,9],[12,13]] = fill low, medium, full by upgrade level. Visitors roll a `want` (resource weights in resources.json, or `wants` per visitor type) and queue at the stall of that resource (`Shop`, per-stall queue); with no stall for it they show the purchase bubble. Save version 19 (kiosk state is `{stalls: {id: {stock, earned_today, day}}}`).
 - **Phase 3 (next):** need bubbles with the resource icons (wants X but sold out, closed or not built).

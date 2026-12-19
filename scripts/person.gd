@@ -25,6 +25,7 @@ var asked_to_leave := false
 var visitor_type := ""
 var budget := 0
 var shopper := false
+var dined := false  # had a meal at the restaurant this visit (one per visit)
 ## The resource this visitor came for (fish, produce or goods), and the stall they are queueing at.
 var want := "fish"
 var shop_stall: Stall
@@ -132,6 +133,7 @@ func _on_period(_period: int) -> void:
 
 func _exit_tree() -> void:
 	_soft_release()
+	stand_up()
 	_release_target()
 	_release_job_lantern()
 	_release_worksite_task()
@@ -232,6 +234,12 @@ func _soft_yield() -> void:
 
 func start_wandering() -> void:
 	_leaving = false
+	if role == Role.VISITOR and Seats.has_free(false) and randf() < Tuning.SIT_CHANCE:  # a decoration seat: sit a while
+		var seat := Seats.free_seat(false, position)
+		if not seat.is_empty():
+			Seats.reserve(seat, self)
+			sit_at(seat, randf_range(Tuning.SIT_SECONDS[0], Tuning.SIT_SECONDS[1]), start_wandering)
+			return
 	_begin_wait(randf_range(0.5, 3.0))
 
 
@@ -245,6 +253,50 @@ func wander_then(game_seconds: float, then: Callable) -> void:
 		arrive.call()
 		return
 	_walk_stand(walk[randi_range(0, walk.size() - 1)], arrive)
+
+
+# ------------------------------------------------------------------ sitting (Seats)
+
+var _seat := {}  # the seat this person sits on right now (see Seats), {} = not sitting
+var _sit_lift := 0.0  # px the sitting sprite is raised to fit the chair
+
+
+## Walk to the (already reserved) seat, sit for `secs` game seconds (`on_seated` runs the moment they sit), stand up, then `then`.
+func sit_at(seat: Dictionary, secs: float, then: Callable, on_seated := Callable()) -> void:
+	_timer.stop()
+	_after_wait = Callable()
+	walk_to(terrarium.map.anchor(seat["cell"]), func() -> void:
+		if seat["taken"] != self:  # the seat was taken away on the way
+			then.call()
+			return
+		_seat = seat
+		_sit_lift = float(seat["lift"])
+		_facing = float(seat["face"])
+		_moving = false
+		queue_redraw()
+		if on_seated.is_valid():
+			on_seated.call()
+		_after_wait = func() -> void:
+			stand_up()
+			then.call()
+		_begin_wait(secs))
+
+
+func stand_up() -> void:
+	Seats.release(self)
+	if not _seat.is_empty():
+		_seat = {}
+		_sit_lift = 0.0
+		queue_redraw()
+
+
+## The chair was removed or taken up under them: they stand up and carry on with what was planned after sitting.
+func seat_lost() -> void:
+	stand_up()
+
+
+func is_sitting() -> bool:
+	return not _seat.is_empty()
 
 
 ## A shrug (the shop has nothing to sell): a "?" over their head and the "other" frame, then `then`.
@@ -275,6 +327,8 @@ func begin_buying(game_seconds: float, done: Callable) -> void:
 func finish_shopping() -> void:
 	shopper = false
 	_force_other = false
+	if role == Role.VISITOR and not dined and not _leaving and randf() < Tuning.DINE_AFTER_CHANCE and Shop.dine(self):  # done at the stall: sit down for a meal?
+		return
 	start_wandering()
 
 
@@ -301,6 +355,7 @@ func leave() -> void:
 		_resting = false
 		_end_inside()
 		Residents.notify_occupancy()
+	stand_up()
 	_release_target()
 	if role == Role.VISITOR and randf() < Tuning.TRASH_CHANCE:
 		terrarium.add_trash(terrarium.pos_to_cell(position))
@@ -626,6 +681,8 @@ func _resident_step() -> void:
 			can_work = Workshop.exists() and Workshop.post_cell() != IslandMap.NO_CELL
 		if can_work and str(job.get("kind", "")) == "gardener":
 			can_work = Groundskeeper.exists() and Groundskeeper.post_cell() != IslandMap.NO_CELL
+		if can_work and str(job.get("kind", "")) == "waiter":
+			can_work = Restaurant.exists() and Restaurant.post_cell() != IslandMap.NO_CELL
 		working = can_work and not leisure_now and (randf() < _work_share() or _shop_needs_me(job))
 		if working:
 			next = _start_job_cycle.bind(job)
@@ -675,6 +732,9 @@ func _start_job_cycle(job: Dictionary) -> void:
 	if str(job.get("kind", "")) == "gardener":
 		_start_gardener_cycle(job)
 		return
+	if str(job.get("kind", "")) == "waiter":
+		_start_waiter_cycle(job)
+		return
 	var cyc: Array = job.get("cycle", [10, 20])
 	if str(job.get("spot", "")) == "worksite":
 		_start_worksite_cycle()
@@ -712,6 +772,8 @@ func _shop_needs_me(job: Dictionary) -> bool:
 		return Workshop.exists() and not Workshop.jobs.is_empty()
 	if str(job.get("kind", "")) == "gardener":
 		return Groundskeeper.exists() and Groundskeeper.has_orders()
+	if str(job.get("kind", "")) == "waiter":
+		return Restaurant.exists()
 	var s := Kiosk.of_keeper(self)
 	return str(job.get("kind", "")) == "shop" and s != null \
 		and (not s.is_open() or s.needs_restock() or Kiosk.visitors_present())
@@ -898,6 +960,78 @@ func _build_next() -> void:
 		_status = "Waiting for work"
 		_builder_wait(30.0)
 		Workshop.keeper_changed())
+
+
+# ------------------------------------------------------------------ the waiter (the restaurant)
+
+var fetch_load := {}  # food (resource id -> units) carried from the store to the restaurant's pantry
+
+
+## A shift at the restaurant: walk to the post, stay for the cycle (fetching trips happen inside it). While visitors are about the shift carries on.
+func _start_waiter_cycle(job: Dictionary) -> void:
+	var cyc: Array = job.get("cycle", [40, 70])
+	var post := Restaurant.post_cell()
+	_trip = false
+	_walk_raw(terrarium.map.anchor(post), func() -> void:
+		_facing = 1.0
+		Restaurant.at_post = true
+		_waiter_wait(randf_range(float(cyc[0]), float(cyc[1])))
+		Restaurant.keeper_changed())
+
+
+func _waiter_wait(secs: float) -> void:
+	_after_wait = _end_waiter_shift.bind(secs)
+	_begin_wait(secs)
+
+
+func _end_waiter_shift(secs: float) -> void:
+	if Restaurant.at_post and Kiosk.visitors_present() and not _wants_bed():
+		_waiter_wait(secs)
+		return
+	if Restaurant.keeper == self:
+		Restaurant.at_post = false
+		Restaurant.on_trip = false
+		Restaurant.keeper_changed()
+	_trip = false
+	_transition("job_cycle_finished")
+	_resident_step()
+
+
+## The pantry is low: walk to the delivery point at the main building, take food out of the store, carry it back and fill the pantry.
+## Called by the Restaurant only when he stands idle at his post.
+func begin_fetch() -> void:
+	if _trip or _leaving or not Restaurant.at_post or terrarium.map.entrance == IslandMap.NO_CELL:
+		return
+	_trip = true
+	Restaurant.on_trip = true
+	Restaurant.keeper_changed()
+	_timer.stop()
+	_after_wait = Callable()
+	_status = "Fetching food"
+	walk_to(terrarium.map.anchor(terrarium.map.entrance), func() -> void:
+		_after_wait = _fetch_loaded
+		_begin_wait(Tuning.DELIVERY_SECONDS))
+
+
+func _fetch_loaded() -> void:
+	fetch_load = Restaurant.take_load(carry_capacity())
+	_status = "Carrying food to the restaurant"
+	queue_redraw()
+	var post := Restaurant.post_cell()
+	if post == IslandMap.NO_CELL:
+		for res in fetch_load:
+			Economy.add_stock(int(fetch_load[res]), str(res))
+		fetch_load = {}
+		_trip = false
+		return
+	walk_to(terrarium.map.anchor(post), func() -> void:
+		Restaurant.deliver(fetch_load)
+		fetch_load = {}
+		_trip = false
+		Restaurant.on_trip = false
+		_status = "Minding the restaurant"
+		_waiter_wait(30.0)
+		Restaurant.keeper_changed())
 
 
 # ------------------------------------------------------------------ the groundskeeper (the stand)
@@ -1358,6 +1492,8 @@ func _anim_name() -> String:
 		return "jump_up" if _hop_up else "fall_down"
 	if _moving:
 		return "walk"
+	if not _seat.is_empty():
+		return "sit"
 	if _resting and role == Role.RESIDENT:
 		return "lie"
 	if _force_other:
@@ -1531,7 +1667,7 @@ func _draw() -> void:
 	var step := int(_t * 6.0) % 2 if _moving else 0
 	var f := _facing
 	if _has_character_sheet():
-		draw_set_transform(Vector2(0 if _moving else _share_off, -_hop_off))
+		draw_set_transform(Vector2(0 if _moving else _share_off, -_hop_off - _sit_lift))
 		_draw_character(f)
 		if not _fish_spot.is_empty() and not _moving and _activity == "job" and not _hop_active:
 			_draw_rod(f)

@@ -25,6 +25,7 @@ var _home_hover := false
 var _stall_hover: PlacedObject = null
 var _workshop_hover := false
 var _stand_hover := false
+var _restaurant_hover := false
 ## The shop window was clicked: the HUD shows the stock readout.
 
 const GRID := Tuning.GRID
@@ -140,6 +141,8 @@ func _ready() -> void:
 	Kiosk.attach(self)
 	Workshop.attach(self)
 	Groundskeeper.attach(self)
+	Seats.attach(self)
+	Restaurant.attach(self)
 	bubbles = Bubbles.new()
 	add_child(bubbles)
 	Residents.attach(self)
@@ -657,6 +660,8 @@ func clear_all() -> void:
 	Kiosk.reset_scene()
 	Workshop.reset_scene()
 	Groundskeeper.reset_scene()
+	Seats.reset_scene()
+	Restaurant.reset_scene()
 	Hints.reset_scene()
 	if bubbles != null:
 		bubbles.clear()
@@ -823,6 +828,9 @@ func _input(event: InputEvent) -> void:
 			return
 		if held == null and _stand_hit():
 			building_clicked.emit("groundskeeper")
+			return
+		if held == null and _restaurant_hit():
+			building_clicked.emit("restaurant")
 			return
 		var c := _cell_at_mouse()
 		if c != NO_CELL:
@@ -1002,6 +1010,8 @@ func _info_text() -> String:
 		return "Workshop. Click to open."
 	if _stand_hit() and not _over_ui(get_viewport().get_mouse_position()):
 		return "Groundskeeper's stand. Click to open."
+	if _restaurant_hit() and not _over_ui(get_viewport().get_mouse_position()):
+		return "Restaurant. Click to open."
 	if hover != NO_CELL:
 		var cr := creature_at(hover)
 		if cr != null:
@@ -1446,6 +1456,10 @@ func stand() -> PlacedObject:
 	return null
 
 
+func _restaurant_hit() -> bool:
+	return Restaurant.exists() and Restaurant.po.hit_test(get_local_mouse_position())
+
+
 func _stand_hit() -> bool:
 	var po := stand()
 	return po != null and po.hit_test(get_local_mouse_position())
@@ -1473,6 +1487,11 @@ func _update_home_hover() -> void:
 		_workshop_hover = ws
 		if Workshop.exists():
 			Workshop.building.modulate = Color(1.2, 1.2, 1.2) if ws else Color.WHITE
+	var rh := held == null and _restaurant_hit() and not _over_ui(get_viewport().get_mouse_position())
+	if rh != _restaurant_hover:
+		_restaurant_hover = rh
+		if Restaurant.exists():
+			Restaurant.po.modulate = Color(1.2, 1.2, 1.2) if rh else Color.WHITE
 	var sh := held == null and _stand_hit() and not _over_ui(get_viewport().get_mouse_position())
 	if sh != _stand_hover:
 		_stand_hover = sh
@@ -1610,6 +1629,8 @@ func place_object(id: String, tile: Vector2i, o: int) -> PlacedObject:
 		Workshop.on_placed(po)
 	if id == "groundskeeper":
 		Groundskeeper.on_placed(po)
+	if id == "restaurant":
+		Restaurant.on_placed(po)
 	spawn_fx("dust", po.position)
 	SaveSystem.save_game()
 	return po
@@ -1649,6 +1670,8 @@ func _create_placed(id: String, def: Dictionary, tile: Vector2i, o: int, cells: 
 		Workshop.building = po
 	if id == "groundskeeper":
 		Groundskeeper.building = po
+	if id == "restaurant":
+		Restaurant.po = po
 	_entities.add_child(po)
 	placed.append(po)
 	_attach_lantern(po)
@@ -1658,23 +1681,30 @@ func _create_placed(id: String, def: Dictionary, tile: Vector2i, o: int, cells: 
 	return po
 
 
+## Puts something into the island's node tree in front of the ground, y-sorted with everyone else (chairs).
+func add_sorted(n: Node) -> void:
+	_entities.add_child(n)
+
+
 ## The tiles, blocking and access tags of a placed object (also used again when one is moved).
 func _occupy_placed(po: PlacedObject, def: Dictionary) -> void:
 	for c in po.cells:
 		map.occ.set_occupant(c, Occupancy.Occ.PLACED, po)
-		if def.get("blocks", true):
-			map.set_blocked(c, true)
+	for c in Occupancy.solid_cells(def, po.tile, po.orientation):
+		map.set_blocked(c, true)
 	const TAGS := {"stand": Occupancy.Tag.STAND, "serving": Occupancy.Tag.SERVING, "waiting": Occupancy.Tag.WAITING, "entrance": Occupancy.Tag.DELIVERY, "door": Occupancy.Tag.HOUSE_DOOR}
 	for a in Occupancy.access_cells(def, po.tile, po.orientation):
 		if TAGS.has(str(a["tag"])):
 			map.occ.add_tag(a["cell"], TAGS[str(a["tag"])])
+	Seats.register(po)
 
 
 func _vacate_placed(po: PlacedObject, def: Dictionary) -> void:
+	Seats.unregister(po)
 	for c in po.cells:
 		map.occ.clear_occupant(c)
-		if def.get("blocks", true):
-			map.set_blocked(c, false)
+	for c in Occupancy.solid_cells(def, po.tile, po.orientation):
+		map.set_blocked(c, false)
 	for a in Occupancy.access_cells(def, po.tile, po.orientation):
 		for t in [Occupancy.Tag.STAND, Occupancy.Tag.SERVING, Occupancy.Tag.WAITING, Occupancy.Tag.DELIVERY, Occupancy.Tag.HOUSE_DOOR]:
 			map.occ.remove_tag(a["cell"], t)
@@ -1709,6 +1739,8 @@ func drop_placed(po: PlacedObject, tile: Vector2i, o: int) -> void:
 		Workshop.on_moved(po)
 	if po == Groundskeeper.building:
 		Groundskeeper.on_moved(po)
+	if po == Restaurant.po:
+		Restaurant.on_moved(po)
 	spawn_fx("dust", po.position)
 	Animals.refresh_layout()
 	hull_changed()
@@ -1734,6 +1766,8 @@ func remove_placed(po: PlacedObject) -> void:
 		Workshop.on_removed(po)
 	if po == Groundskeeper.building:
 		Groundskeeper.on_removed(po)
+	if po == Restaurant.po:
+		Restaurant.on_removed(po)
 	var def := Content.placeable_def(po.def_id)
 	_vacate_placed(po, def)
 	_detach_lantern(po)

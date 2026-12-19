@@ -16,6 +16,8 @@
 			"activities": {}, "tags": ["tidy", "chatty"], "description": "Sells honey and eggs, and knows which hen laid which. PLACEHOLDER, I will rewrite it.", "favourites": ["bench_sitting", "reading", "napping"]},
 		"nigel": {"name": "Nigel", "sheet": "res://art/characters/spr_nigel.png", "faces_right": true, "job": "shopkeeping", "chronotype": "day", "building": "market_stall_produce", "visitor_allowed": false,
 			"activities": {}, "tags": ["tidy", "cheerful"], "description": "Sells crops and mushrooms, weighed twice. PLACEHOLDER, I will rewrite it.", "favourites": ["bench_sitting", "reading", "napping"]},
+		"francis": {"name": "Francis", "sheet": "res://art/characters/spr_francis.png", "faces_right": true, "job": "waiting_tables", "chronotype": "day", "building": "restaurant", "visitor_allowed": false,
+			"activities": {}, "tags": ["brisk", "tidy"], "description": "Fetches the food from the store and keeps the restaurant stocked. PLACEHOLDER, I will rewrite it.", "favourites": ["bench_sitting", "reading", "napping"]},
 		"markus": {"name": "Markus", "sheet": "res://art/characters/spr_Markus.png", "faces_right": true, "job": "building", "chronotype": "day", "building": "workshop", "visitor_allowed": false,
 			"activities": {}, "tags": ["handy", "unhurried"], "description": "Builds whatever you order, one spot at a time, and tests every bench himself. PLACEHOLDER, I will rewrite it.", "favourites": ["bench_sitting", "reading", "napping"]},
 		"gunther": {"name": "Gunther", "sheet": "res://art/characters/spr_gunther.png", "faces_right": true, "job": "groundkeeping", "chronotype": "day", "building": "groundskeeper", "visitor_allowed": false,
