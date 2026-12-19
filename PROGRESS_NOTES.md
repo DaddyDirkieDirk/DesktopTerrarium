@@ -25,6 +25,8 @@ Save version: 19.
 - `scripts/autoload/restaurant.gd` (pantry per resource, keeper fetches from the store, meals of 1-3 components, price = sum + `meal_extra` per extra component, open only while keeper awake and food in stock) and `scripts/autoload/seats.gd` (any placeable can have `seats`; chairs are their own y-sorted sprites; `Shop.dine`). Event driven, no polling. Saved under `restaurant` in the save. Check: `tools/check_restaurant.tscn` (0 failures).
 - Chair art `art/props/spr_chair.png` is a placeholder.
 
+**NEXT SESSION (user asked 2026-12-19): run the performance benchmark first** (`tools/benchmark.tscn`, editor CLOSED, across the recent commits, to settle the 4.4 -> 7-10 ms process time and node count), then start milestones + upgrade effects.
+
 ## Direction (user answers, 2026-12-19) - READ BEFORE PLANNING
 The island is a STICKER on the desktop: it must NOT grow much. Idle performance is the top priority; every feature event driven, with a reduce-motion version.
 - **Island expansion:** at most a tiny, bounded step; probably not. Do not propose big grids.
