@@ -10,6 +10,7 @@ var _terrarium: Terrarium
 var _mat := ShaderMaterial.new()
 var _tween: Tween
 var _dirty := true
+var _mesh: ArrayMesh
 var _objects: Objects
 var _objects_mat: ShaderMaterial
 var _mask_origin := Vector2.ZERO
@@ -86,11 +87,25 @@ func set_weather(cfg: Dictionary, instant: bool) -> void:
 func _draw() -> void:
 	_dirty = false
 	var polys: Array[PackedVector2Array] = []
+	# All land cells go into ONE mesh (triangle fans): one draw call instead of one per cell.
+	var verts := PackedVector2Array()
+	var idx := PackedInt32Array()
 	for c in _terrarium.map.land_cells:
 		var poly := _terrarium.map.cell_polygon(c)
 		if poly.size() >= 3:
-			draw_colored_polygon(poly, Color.WHITE)
+			var base := verts.size()
+			verts.append_array(poly)
+			for i in range(1, poly.size() - 1):
+				idx.append_array(PackedInt32Array([base, base + i, base + i + 1]))
 			polys.append(poly)
+	if not verts.is_empty():
+		var arrays := []
+		arrays.resize(Mesh.ARRAY_MAX)
+		arrays[Mesh.ARRAY_VERTEX] = verts
+		arrays[Mesh.ARRAY_INDEX] = idx
+		_mesh = ArrayMesh.new()  # kept in a member: the canvas item draws it after this function returns
+		_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		draw_mesh(_mesh, null)
 	_build_land_mask(polys)
 	_objects.queue_redraw()
 
