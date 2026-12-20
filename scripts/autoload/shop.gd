@@ -137,6 +137,7 @@ func _serve_meal(p: Person, seat: Dictionary) -> void:
 	Economy.units_sold += picks.size()
 	terrarium.spawn_fx("coin", terrarium.map.anchor(seat["cell"]) + Vector2(0, -18), {"text": "+%d" % paid})
 	Home.set_flag("first_sale")
+	Chronicle.note("meal")
 	sale.emit(picks.size(), paid)
 
 

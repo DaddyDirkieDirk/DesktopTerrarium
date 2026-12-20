@@ -280,6 +280,7 @@ func accept_candidate(replace: Person = null) -> bool:
 	candidate_record = {}
 	visitors.erase(v)  # from now on the Residents registry looks after them
 	Residents.adopt(v)
+	Chronicle.note("resident_arrived", 1, {"name": v.display_name})
 	terrarium.toast.emit("%s the %s moved in!" % [v.display_name, v.kind_label().to_lower()])
 	changed.emit()
 	return true

@@ -1,0 +1,20 @@
+{
+	"_readme": "GOALS (milestones), run by scripts/autoload/chronicle.gd. The book shows the first `open_slots` goals that are not done yet (in file order, and only once every goal in `after` is done); only those can be completed, so a goal that is already satisfied when it opens completes at once. Per goal: id, name, desc (one short line), when (WHAT to reach, one of: {counter, total} = a lifetime count of a Chronicle event (sale = units sold, meal = meals served, earned = coins earned); {counter, day} = that count reached within ONE day; {stat, min} = a live value (residents, appeal, stalls_stocked = market stalls with something on the shelf); {streak, days} = that many days in a row with at least one of that counter), reward (any of: decoration = a placeable id that goes to the workshop inventory, money = coins, title = a title shown in the book), after (optional list of goal ids). Everything the player sees is text in this file.",
+	"open_slots": 3,
+	"goals": [
+		{"id": "first_sale", "name": "First customer", "desc": "Sell something at a stall.", "when": {"counter": "sale", "total": 1}, "reward": {"money": 10}},
+		{"id": "sales_25", "name": "Open for business", "desc": "Sell 25 items.", "when": {"counter": "sale", "total": 25}, "reward": {"decoration": "potted_plant"}},
+		{"id": "stalls_3", "name": "Full shelves", "desc": "Have all three stalls stocked at once.", "when": {"stat": "stalls_stocked", "min": 3}, "reward": {"title": "Shopkeeper"}},
+		{"id": "meal_1", "name": "Table for one", "desc": "Serve a first meal.", "when": {"counter": "meal", "total": 1}, "reward": {"money": 20}},
+		{"id": "residents_4", "name": "Good neighbours", "desc": "Have 4 residents.", "when": {"stat": "residents", "min": 4}, "reward": {"decoration": "signpost"}},
+		{"id": "meals_25", "name": "Regulars", "desc": "Serve 25 meals.", "when": {"counter": "meal", "total": 25}, "after": ["meal_1"], "reward": {"decoration": "bench"}},
+		{"id": "earn_500", "name": "A good day", "desc": "Earn 500 coins in one day.", "when": {"counter": "earned", "day": 500}, "reward": {"title": "Merchant"}},
+		{"id": "appeal_10", "name": "Pretty as a picture", "desc": "Reach island appeal 10.", "when": {"stat": "appeal", "min": 10}, "reward": {"decoration": "lantern"}},
+		{"id": "streak_7", "name": "Always open", "desc": "Sell something 7 days in a row.", "when": {"streak": "sale", "days": 7}, "reward": {"title": "Reliable"}},
+		{"id": "sales_100", "name": "Busy island", "desc": "Sell 100 items.", "when": {"counter": "sale", "total": 100}, "after": ["sales_25"], "reward": {"decoration": "stone_cairn"}},
+		{"id": "meals_100", "name": "House special", "desc": "Serve 100 meals.", "when": {"counter": "meal", "total": 100}, "after": ["meals_25"], "reward": {"title": "Cook"}},
+		{"id": "earn_2000", "name": "A great day", "desc": "Earn 2000 coins in one day.", "when": {"counter": "earned", "day": 2000}, "after": ["earn_500"], "reward": {"money": 200}},
+		{"id": "appeal_20", "name": "The talk of the bay", "desc": "Reach island appeal 20.", "when": {"stat": "appeal", "min": 20}, "after": ["appeal_10"], "reward": {"title": "Landmark"}},
+		{"id": "meals_500", "name": "Famous kitchen", "desc": "Serve 500 meals.", "when": {"counter": "meal", "total": 500}, "after": ["meals_100"], "reward": {"title": "Chef"}}
+	]
+}

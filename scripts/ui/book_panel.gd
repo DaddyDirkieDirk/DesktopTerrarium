@@ -228,7 +228,7 @@ func turn(dir: int) -> void:
 
 
 func _connect_signals(on: bool) -> void:
-	for sig: Signal in [Home.changed, Economy.changed, Residents.changed, Visits.changed, Kiosk.changed, Restaurant.changed, Worksites.changed, Workshop.changed]:
+	for sig: Signal in [Home.changed, Economy.changed, Residents.changed, Visits.changed, Kiosk.changed, Restaurant.changed, Worksites.changed, Workshop.changed, Chronicle.changed]:
 		if on and not sig.is_connected(_soon):
 			sig.connect(_soon)
 		elif not on and sig.is_connected(_soon):
@@ -282,6 +282,10 @@ func _rebuild() -> void:
 			_page_ground()
 		"restaurant":
 			_page_restaurant()
+		"goals":
+			_page_goals()
+		"log":
+			_page_log()
 	_restore_scroll.call_deferred(keep)
 	_apply_pulse()
 	# While the main building is under construction the progress bar needs a slow tick (the one timer, only while open).
@@ -488,6 +492,42 @@ const GRID_COLUMNS := 4  ## 4 x 2 slots hold the largest resident count (Tuning.
 static func res_tex(name: String) -> Texture2D:
 	var path := RES_DIR + name + ".png"
 	return load(path) as Texture2D if ResourceLoader.exists(path) else null
+
+
+## The Goals page: the open goals with a progress bar and the reward, then the titles earned so far.
+func _page_goals() -> void:
+	var open := Chronicle.open_goals()
+	if open.is_empty():
+		_text("Every goal is done. Well played!", true)
+	for gl in open:
+		var p := Chronicle.progress(gl)
+		var cur := mini(int(p[0]), int(p[1]))
+		_text(str(gl.get("name", "")))
+		_text(str(gl.get("desc", "")), true)
+		var bar := ProgressBar.new()
+		bar.min_value = 0
+		bar.max_value = maxi(1, int(p[1]))
+		bar.value = cur
+		bar.show_percentage = false
+		bar.custom_minimum_size = Vector2(_cw, 6)
+		_body.add_child(bar)
+		_text("%d / %d   Reward: %s" % [cur, int(p[1]), Chronicle.reward_text(gl)], true)
+		_gap(4)
+	_text("Done: %d of %d" % [Chronicle.done.size(), Chronicle.goals.size()], true)
+	if not Chronicle.titles.is_empty():
+		_text("Titles: %s" % ", ".join(PackedStringArray(Chronicle.titles)), false, BookTheme.GOOD)
+
+
+## The Logbook page: the last days, newest first, one short line per thing worth noting.
+func _page_log() -> void:
+	var days := Chronicle.log_days()
+	if days.is_empty():
+		_text("Nothing written yet. Today's story starts here.", true)
+	for d in days:
+		_text("Day %d" % int(d["day"]), false, BookTheme.INK_SOFT)
+		for line in d["lines"]:
+			_text("- " + str(line))
+		_gap(4)
 
 
 ## The Residents page: a grid of portraits (a free place is a silhouette, a waiting arrival has its own frame); a click opens the detail card in the same panel.

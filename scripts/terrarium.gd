@@ -604,6 +604,7 @@ func new_island(seed_value: int) -> void:
 	IslandGenerator.generate(seed_value, self)
 	Visits.reset_all()
 	Residents.reset_all()
+	Chronicle.reset()
 	Residents.spawn_starter()
 	queue_redraw()
 

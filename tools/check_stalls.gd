@@ -72,6 +72,7 @@ func _ready() -> void:
 	_expect(await _until(func() -> bool: return prod.state() == "open"), "the produce stall opens")
 
 	# --- a visitor goes to the stall of what they want, and pays that price
+	Chronicle.goals.clear()  # a goal's reward would add coins to what the visitor pays
 	var money0 := Economy.money
 	Shop.debug_always_buy = true
 	Shop.debug_want = "produce"

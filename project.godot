@@ -39,6 +39,7 @@ Seasons="*res://scripts/autoload/seasons.gd"
 Wind="*res://scripts/autoload/wind.gd"
 Worksites="*res://scripts/autoload/worksites.gd"
 Animals="*res://scripts/autoload/animals.gd"
+Chronicle="*res://scripts/autoload/chronicle.gd"
 
 [display]
 

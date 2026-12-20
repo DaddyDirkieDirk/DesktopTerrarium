@@ -1,11 +1,11 @@
 {
-	"_readme": "THE BOOK: the one small panel the player opens by clicking a building (or a waiting candidate). Everything about its look and content that is data lives here. panel: size in GAME pixels (it is magnified by the window scale like the island, so it fits at every scale: the window is always 400x336 game pixels). font_size: game pixels. money: the money display (a coin icon plus the number) is ONE small component; 'slot' says where it sits (header_right is the book header, next to the title; footer_left is the left end of the page bar) and 'icon' is the png in res://art/ui. This is a placeholder position: change 'slot' to move it, no code. chapters: one bookmark per BUILT building, in build order; pages: at most three, each id has a builder in scripts/ui/book_panel.gd. build_list: the building list on the Home page (cost 0 = free; 'enabled' false until the building can be placed).",
+	"_readme": "THE BOOK: the one small panel the player opens by clicking a building (or a waiting candidate). Everything about its look and content that is data lives here. panel: size in GAME pixels (it is magnified by the window scale like the island, so it fits at every scale: the window is always 400x336 game pixels). font_size: game pixels. money: the money display (a coin icon plus the number) is ONE small component; 'slot' says where it sits (header_right is the book header, next to the title; footer_left is the left end of the page bar) and 'icon' is the png in res://art/ui. This is a placeholder position: change 'slot' to move it, no code. chapters: one bookmark per BUILT building, in build order; pages: a few (the main building has four), each id has a builder in scripts/ui/book_panel.gd. build_list: the building list on the Home page (cost 0 = free; 'enabled' false until the building can be placed).",
 	"panel": [248, 200],
 	"font_size": 12,
 	"money": {"slot": "header_right", "icon": "coin", "color": [0.24, 0.17, 0.1]},
 	"chapters": {
 		"main": {"name": "Main building", "icon": "book_icon_main",
-			"pages": [{"id": "home", "name": "Home"}, {"id": "residents", "name": "Residents"}]},
+			"pages": [{"id": "home", "name": "Home"}, {"id": "residents", "name": "Residents"}, {"id": "goals", "name": "Goals"}, {"id": "log", "name": "Logbook"}]},
 		"market_stall": {"name": "Fish stall", "icon": "book_icon_market_stall", "pages": [{"id": "stall", "name": "Stall"}]},
 		"market_stall_produce": {"name": "Produce stall", "icon": "book_icon_market_stall", "pages": [{"id": "stall", "name": "Stall"}]},
 		"market_stall_goods": {"name": "Goods stall", "icon": "book_icon_market_stall", "pages": [{"id": "stall", "name": "Stall"}]},

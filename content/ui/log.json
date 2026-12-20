@@ -1,0 +1,34 @@
+{
+	"_readme": "THE LOGBOOK, run by scripts/autoload/chronicle.gd (the same event stream that drives the goals). Every game event calls Chronicle.note(event, n, ctx); each entry below whose `event` matches may write ONE line to the day's page. Per entry: event (meal, day_end, resident_arrived, home_upgrade, goal_done, weather, discovered), text (a LIST of variants, one is picked at random; placeholders {name} {n} {money} {goal} {weather} {species} {stage} come from the event), max_per_day (default 1: how many lines this entry may write a day, so 40 sales do not fill the page), when (optional: every key must equal the event's value, e.g. {\"weather\": \"rain\"}), weight (default 1: entries for the same event compete by weight). The book keeps the last `keep_days` days and at most `max_per_day` lines each (the oldest line goes first, except goal lines, which stay).",
+	"keep_days": 7,
+	"max_per_day": 6,
+	"entries": [
+		{"event": "meal", "max_per_day": 1, "text": [
+			"The first meal of the day went out of the kitchen.",
+			"Somebody sat down for a meal and left happy.",
+			"A plate was cleaned to the last crumb."]},
+		{"event": "day_end", "text": [
+			"A busy day: {n} items sold for {money} coins.",
+			"The stalls took {money} coins today, {n} items in all.",
+			"At closing time the till held {money} more coins."]},
+		{"event": "resident_arrived", "text": [
+			"{name} unpacked a bag and moved in.",
+			"{name} is the newest face on the island.",
+			"A new neighbour: {name} has settled in."]},
+		{"event": "home_upgrade", "text": [
+			"The main building is now a {stage}.",
+			"Hammering stopped: the {stage} is finished."]},
+		{"event": "goal_done", "max_per_day": 3, "text": [
+			"Goal reached: {goal}.",
+			"Ticked off the list: {goal}."]},
+		{"event": "weather", "when": {"weather": "rain"}, "text": [
+			"Rain on the leaves all morning.",
+			"A soft rain began to fall."]},
+		{"event": "weather", "when": {"weather": "snow"}, "text": [
+			"The first flakes of snow came down.",
+			"Everything went quiet under the snow."]},
+		{"event": "discovered", "max_per_day": 2, "text": [
+			"A {species} was spotted for the first time.",
+			"Someone saw a {species} today. A new one for the book."]}
+	]
+}

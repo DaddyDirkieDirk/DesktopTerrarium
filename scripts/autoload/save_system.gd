@@ -1,6 +1,7 @@
 extends Node
 ## One JSON save file holding the island, time, residents, building and economy.
 ##
+## `chronicle` (goals, counters, logbook) was added without a version bump: it is optional, a save without it loads fine.
 ## Format version history (Tuning.SAVE_VERSION). Older saves are NOT converted: loading one shows a message
 ## and starts a fresh game (the file is replaced by the next save).
 ##  17  `workshop.inventory` {decoration id: count}: decorations taken down with Remove mode (or bought and not yet placed) wait there.
@@ -60,6 +61,7 @@ func save_game() -> bool:
 		"workshop": Workshop.get_state(),
 		"groundskeeper": Groundskeeper.get_state(),
 		"restaurant": Restaurant.get_state(),
+		"chronicle": Chronicle.get_state(),
 		"hints_seen": Settings.hints_seen.duplicate(),
 		"terrarium": terrarium.get_state(),
 		"window_pos": [get_window().position.x, get_window().position.y],
@@ -118,6 +120,7 @@ func load_game() -> bool:
 	Workshop.after_load()
 	Groundskeeper.set_state(parsed.get("groundskeeper", {}))
 	Restaurant.set_state(parsed.get("restaurant", {}))
+	Chronicle.set_state(parsed.get("chronicle", {}))  # optional key: older saves start with empty counters
 	Groundskeeper.after_load()
 	Restaurant.after_load()
 	Settings.hints_seen = Array(parsed.get("hints_seen", []))
