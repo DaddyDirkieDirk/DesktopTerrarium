@@ -33,6 +33,14 @@ func _ready() -> void:
 	_expect(po.region_rect == Rect2(0, 0, 128, 128) and po.offset == Vector2(-32, -112), "default frame 0 drawn from the anchor")
 	_expect(po.level == 0 and po.frame_rect(5) == Rect2(128, 128, 128, 128) and po.frame_rect(2) == Rect2(256, 0, 128, 128), "frame rectangles on the 4-column sheet")
 
+	# The shipped levels have ONE look each (no choice window). Skins are for later, so the window and the saved look must keep working:
+	# a second look is added here, as a skin would add it.
+	var levels: Array = (e["upgrades"] as Dictionary)["levels"]
+	for lv in levels:
+		_expect((lv["looks"] as Array).size() == 1, "%s has one look in the data" % lv["name"])
+	(levels[0]["looks"] as Array).append({"id": "b", "name": "Test skin", "frame": 5})
+	(levels[1]["looks"] as Array).append({"id": "b", "name": "Test skin", "frame": 6})
+
 	Economy.add_money(-Economy.money)
 	book.open("workshop")
 	await get_tree().process_frame

@@ -474,6 +474,8 @@ const SEASON_CHECK_SECONDS := 3600.0
 ## Cosmetic cloud shadows (scripts/cloud_shadow.gd): noise scrolling over the land at all times. How much cloud and how dark
 ## depends on the weather ("clouds" in content/world/seasons.json). Z is below speech bubbles (20); scale = pixels per noise tile;
 ## bands = soft edge in this many steps (0 = smooth).
+## Paint mode (scripts/ground_paint.gd): how visible buildings and objects stay (0 = invisible) so the tiles behind them show.
+const PAINT_FADE_ALPHA := 0.3
 const CLOUD_SHADOW_Z := 10
 const CLOUD_SCALE := 1000.0
 const CLOUD_BANDS := 4

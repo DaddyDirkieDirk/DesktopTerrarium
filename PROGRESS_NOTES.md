@@ -2,7 +2,7 @@
 
 Project: desktop terrarium, Godot 4.7.2, GDScript, GL Compatibility, transparent always-on-top 400x336 window, 16 px isometric grid, sky island (cliff edges, no water), low idle CPU, reduce-motion setting.
 Working rule: finish a phase, report what to test + performance, WAIT for the user's confirmation, only then commit and continue. Ask before any big restructure.
-Commit trailer: `Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>`
+Commit trailer: `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`
 Tests never touch the real save: use `SaveSystem.path = "user://check_xxx_save.json"` and `Settings.persist = false`.
 
 ## Original 10 phases: all committed (last: `ab30e02`, performance report). Save format changes reset the save (no migration code).
@@ -29,6 +29,8 @@ Save version: 19.
 
 **Goals + logbook (2026-12-20, done):** ONE event stream, `scripts/autoload/chronicle.gd` (autoload `Chronicle`, last in the list). Game code calls `Chronicle.note(event, n, ctx)` (hooked today: `sale` and `earned` from `Shop.sale`, `meal` in `Shop._serve_meal`, `resident_arrived` in `Visits.accept_candidate`, `home_upgrade`, `discovered`, `weather`; day rollover is lazy and on the midnight event). It keeps lifetime / today / best-day / streak counters, completes goals and writes log lines. Data: `content/world/goals.json` (conditions: counter total, counter in one day, live stat, streak; rewards: decoration into the workshop inventory, money, title; `after` ordering; 3 open at a time) and `content/ui/log.json` (entries with text variants, `when` filters, per-entry daily caps; keeps 7 days). To log or count a NEW thing: add one `Chronicle.note` call and, for log lines, an entry in log.json. Book: main chapter pages `goals` and `log`. Save: optional `chronicle` key, no version bump (old saves load with empty counters). Check: `tools/check_chronicle.tscn`. `check_stalls` clears `Chronicle.goals` because a goal reward adds coins. Idle cost unchanged (benchmark: 200 draw calls, +1 node). The book pages were not looked at on screen yet. Known pre-existing check failures: `check_characters` (sheet count 34), `check_save_migration` (missing script).
 
+**Done 2026-12-22:** one look per upgrade level (choice window dormant, for skins), buildings fade to `PAINT_FADE_ALPHA` in paint mode, new grounds sand / planks / tiles with their own sheets.
+
 **NEXT:** upgrade effects (stall/restaurant perks), then daily log content and events.
 
 ## Direction (user answers, 2026-12-19) - READ BEFORE PLANNING
@@ -40,6 +42,7 @@ The island is a STICKER on the desktop: it must NOT grow much. Idle performance 
 - **Resident likes/moods:** residents CANNOT pick houses or neighbours. Instead a **narrative daily log** (needs many text variants, data-driven in JSON). Mood from job, weather, events.
 - **Events** (birthday, storm, festival, visiting merchant): wanted, brainstorm. Data-driven.
 - **Visitor types with tastes, rare visitors, collection page:** wanted, brainstorm.
+- **Upgrade looks / SKINS (2026-12-20):** every upgrade level has exactly ONE look (the player picks nothing when upgrading). The look-choice window (`UpgradePicker`, `Home.needs_choice`, `looks` per level in home.json and placeables.json, the saved look id) is kept on purpose, dormant: the plan is later optional SKINS the player can swap, like character skins in other games. A skin = another look id for a level (or a `sheet` pointing at another sheet with the same frame order, see the home.json readme). The tests inject a second look to keep the window and the saved look working. The unused B frames are still in the sheets.
 - **Weather / seasons that change rates:** NO, the player has no control over it. Cosmetic-only weather is fine if cheap.
 - **Order of work agreed:** (1) restaurant wrap-up (done) (2) brainstorm and pick from the lists below (3) milestones + upgrade effects (4) daily log and events (5) visitor tastes and collection (6) restaurant menu layer. Benchmark with the editor closed before and after each step; settle the 4.4 -> 7-10 ms question first.
 

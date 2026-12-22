@@ -114,6 +114,11 @@ func _ready() -> void:
 	add_child(paint)
 	paint.changed.connect(func(on: bool) -> void:
 		placement_changed.emit(on)  # like placing: the book steps aside and the whole window takes the mouse
+		_home_hover = false  # paint mode owns the buildings' look (see-through): forget the hover glow, it is worked out again afterwards
+		_stall_hover = null
+		_workshop_hover = false
+		_restaurant_hover = false
+		_stand_hover = false
 		hull_changed()
 		_emit_info())
 	edit = EditMode.new()
@@ -1469,6 +1474,8 @@ func _stand_hit() -> bool:
 ## A soft highlight on the main building while the mouse is over it (and no UI is). Runs on mouse movement only and touches the
 ## building only when the answer changes, so an idle island does nothing.
 func _update_home_hover() -> void:
+	if paint != null and paint.active:  # the buildings are see-through while painting; a hover glow would make them solid again
+		return
 	var on := held == null and home_building != null and home_building.visible \
 		and not _over_ui(get_viewport().get_mouse_position()) and home_building.hit_test(get_local_mouse_position())
 	if on != _home_hover:

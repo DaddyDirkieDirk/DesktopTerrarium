@@ -26,7 +26,7 @@
 			"resident_cap": 4,
 			"build_hours": 0.25,
 			"next": ["cottage"],
-			"looks": [{"id": "a", "name": "Blue walls", "frame": 1}, {"id": "b", "name": "Green walls", "frame": 5}],
+			"looks": [{"id": "a", "name": "Blue walls", "frame": 1}],
 			"layers": [{"id": "body"}]
 		},
 		"cottage": {
@@ -39,7 +39,7 @@
 			"resident_cap": 6,
 			"build_hours": 0.5,
 			"next": ["tower"],
-			"looks": [{"id": "a", "name": "Red roof", "frame": 2}, {"id": "b", "name": "Purple walls", "frame": 6}],
+			"looks": [{"id": "a", "name": "Red roof", "frame": 2}],
 			"layers": [{"id": "body"}]
 		},
 		"tower": {
@@ -52,7 +52,7 @@
 			"resident_cap": 8,
 			"build_hours": 1.0,
 			"next": [],
-			"looks": [{"id": "a", "name": "Red walls", "frame": 3}, {"id": "b", "name": "Blue walls", "frame": 7}],
+			"looks": [{"id": "a", "name": "Red walls", "frame": 3}],
 			"layers": [{"id": "body"}]
 		}
 	}

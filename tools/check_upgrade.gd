@@ -28,8 +28,11 @@ func _ready() -> void:
 	TimeSystem.frozen = true
 
 	_expect(Home.stage == "tent" and Home.options() == ["cabin"], "the tent has exactly one next level")
-	_expect(Home.needs_choice("cabin") and Home.looks_of("cabin").size() == 2, "the cabin has two looks")
-	_expect(not Home.needs_choice("tent"), "the tent has one look")
+	for sid in Home.stages:
+		_expect(Home.looks_of(sid).size() == 1 and not Home.needs_choice(sid), "%s has ONE look in the data (no choice window)" % sid)
+	# Skins are for later: the window and the saved look must keep working, so a second look is added here the way a skin would add it.
+	Home.stages["cabin"]["looks"].append({"id": "b", "name": "Test skin", "frame": 5})
+	_expect(Home.needs_choice("cabin") and Home.looks_of("cabin").size() == 2, "a level with two looks asks for a choice")
 	_expect(Home.look_frame() == 0, "the tent is frame 0")
 	Home.set_flag("first_sale")
 	Home.counts_provider = func() -> Dictionary: return {"weeds": 99, "creatures": 99}
@@ -82,10 +85,11 @@ func _ready() -> void:
 	Home.set_state({"stage": "cabin"})
 	_expect(Home.stage == "cabin" and Home.look_frame() == 1, "old cabin = cabin, look A")
 	Home.set_state({"stage": "lighthouse"})
-	_expect(Home.stage == "cottage" and Home.look_frame() == 6, "old lighthouse = cottage, look B")
+	_expect(Home.stage == "cottage" and Home.look_frame() == 2, "old lighthouse = cottage; its B look is gone from the data, so the first look shows")
 	Home.set_state({"stage": "workshop", "building": "lighthouse"})
 	_expect(Home.stage == "cottage" and Home.building == "cottage" and Home.building_look == "b", "old order for the lighthouse = cottage, look B")
 	Home.debug_reset()
+	Home.stages["cabin"]["looks"].pop_back()  # the test skin is gone again: the data has one look per level
 
 	# One line to the end.
 	var chain := [Home.start_id]
@@ -101,7 +105,7 @@ func _ready() -> void:
 		for l in Home.looks_of(sid):
 			_expect(not frames.has(int(l["frame"])), "frame %d is used once (%s)" % [int(l["frame"]), sid])
 			frames[int(l["frame"])] = true
-	_expect(frames.size() == 7, "seven frames in use (tent + 3 levels x 2)")
+	_expect(frames.size() == 4, "four frames in use (tent + 3 levels, one look each)")
 
 	# The art rectangle follows the sheet: x -32..+40, y -89..+16 (frame 3 is the tallest and widest).
 	var ar := Home.art_rect()

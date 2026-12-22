@@ -53,9 +53,11 @@ func _ready() -> void:
 			tips.append((n as Button).tooltip_text)
 		stack.append_array(n.get_children())
 	_expect(tips.any(func(s: String) -> bool: return s.contains("Miso")), "the resident grid has Miso's slot")
-	book.turn(1)
-	_expect(book.page == 1, "no page past the last")
-	book.turn(-1)
+	for i in 6:
+		book.turn(1)
+	_expect(book.page == 3, "the main chapter has four pages (Home, Residents, Goals, Logbook) and no page past the last")
+	for i in 6:
+		book.turn(-1)
 	await get_tree().process_frame
 	_expect(book._stall_place_btn != null and book._stall_place_btn.text == "Fish stall", "the Home page lists the fish stall")
 	_expect(book._title.text.contains("Home"), "back on Home")

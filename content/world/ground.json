@@ -3,6 +3,9 @@
 	"ground": {
 		"grass": {"name": "Grass", "cost": 1, "weeds": true, "walk": 1.0, "color": [0.36, 0.62, 0.30]},
 		"dirt": {"name": "Dirt path", "cost": 2, "weeds": false, "walk": 0.85, "color": [0.55, 0.42, 0.28], "sheet": "tiles.ground_dirt", "generate": {"patches": [1, 2], "size": [8, 18]}},
+		"sand": {"name": "Sand", "cost": 2, "weeds": false, "walk": 0.95, "color": [0.86, 0.76, 0.52], "sheet": "tiles.ground_sand"},
+		"planks": {"name": "Wooden planks", "cost": 5, "weeds": false, "walk": 0.75, "color": [0.62, 0.45, 0.28], "sheet": "tiles.ground_planks"},
+		"tiles": {"name": "Floor tiles", "cost": 6, "weeds": false, "walk": 0.7, "color": [0.70, 0.62, 0.55], "sheet": "tiles.ground_tiles"},
 		"stone": {"name": "Stone", "cost": 4, "weeds": false, "walk": 0.8, "color": [0.58, 0.58, 0.62]},
 		"pavement": {"name": "Pavement", "cost": 6, "weeds": false, "walk": 0.7, "color": [0.72, 0.70, 0.66]}
 	}

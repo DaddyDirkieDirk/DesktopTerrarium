@@ -44,6 +44,7 @@ func start(id: String) -> void:
 	_down = false
 	_hover = terrarium.pos_to_cell(terrarium.get_local_mouse_position())
 	queue_redraw()
+	_fade_buildings(true)
 	if not was:
 		changed.emit(true)
 	else:
@@ -56,7 +57,18 @@ func stop() -> void:
 	_end_stroke()
 	active = false
 	visible = false
+	_fade_buildings(false)
 	changed.emit(false)
+
+
+## While painting, every building and object is drawn see-through so the tiles behind it can be seen and painted (the tile under the cursor
+## never depended on buildings; they only hid it). Set once on start and once on stop: nothing runs per frame.
+func _fade_buildings(on: bool) -> void:
+	var c := Color(1, 1, 1, Tuning.PAINT_FADE_ALPHA) if on else Color.WHITE
+	for po in terrarium.placed:
+		po.modulate = c
+	if terrarium.home_building != null:
+		terrarium.home_building.modulate = c
 
 
 func handle_input(event: InputEvent) -> void:

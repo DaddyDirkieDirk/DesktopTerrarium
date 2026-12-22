@@ -45,6 +45,9 @@ func _ready() -> void:
 	_expect(Groundskeeper.keeper != null and Groundskeeper.exists(), "the stand has its keeper")
 	t.paint.start("dirt")
 	_expect(t.paint.active, "paint mode starts")
+	t._update_home_hover()  # the island's tick does this: it must not undo the fade
+	t._emit_info()
+	_expect(is_equal_approx(t.stand().modulate.a, Tuning.PAINT_FADE_ALPHA) and t.home_building.modulate.a < 1.0, "buildings fade while painting")
 	t.paint._down = true
 	for c in cells:
 		t.paint._paint(c)
@@ -52,6 +55,7 @@ func _ready() -> void:
 	_expect(t.map.ground_id(cells[0]) == "", "the ground does not change until the keeper lays it")
 	t.paint.stop()
 	_expect(not t.paint.active, "Esc / right-click ends the mode")
+	_expect(t.stand().modulate == Color.WHITE and t.home_building.modulate == Color.WHITE, "buildings are solid again afterwards")
 	# Changing an order over refunds the old price; grass on a grass tile takes the order back.
 	t.paint.start("grass")
 	t.paint._down = true
