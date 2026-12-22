@@ -401,7 +401,9 @@ func _page_home() -> void:
 	var cur := Home.current()
 	_text(str(cur.get("name", "Home")))
 	_text(str(cur.get("description", "")), true)
-	_text("Houses %d (you have %d). Carry +%d each." % [Residents.resident_cap(), Residents.resident_count(), Home.carry_bonus()], true)
+	_icon_row([[null, "Lives here %d/%d" % [Residents.main_building_count(), Home.resident_cap()], "Residents who live in the main building / its places"],
+		[null, "Island %d/%d" % [Residents.resident_count(), Residents.resident_cap()], "All residents / all places (the main building and the other buildings; keepers not counted)"]], true)
+	_text("Carry +%d each." % Home.carry_bonus(), true)
 	var stock_items: Array = []
 	for r in Content.resource_order:
 		stock_items.append([Content.resource_icon(r), "%d/%d" % [Economy.stock_of(r), Economy.capacity()], "%s in the store (it holds %d of each)" % [Content.resource_name(r), Economy.capacity()]])
@@ -486,7 +488,7 @@ func _open_picker(id: String) -> void:
 
 const RES_DIR := "res://art/ui/residents/"
 const SLOT := 36  ## a resident's slot in the grid, game px: the 32x32 portrait (16x16 idle frame at zoom 2) inside a 2 px frame
-const GRID_COLUMNS := 4  ## 4 x 2 slots hold the largest resident count (Tuning.MAX_RESIDENTS = 8): 150 x 74 px of the 232 x ~170 page
+const GRID_COLUMNS := 5  ## 5 x 2 slots hold the largest resident count (Tuning.MAX_RESIDENTS = 10): 188 x 74 px of the 232 x ~170 page
 
 
 static func res_tex(name: String) -> Texture2D:
@@ -655,6 +657,9 @@ func _detail_card(p: Person, waiting: bool) -> void:
 		tr.tooltip_text = str(Residents.activity(str(aid)).get("name", aid))
 		tr.mouse_filter = Control.MOUSE_FILTER_STOP
 		fav.add_child(tr)
+	if not waiting:
+		var home := Residents.house_for(p)
+		_text("Lives in the %s." % (str(Content.placeables[home.def_id].get("name", home.def_id)).to_lower() if home != null else "main building"), true)
 	_text(str(Residents.archetype(p.archetype).get("description", "")), true)
 	if waiting:
 		_arrival_actions(p)
@@ -896,6 +901,7 @@ func _page_stall() -> void:
 	_icon_row([[Content.resource_icon(res), "Store: %d" % Economy.stock_of(res), "In the store"]], true)
 	_icon_row([[Content.coin_icon(), "%d each" % Content.resource_price(res), "Price of one"]])
 	_icon_row([[Content.coin_icon(), "Earned today: %d" % s.earned_today_value(), "Coins earned today"]])
+	_residents_row(s.po)
 	_gap(3)
 	_placed_upgrade(s.po)
 	_text(str(Residents.archetype(arch).get("description", "")), true)
@@ -923,6 +929,7 @@ func _page_ground() -> void:
 	status.text = Groundskeeper.state_text()
 	status.add_theme_color_override("font_color", BookTheme.INK_SOFT)
 	col.add_child(status)
+	_residents_row(terrarium.stand())
 	_gap(3)
 	if Groundskeeper.has_orders():
 		_text("%d tile(s) waiting to be laid." % Groundskeeper.orders.size(), true)
@@ -1003,6 +1010,9 @@ func _page_restaurant() -> void:
 		_icon_row(items)
 	_gap(3)
 	_icon_row([[Content.coin_icon(), "Earned today: %d" % Restaurant.earned_today_value(), "Coins earned today"]])
+	_residents_row(Restaurant.po)
+	_gap(3)
+	_placed_upgrade(Restaurant.po)
 	_text(str(Residents.archetype(arch).get("description", "")), true)
 
 
@@ -1069,6 +1079,7 @@ func _page_workshop() -> void:
 	var st := _tiny(Workshop.state_text())
 	st.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	top.add_child(st)
+	_residents_row(Workshop.building)
 	_gap(2)
 	_workshop_upgrade()
 	_decoration_grid()
@@ -1087,6 +1098,9 @@ func _placed_upgrade(po: PlacedObject) -> void:
 	if nx.is_empty():
 		return
 	_text("Next: %s" % str(nx["name"]))
+	var gains := upgrade_gains(po)
+	if gains != "":
+		_text(gains, true, BookTheme.GOOD)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 4)
 	_body.add_child(row)
@@ -1095,6 +1109,55 @@ func _placed_upgrade(po: PlacedObject) -> void:
 	_upgrade_btn = _button("Upgrade", func() -> void: _on_upgrade_placed(po), row, not afford, "" if afford else "Not enough money")
 	_price(row, cost)
 	_gap(2)
+
+
+## What the next level of a placed building gives, as one line ("" at the top): more places to live, a bigger shelf, a faster keeper.
+static func upgrade_gains(po: PlacedObject) -> String:
+	var nx := po.next_upgrade()
+	if nx.is_empty():
+		return ""
+	var parts: PackedStringArray = []
+	var spots := int(po.stat("spots", 0))
+	if nx.has("spots") and int(nx["spots"]) > spots:
+		parts.append("+%d place%s to live" % [int(nx["spots"]) - spots, "" if int(nx["spots"]) - spots == 1 else "s"])
+	var d: Dictionary = Content.placeables.get(po.def_id, {})
+	var new_seats := 0
+	for s in d.get("seats", []):
+		if int((s as Dictionary).get("level", 0)) == po.level + 1:
+			new_seats += 1
+	if new_seats > 0:
+		parts.append("+%d seat%s" % [new_seats, "" if new_seats == 1 else "s"])
+	if nx.has("stock_cap") and int(nx["stock_cap"]) != int(po.stat("stock_cap", 0)):
+		parts.append("%s %d" % ["pantry" if str(d.get("kind", "")) == "restaurant" else "shelf", int(nx["stock_cap"])])
+	if d.has("staff") and bool(d.get("faster_keeper", true)):
+		parts.append("works %d%% faster" % roundi(Tuning.KEEPER_SPEED_PER_LEVEL * 100.0))
+	var line := ", ".join(parts)
+	return line.left(1).to_upper() + line.substr(1)
+
+
+## "Residents 1/2" and a small portrait of each, keeper first: who lives in this building (see Residents.occupants).
+func _residents_row(po: PlacedObject) -> void:
+	if po == null or terrarium == null:
+		return
+	var spots := terrarium.building_spots(po)
+	if spots <= 0:
+		return
+	var who := Residents.occupants(po)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 2)
+	_body.add_child(row)
+	var t := _tiny("Residents %d/%d" % [who.size(), spots])
+	t.tooltip_text = "Who lives here, the keeper included / places. %s" % (
+		"They sleep here." if str(Content.placeables.get(po.def_id, {}).get("sleeps", "home")) == "here" else "They sleep in the main building.")
+	t.mouse_filter = Control.MOUSE_FILTER_STOP
+	t.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(t)
+	for q in who:
+		var por := CharacterPortrait.new(1)
+		por.show_person(q.archetype)
+		por.tooltip_text = q.display_name
+		por.mouse_filter = Control.MOUSE_FILTER_STOP
+		row.add_child(por)
 
 
 func _on_upgrade_placed(po: PlacedObject) -> void:
@@ -1124,6 +1187,7 @@ func _on_upgrade_placed(po: PlacedObject) -> void:
 func _buy_placed_upgrade(po: PlacedObject, look_id: String, cost: int) -> void:
 	if Economy.spend(cost):
 		po.apply_upgrade(look_id)
+		Seats.register(po)  # chairs that come with the new level
 		if terrarium != null:
 			terrarium.objects_changed.emit()
 		var st := Kiosk.stall_of(po)

@@ -932,7 +932,7 @@ func _go_build(job: Dictionary) -> void:
 		_anim_slot = "work"
 		queue_redraw()
 		_after_wait = _build_done.bind(job)
-		_begin_wait(Tuning.BUILD_SECONDS))
+		_begin_wait(Workshop.building.work_seconds(Tuning.BUILD_SECONDS) if Workshop.exists() else Tuning.BUILD_SECONDS))
 
 
 func _build_done(job: Dictionary) -> void:
@@ -1097,7 +1097,7 @@ func _go_lay() -> void:
 				_play_hop(1, _go_lay)
 			else:
 				_go_lay()
-		_begin_wait(Tuning.GROUND_SECONDS))
+		_begin_wait(Groundskeeper.building.work_seconds(Tuning.GROUND_SECONDS) if Groundskeeper.exists() else Tuning.GROUND_SECONDS))
 
 
 func _lay_finished() -> void:

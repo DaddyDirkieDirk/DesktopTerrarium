@@ -107,12 +107,18 @@ func _ready() -> void:
 			frames[int(l["frame"])] = true
 	_expect(frames.size() == 4, "four frames in use (tent + 3 levels, one look each)")
 
-	# The art rectangle follows the sheet: x -32..+40, y -89..+16 (frame 3 is the tallest and widest).
+	# The art rectangle follows the sheet's opaque pixels: its bottom is the building's feet (16 px below the pivot) and it covers the pivot.
+	# Exact sizes are not checked, so redrawn art does not break this; every level's frame must have art though.
 	var ar := Home.art_rect()
-	if Art.sheet(Home.sheet_id) != null:
-		_expect(is_equal_approx(ar.position.x, -32.0) and is_equal_approx(ar.end.x, 40.0), "art rect x spans -32..40 (%s)" % ar)
-		_expect(is_equal_approx(ar.position.y, -89.0) and is_equal_approx(ar.end.y, 16.0), "art rect y spans -89..16 (%s)" % ar)
-		_expect(is_equal_approx(Art.sheet(Home.sheet_id).pivot.y, 112.0) and is_equal_approx(Art.sheet(Home.sheet_id).pivot.x, 32.0), "the pivot is (32, 112)")
+	var sh: Variant = Art.sheet(Home.sheet_id)
+	if sh != null:
+		_expect(is_equal_approx(ar.end.y, 16.0), "the art reaches the feet, 16 px below the pivot (%s)" % ar)
+		_expect(ar.position.x < 0.0 and ar.end.x > 0.0 and ar.position.y < 0.0, "the art covers the pivot (%s)" % ar)
+		_expect(is_equal_approx(sh.pivot.y, 112.0) and is_equal_approx(sh.pivot.x, 48.0), "the pivot is (48, 112)")
+		for sid in Home.stages:
+			for l in Home.looks_of(sid):
+				var used: Rect2i = sh.image.get_region(Rect2i(sh.region(int(l["frame"])))).get_used_rect()
+				_expect(used.size != Vector2i.ZERO, "%s: frame %d of the sheet has art" % [sid, int(l["frame"])])
 	else:
 		print("(the main building sheet is not loaded: art checks skipped)")
 	print("check_upgrade: %d failures" % _bad)

@@ -21,7 +21,7 @@ Tests never touch the real save: use `SaveSystem.path = "user://check_xxx_save.j
 Save version: 19.
 
 ## Restaurant (2026-12-19, committed)
-- Placeable `restaurant` (kind `restaurant`, unique, 4x4, mirrorable, `layout` string rows with X = solid, `seats` list, `stock_cap` 8, `staff` francis, `meal_extra` 1). Art `art/buildings/spr_diner.png` (512x256 sheet, the building is drawn at x 40-87, y 83-127, so the rect is [32, 64, 64, 64], canvas 64x64, anchor [32, 56]). No upgrade frames yet. Old `spr_restaurant.png` is unused (delete when sure).
+- Placeable `restaurant` (kind `restaurant`, unique, 4x4, mirrorable, `layout` string rows with X = solid, `seats` list, `stock_cap` 8, `staff` francis, `meal_extra` 1). Art `art/buildings/spr_diner.png` (512x256 sheet, 128x128 frames: stage I frame 0, II frame 1, III frame 2; canvas 128x128, anchor [64, 120]). **Upgrades (2026-12-22):** I = 2 chairs on the south-east side; II (150) = second window + the 2 south-west chairs (`level: 1` on the seat entries; `Seats.register` is idempotent and is called again after an upgrade and after loading the level); III (300) = pantry 16. `faster_keeper: false`: Francis does not speed up. Old `spr_restaurant.png` is unused (delete when sure).
 - `scripts/autoload/restaurant.gd` (pantry per resource, keeper fetches from the store, meals of 1-3 components, price = sum + `meal_extra` per extra component, open only while keeper awake and food in stock) and `scripts/autoload/seats.gd` (any placeable can have `seats`; chairs are their own y-sorted sprites; `Shop.dine`). Event driven, no polling. Saved under `restaurant` in the save. Check: `tools/check_restaurant.tscn` (0 failures).
 - Chair art `art/props/spr_chair.png` is a placeholder.
 
@@ -31,7 +31,17 @@ Save version: 19.
 
 **Done 2026-12-22:** one look per upgrade level (choice window dormant, for skins), buildings fade to `PAINT_FADE_ALPHA` in paint mode, new grounds sand / planks / tiles with their own sheets.
 
-**NEXT:** upgrade effects (stall/restaurant perks), then daily log content and events.
+**Building residents + upgrade effects (2026-12-22, committed at the user's request before a full in-game test):**
+- Placeables have `spots` (people living there, keeper included), `sleeps` (here = keeper and residents go to bed at its door access, else its stand tile; home = main building, no place used) and `prefers_jobs`. Upgrade levels may override `spots` and `stock_cap`; `PlacedObject.stat(key, default)` reads the value at the current level.
+- Numbers: workshop 1/2/3 (sleeps here, lamplighting/sweeping/beekeeping), stand 1/1/2 (here, gardening/farming/mushrooms), restaurant 2 (here, cooking/fishing/eggs), stalls 1 (home). Stall shelf 12/18/24; stalls got a level III (cost 200) that reuses frame 1 as a PLACEHOLDER picture.
+- Island cap = Home stage cap + every building's places beyond its keeper (`Terrarium.resident_places`), at most `Tuning.MAX_RESIDENTS` = 10 (was 8). The residents grid is 5 columns now.
+- `Residents.home_assignments()`: job match first, then move-in order, buildings by id; Miso and keepers never assigned; the rest live in the main building. `house_for`, `occupants(po)`, `main_building_count()`. The main building's windows count only its own sleepers.
+- Keepers work `Tuning.KEEPER_SPEED_PER_LEVEL` = 0.15 faster per level (`PlacedObject.work_seconds`): Markus building, Gunther laying tiles, stall serving. The restaurant has no upgrades yet.
+- Book: "Residents n/m" row with portraits on the workshop, stand, restaurant and stall pages; the upgrade row shows what the next level gives; Home shows "Lives here n/m" and "Island n/m"; the resident card says where they live.
+- Check: `tools/check_building_residents.tscn` (0 failures). All other checks pass except the known two and `check_upgrade`'s art-rect lines (the main building sheet was redrawn outside this work). `check_generation` is just slower than 3 minutes.
+- Benchmark (editor open): 201 draw calls, 595 nodes, same as before. Video memory 20 -> 30 MB comes from the changed building PNGs (HEAD code with the new art also gives 30.3).
+
+**NEXT:** daily log content and events (restaurant upgrades with a 5th chair are still an option).
 
 ## Direction (user answers, 2026-12-19) - READ BEFORE PLANNING
 The island is a STICKER on the desktop: it must NOT grow much. Idle performance is the top priority; every feature event driven, with a reduce-motion version.

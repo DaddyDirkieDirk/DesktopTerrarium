@@ -244,7 +244,7 @@ func _try_serve(s: Stall) -> void:
 	if not s.is_open():
 		return
 	s.buying = true
-	p.begin_buying(Tuning.BUY_SECONDS, func() -> void: _complete(s, p))
+	p.begin_buying(s.po.work_seconds(Tuning.BUY_SECONDS), func() -> void: _complete(s, p))  # the keeper serves faster at a higher level
 
 
 ## The sale: units off the shelf, money in, a coin indicator over the stall, and the visitor leaves with a bag.

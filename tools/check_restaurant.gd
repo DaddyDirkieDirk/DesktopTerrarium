@@ -48,13 +48,23 @@ func _ready() -> void:
 				print("FAILED: blocking of offset ", Vector2i(dx, dy), " should be ", want_solid)
 			solid += 1 if t.map.is_blocked(c) else 0
 	_expect(solid == 9, "exactly the 3x3 block blocks walking")
-	_expect(Seats.seats.size() == 4, "four seats")
+	_expect(Seats.seats.size() == 2, "level I: two seats, on the south-east side only")
+	_expect(Restaurant.cap() == 8, "level I: the pantry holds 8 of each")
+	_expect(BookPanel.upgrade_gains(po) == "+2 seats", "the book says what level II gives (%s)" % BookPanel.upgrade_gains(po))
+	po.apply_upgrade("a")
+	Seats.register(po)
+	Seats.register(po)
+	_expect(Seats.seats.size() == 4, "level II: four seats, registering twice adds nothing")
 	var faces := {}
 	for s in Seats.seats:
 		faces[s["cell"] - o] = int(s["face"])
 		_expect(is_instance_valid(s["chair"]), "each chair is its own sprite")
-	_expect(faces.get(Vector2i(3, 0)) == -1 and faces.get(Vector2i(3, 2)) == -1, "east chairs face west")
-	_expect(faces.get(Vector2i(0, 3)) == 1 and faces.get(Vector2i(2, 3)) == 1, "west chairs face east")
+	_expect(faces.get(Vector2i(3, 0)) == -1 and faces.get(Vector2i(3, 2)) == -1, "south-east chairs face west")
+	_expect(faces.get(Vector2i(0, 3)) == 1 and faces.get(Vector2i(2, 3)) == 1, "south-west chairs (level II) face east")
+	_expect(BookPanel.upgrade_gains(po) == "Pantry 16" and is_equal_approx(po.work_speed(), 1.0), "level III gives pantry only, Francis does not speed up")
+	po.apply_upgrade("a")
+	Seats.register(po)
+	_expect(Restaurant.cap() == 16 and Seats.seats.size() == 4 and po.next_upgrade().is_empty(), "level III: pantry 16, still four seats, the top")
 
 	# Mirrored: offsets turn, faces flip.
 	t.remove_placed(po)
@@ -62,6 +72,8 @@ func _ready() -> void:
 	var pm := _place_at(t, "restaurant", 1)
 	_expect(pm != null, "the mirrored restaurant fits")
 	if pm != null:
+		pm.apply_upgrade("a")
+		Seats.register(pm)
 		var mf := {}
 		for s in Seats.seats:
 			mf[s["cell"] - pm.tile] = int(s["face"])
@@ -81,7 +93,9 @@ func _ready() -> void:
 	_expect(Restaurant.is_open(), "the keeper fetched food and opened the restaurant (%s)" % Restaurant.debug_text())
 	_expect(Restaurant.stock_of("fish") + Restaurant.stock_of("produce") + Restaurant.stock_of("goods") > 0, "the pantry holds food")
 	# Clickable, and in the bookmarks with a page showing the pantry and the meal prices.
-	_expect(Restaurant.po.hit_test(Restaurant.po.canvas_rect().get_center()), "the restaurant's picture can be clicked")
+	# 16 px above its feet (the anchor is (64, 120) of the 128x128 canvas) is always the building's wall.
+	_expect(Restaurant.po.hit_test(Restaurant.po.canvas_rect().position + Vector2(64, 104)), "the restaurant's picture can be clicked")
+	_expect(not Restaurant.po.hit_test(Restaurant.po.canvas_rect().position + Vector2(2, 2)), "the empty corner of the canvas is not a hit")
 	var book: BookPanel = main.get_node("HUD")._book
 	_expect(book.chapters().has("restaurant"), "the restaurant has a bookmark")
 	book.open("restaurant")

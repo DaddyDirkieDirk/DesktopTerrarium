@@ -39,9 +39,9 @@ func data() -> Dictionary:
 	return Content.placeables.get(po.def_id, {}) if exists() else {}
 
 
-## Units of EACH food the pantry holds at most.
+## Units of EACH food the pantry holds at most (`stock_cap`, raised by the upgrade levels that name one).
 func cap() -> int:
-	return maxi(1, int(data().get("stock_cap", 8)))
+	return maxi(1, int(po.stat("stock_cap", 8))) if exists() else 8
 
 
 func stock_of(res: String) -> int:

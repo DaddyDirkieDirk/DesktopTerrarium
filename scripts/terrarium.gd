@@ -1158,6 +1158,7 @@ func set_state(d: Dictionary) -> void:
 			var po := restore_placed(str(e["id"]), Vector2i(int(pt[0]), int(pt[1])), int(e.get("o", 0)))
 			if po != null and int(e.get("lv", 0)) > 0:
 				po.restore_upgrade(int(e["lv"]), str(e.get("look", "")))
+				Seats.register(po)  # seats that come with the level
 			if po != null and po.lantern != null:
 				po.lantern.lit = bool(e.get("lit", false)) and not day
 	# Older saves have lamp posts of their own: they become workshop lanterns (removable and movable like any decoration).
@@ -1536,30 +1537,56 @@ func is_placed(id: String, except: PlacedObject = null) -> bool:
 	return false
 
 
-## The houses (placeables with beds) that stand now, in a fixed order (by id): the order beds are given out in. One being moved is left out.
+## Places for residents (keepers not counted) in a placed building: its `beds` (houses) plus its `spots` minus its keeper (`staff`).
+## `spots` can grow with the building's upgrade level (see placeables.json).
+func resident_places(po: PlacedObject) -> int:
+	var d: Dictionary = Content.placeables.get(po.def_id, {})
+	var keeper := 1 if d.has("staff") else 0
+	return maxi(0, int(d.get("beds", 0))) + maxi(0, int(po.stat("spots", 0)) - keeper)
+
+
+## How many people live in a building, keeper included ("1/2 residents" on its page): `spots`, or `beds` for a house.
+func building_spots(po: PlacedObject) -> int:
+	var d: Dictionary = Content.placeables.get(po.def_id, {})
+	return maxi(0, int(d.get("beds", 0))) + maxi(0, int(po.stat("spots", 0)))
+
+
+## The buildings residents can live in (houses with beds, buildings with spots beyond their keeper) that stand now, in a fixed order (by id):
+## the order places are given out in. One being moved is left out.
 func houses() -> Array[PlacedObject]:
 	var out: Array[PlacedObject] = []
 	for po in placed:
-		if not po.lifted and int(Content.placeables.get(po.def_id, {}).get("beds", 0)) > 0:
+		if not po.lifted and resident_places(po) > 0:
 			out.append(po)
 	out.sort_custom(func(a: PlacedObject, b: PlacedObject) -> bool: return a.def_id < b.def_id)
 	return out
 
 
-## How many residents the houses add to the cap (a house being moved still counts).
+## How many residents the buildings add to the cap (one being moved still counts).
 func house_beds() -> int:
 	var n := 0
 	for po in placed:
-		n += maxi(0, int(Content.placeables.get(po.def_id, {}).get("beds", 0)))
+		n += resident_places(po)
 	return n
 
 
-## The cell in front of a house's door (its access tile tagged "door"), NO_CELL if it has none.
+## Where the people of a building go to bed: the cell in front of its door (an access tile tagged "door"), else its stand tile; NO_CELL if neither.
 func house_door(po: PlacedObject) -> Vector2i:
+	var stand := IslandMap.NO_CELL
 	for a in Occupancy.access_cells(Content.placeable_def(po.def_id), po.tile, po.orientation):
 		if str(a["tag"]) == "door":
 			return a["cell"]
-	return IslandMap.NO_CELL
+		if str(a["tag"]) == "stand" and stand == IslandMap.NO_CELL:
+			stand = a["cell"]
+	return stand
+
+
+## The standing building of this id (not one being moved), or null.
+func placed_of(def_id: String) -> PlacedObject:
+	for po in placed:
+		if po.def_id == def_id and not po.lifted:
+			return po
+	return null
 
 
 # ------------------------------------------------------------------ ground (the Groundskeeper's tiles)

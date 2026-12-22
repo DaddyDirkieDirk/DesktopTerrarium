@@ -52,8 +52,9 @@ func resource() -> String:
 	return str(data().get("resource", "fish"))
 
 
+## The shelf's size: `stock_cap`, raised by the upgrade levels that name one.
 func cap() -> int:
-	return maxi(1, int(data().get("stock_cap", 12)))
+	return maxi(1, int(po.stat("stock_cap", 12)))
 
 
 func free_space() -> int:

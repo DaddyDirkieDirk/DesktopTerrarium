@@ -141,7 +141,7 @@ falls back to a plain block after 60 failed attempts, so an island can never be 
 - **Home plot** (north / back rim): a `HOME_PLOT_W` x `HOME_PLOT_D` (4x4) block of flat land plus an L-shaped border of walkable land: `HOME_ENTRANCE_ROWS` row(s) along the south-west (+y) face, where the shop window and its queue are, and `HOME_ENTRANCE_COLS` column(s) along the south-east (+x) face, for the door (a 5x5 block of cells in all). Reserved at the largest stage, so foliage, decorations and fishing spots stay away from it.
   The cells behind it are open sky, so the building stands flush on the rim. No cell may be a diagonal edge
   piece, and the island must stay one walkable piece with the building in place. Every stage of the home building uses this one
-  footprint; the art is one sheet (`home.main`, 128x128 frames, pivot (32, 112)); its click and click-through area come from the sheet's opaque pixels (`Home.art_rect`).
+  footprint; the art is one sheet (`home.main`, 128x128 frames, pivot (48, 112)); its click and click-through area come from the sheet's opaque pixels (`Home.art_rect`).
 - **Dock** (south-west): a straight stretch of cliff (`PIER_W` land cells, open sky on the +y side) with a `PIER_W` x `PIER_D`
   platform over the sky. The platform cells are walkable (`IslandMap.pier_platform`) but not land. At least `PLOT_GAP` cells
   separate it from the home plot.

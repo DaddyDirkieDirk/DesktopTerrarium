@@ -317,8 +317,9 @@ const VISIT_DWELL_FORCE := 30.0
 ## candidate is waiting yet. Only ONE candidate ever waits; everyone else is a plain visitor.
 const BUS_PASSENGERS_MAX := 3
 const CANDIDATE_CHANCE := 0.4
-## The most residents the island can ever hold (the cat included); each home stage sets its own lower cap.
-const MAX_RESIDENTS := 8
+## The most residents the island can ever hold (the cat included, building keepers not); the main building's stage and the resident spots of
+## other buildings (`spots` in placeables.json) add up to the cap, never above this.
+const MAX_RESIDENTS := 10
 ## A declined candidate (or a resident asked to leave) can be offered again after this many buses.
 const CANDIDATE_RETURN_BUSES := 3
 ## Bus canvas (px, power-of-two friendly 64x32), how far past the platform's end it hovers (cells),
@@ -455,6 +456,9 @@ const DINE_AFTER_CHANCE := 0.35  # a visitor who has finished at a stall sits do
 const SIT_CHANCE := 0.3
 const SIT_SECONDS := [6.0, 14.0]
 const GROUND_SECONDS := 1.5  # the Groundskeeper works this long on each ordered tile (game seconds), then hops
+## Building keepers (Markus, Gunther, the stall keepers ...) work this much faster per upgrade level of their building: level II = x1.15,
+## level III = x1.30. Their timed work (building, laying a tile, serving at the counter) is divided by it; walking speed does not change.
+const KEEPER_SPEED_PER_LEVEL := 0.15
 const REFUND_FRACTION := 0.5
 ## Remove mode (Phase 3): how long the "Undo" bubble stays next to the tile of the thing you just removed, in real seconds.
 const UNDO_SECONDS := 6.0

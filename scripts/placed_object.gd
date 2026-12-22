@@ -119,6 +119,29 @@ func next_upgrade() -> Dictionary:
 	return lv[level] if level < lv.size() else {}
 
 
+## A number the levels can change (stock_cap, spots ...): the placeable's own value, replaced by every bought level that names it.
+func stat(key: String, default_value: Variant) -> Variant:
+	var v: Variant = Content.placeables.get(def_id, {}).get(key, default_value)
+	var lv: Array = upgrade_data().get("levels", [])
+	for i in mini(level, lv.size()):
+		if (lv[i] as Dictionary).has(key):
+			v = lv[i][key]
+	return v
+
+
+## How fast this building's keeper works: x(1 + Tuning.KEEPER_SPEED_PER_LEVEL) per upgrade bought.
+## `faster_keeper: false` on the placeable turns this off (the restaurant: its levels give seats and pantry only).
+func work_speed() -> float:
+	if not bool(Content.placeables.get(def_id, {}).get("faster_keeper", true)):
+		return 1.0
+	return 1.0 + Tuning.KEEPER_SPEED_PER_LEVEL * level
+
+
+## A keeper's timed task (base seconds) at this building's level.
+func work_seconds(base: float) -> float:
+	return base / work_speed()
+
+
 ## Rectangle of sheet frame `i` (frames run left to right, then down).
 func frame_rect(i: int) -> Rect2:
 	var u := upgrade_data()

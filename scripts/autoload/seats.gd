@@ -6,7 +6,8 @@ extends Node
 ## Each chair is its OWN little sprite on the island (y-sorted on its own, so a sitter and a building never fight over who is in front), made when the
 ## object is put down and freed when it is taken up. Offsets turn and faces flip when a building is mirrored (Occupancy.seat_cells).
 ##
-## A seat is a Dictionary {po, cell, face, lift, meal, taken (the Person who has reserved it or null), chair (Sprite2D or null)}. Event driven.
+## A seat is a Dictionary {po, cell, face, lift, meal, taken (the Person who has reserved it or null), chair (Sprite2D or null), index (in the
+## placeable's list)}. An entry may have `level`: the seat only exists from that upgrade level on (the restaurant's second row of chairs). Event driven.
 
 var terrarium: Terrarium
 var seats: Array[Dictionary] = []
@@ -16,17 +17,25 @@ func attach(t: Terrarium) -> void:
 	terrarium = t
 
 
-## The object was put on the island (placed, loaded or dropped after a move): its seats and chairs appear.
+## The object was put on the island (placed, loaded or dropped after a move) or upgraded: its seats and chairs appear. A seat with a `level`
+## appears from that upgrade level on. Seats already there are kept (nobody sitting is disturbed), so calling it again after an upgrade only adds
+## the new ones.
 func register(po: PlacedObject) -> void:
 	if terrarium == null:
 		return
 	var def := Content.placeable_def(po.def_id)
 	var entry: Dictionary = Content.placeables.get(po.def_id, {})
 	var raw: Array = entry.get("seats", [])
+	var have := {}
+	for s in seats:
+		if s["po"] == po:
+			have[int(s["index"])] = true
 	for s in Occupancy.seat_cells(def, po.tile, po.orientation):
 		var rs: Dictionary = raw[int(s["index"])]
+		if have.has(int(s["index"])) or int(rs.get("level", 0)) > po.level:
+			continue
 		var seat := {"po": po, "cell": s["cell"], "face": int(s["face"]), "lift": float(s["lift"]), "meal": bool(s["meal"]),
-			"taken": null, "chair": null}
+			"taken": null, "chair": null, "index": int(s["index"])}
 		var chair: Dictionary = rs.get("chair", {})
 		if not chair.is_empty():
 			seat["chair"] = _make_chair(chair, s["cell"], int(s["face"]))

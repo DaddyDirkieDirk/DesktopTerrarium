@@ -69,7 +69,7 @@ The main building is ONE sheet, `art/buildings/spr_mainbuilding.png` (sheet id `
 | 1, 2, 3 | upgrade 1, 2, 3, look A |
 | 5, 6, 7 | upgrade 1, 2, 3, look B (frame 4 stays empty) |
 
-**Pivot = (32, 112)**: the middle of the footprint, 16 px above the bottom of the frame. The sort line is the pivot line, NOT the bottom of the canvas (see "Drawing order" in DESIGN.md): anyone standing lower on screen than the pivot is drawn in front of the building. The click and click-through area is the union of the opaque pixels of all frames (`Home.art_rect`), so keep stray pixels out.
+**Pivot = (48, 112)**: the middle of the footprint, 16 px above the bottom of the frame. The sort line is the pivot line, NOT the bottom of the canvas (see "Drawing order" in DESIGN.md): anyone standing lower on screen than the pivot is drawn in front of the building. The click and click-through area is the union of the opaque pixels of all frames (`Home.art_rect`), so keep stray pixels out.
 **Looks are visual only**: which frame belongs to which level and look is in `content/building/home.json` (`looks`: id, name, frame), and the player picks between a level's looks in a window when upgrading; the stats are the same for every look. To give the building a completely different style later (a skin), make another sheet with the same frame order and point `sheet` in `home.json` at it.
 Extra layers (`windows`, `smoke`, `beam`; several frames if animated, left to right) would be sheets `home.<stage>.<layer>`, and `home.construction` is the scaffold shown while building; none of them has art yet (the scaffold is drawn in code).
 

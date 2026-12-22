@@ -228,39 +228,92 @@ func is_full() -> bool:
 	return resident_count() >= resident_cap()
 
 
-## How many residents the island takes: the main building's places plus the beds of every house, never more than Tuning.MAX_RESIDENTS.
+## How many residents the island takes: the main building's places plus the free places of every other building (beds of houses, spots beyond
+## a keeper), never more than Tuning.MAX_RESIDENTS.
 func resident_cap() -> int:
 	var extra := terrarium.house_beds() if terrarium != null else 0
 	return mini(Home.resident_cap() + extra, Tuning.MAX_RESIDENTS)
 
 
-## The house this resident sleeps in (a PlacedObject with a door), or null: they sleep in the main building. Beds are given out in a fixed order:
-## residents in the order they moved in, houses by id, each house up to its `beds`. The answer only changes when residents or houses do.
-func house_for(p: Person) -> PlacedObject:
+## Who lives in which building (Person -> PlacedObject); anyone not in it lives in the main building. Places are given out in a fixed order:
+## first to residents whose job is in a building's `prefers_jobs`, then to everyone else in the order they moved in, buildings by id. The
+## starting resident (Miso) and the keepers are never in it. Worked out when asked (bedtime, the book): the answer only changes when residents or
+## buildings do, and it is a handful of loops over at most ten people.
+func home_assignments() -> Dictionary:
+	var out := {}
 	if terrarium == null:
-		return null
-	var free := {}  # house -> beds left
-	var houses: Array[PlacedObject] = []
+		return out
+	var free := {}  # building -> places left
+	var homes: Array[PlacedObject] = []
 	for h in terrarium.houses():
 		if terrarium.house_door(h) != IslandMap.NO_CELL:
-			houses.append(h)
-			free[h] = int(Content.placeables[h.def_id].get("beds", 0))
+			homes.append(h)
+			free[h] = terrarium.resident_places(h)
+	if homes.is_empty():
+		return out
+	var rest: Array[Person] = []
 	for q in people():
-		if building_residents.has(q.archetype):
+		if building_residents.has(q.archetype) or starting.has(q.archetype):
 			continue
+		var job := str(archetype(q.archetype).get("job", ""))
 		var mine: PlacedObject = null
-		for h in houses:
-			if int(free[h]) > 0:
+		for h in homes:
+			if int(free[h]) > 0 and (Content.placeables[h.def_id].get("prefers_jobs", []) as Array).has(job):
 				mine = h
 				break
 		if mine != null:
+			out[q] = mine
 			free[mine] = int(free[mine]) - 1
-		if q == p:
-			return mine
-	return null
+		else:
+			rest.append(q)
+	for q in rest:
+		for h in homes:
+			if int(free[h]) > 0:
+				out[q] = h
+				free[h] = int(free[h]) - 1
+				break
+	return out
 
 
-## Where this resident goes to bed: the cell in front of their house's door, or the main building's entrance (NO_CELL if neither exists).
+## The building a keeper belongs to (their entry's `building`), if it stands; null otherwise.
+func keeper_building(p: Person) -> PlacedObject:
+	if terrarium == null or not building_residents.has(p.archetype):
+		return null
+	return terrarium.placed_of(str(archetype(p.archetype).get("building", "")))
+
+
+## The building this person sleeps in, or null: the main building. A keeper sleeps in their own building when it `sleeps` "here" (stall keepers
+## sleep in the main building without taking one of its places); everyone else as home_assignments() says.
+func house_for(p: Person) -> PlacedObject:
+	if terrarium == null:
+		return null
+	if building_residents.has(p.archetype):
+		var b := keeper_building(p)
+		if b != null and str(Content.placeables[b.def_id].get("sleeps", "home")) == "here" and terrarium.house_door(b) != IslandMap.NO_CELL:
+			return b
+		return null
+	return home_assignments().get(p, null)
+
+
+## Everyone who lives in a building, its keeper first ("Residents 1/2" on its page).
+func occupants(po: PlacedObject) -> Array[Person]:
+	var out: Array[Person] = []
+	for q in people():
+		if building_residents.has(q.archetype) and keeper_building(q) == po:
+			out.append(q)
+	var homes := home_assignments()
+	for q in people():
+		if homes.get(q, null) == po:
+			out.append(q)
+	return out
+
+
+## Residents who live in the main building (keepers not counted), against its places.
+func main_building_count() -> int:
+	return resident_count() - home_assignments().size()
+
+
+## Where this person goes to bed: the door (or stand tile) of their building, or the main building's entrance (NO_CELL if neither exists).
 func bed_cell(p: Person) -> Vector2i:
 	var h := house_for(p)
 	if h != null:
@@ -704,13 +757,13 @@ func place_all_by_clock() -> void:
 		p.place_by_clock()
 
 
-## True if someone is awake inside the building and it is not full daylight (night, dusk, dawn): the windows are lit.
+## True if someone is awake inside the main building and it is not full daylight (night, dusk, dawn): the windows are lit.
 ## `who` (an archetype id) asks about one resident only.
 func lit_inside(who := "") -> bool:
 	if TimeSystem.daylight() >= Tuning.WINDOW_LIT_MAX_DAYLIGHT:
 		return false
 	for p in people():
-		if p.is_awake_inside() and (who == "" or p.archetype == who):
+		if p.is_awake_inside() and (who == "" or p.archetype == who) and house_for(p) == null:  # in the main building, not another building
 			return true
 	return false
 
@@ -718,7 +771,7 @@ func lit_inside(who := "") -> bool:
 ## True if someone is asleep inside (`who`: one archetype only).
 func asleep_inside(who := "") -> bool:
 	for p in people():
-		if p.is_asleep_inside() and (who == "" or p.archetype == who):
+		if p.is_asleep_inside() and (who == "" or p.archetype == who) and house_for(p) == null:  # in the main building, not another building
 			return true
 	return false
 
