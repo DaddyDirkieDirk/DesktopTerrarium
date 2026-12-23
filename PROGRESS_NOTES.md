@@ -41,6 +41,11 @@ Save version: 19.
 - Check: `tools/check_building_residents.tscn` (0 failures). All other checks pass except the known two and `check_upgrade`'s art-rect lines (the main building sheet was redrawn outside this work). `check_generation` is just slower than 3 minutes.
 - Benchmark (editor open): 201 draw calls, 595 nodes, same as before. Video memory 20 -> 30 MB comes from the changed building PNGs (HEAD code with the new art also gives 30.3).
 
+**Building lights + first launch (2026-12-23, confirmed in game):**
+- `scripts/building_lights.gd` (`BuildingLights`): a building lights up if `<sheet>_lights.png` exists next to its sheet (same frame layout), drawn unshaded over the body. Evening and pre-dawn, each window with its own offset; late at night now and then one window. Separate windows are found from the alpha, so touching pixels count as one. Hours and chance: `LIGHTS_*` in `tuning.gd`. The first frame of the main building, workshop and groundskeeper lights sheets is empty.
+- First launch (no save, no chosen scale): window scale fits `FIRST_LAUNCH_HEIGHT_SHARE` of the screen (not tried as a real first launch).
+- Flip hint: "R" beside the flip icon, placed against the building's visible pixels.
+
 **NEXT:** daily log content and events (restaurant upgrades with a 5th chair are still an option).
 
 ## Direction (user answers, 2026-12-19) - READ BEFORE PLANNING

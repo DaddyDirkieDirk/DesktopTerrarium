@@ -167,6 +167,22 @@ const MASK_LINE_DEPTH := 90.0 * FIXED_SCALE
 const WINDOW_SIZE := Vector2(25.0, 21.0) * TILE_SIZE  # 400x336 at 16
 const WINDOW_SCALES: Array[int] = [1, 2, 3, 4, 5, 6]
 const DEFAULT_WINDOW_SCALE := 3
+## First launch only: the biggest window scale whose height stays within this share of the usable screen height
+## (768p and 900p -> 1x, 1080p and 1440p -> 2x, 4K -> 4x).
+const FIRST_LAUNCH_HEIGHT_SHARE := 0.67
+
+# Building lights (game-clock hours). Each building starts or stops up to LIGHTS_STAGGER later than these.
+const LIGHTS_EVENING_ON := 18.75
+const LIGHTS_EVENING_OFF := 22.0
+const LIGHTS_MORNING_ON := 4.5
+const LIGHTS_MORNING_OFF := 6.25
+const LIGHTS_STAGGER := 1.0
+## Within one building each window follows up to this much later again, so they do not switch together.
+const LIGHTS_WINDOW_STAGGER := 0.5
+## Late at night: the chance per building per game hour that one window goes on, and for how long (game hours, below 1).
+const LIGHTS_LATE_CHANCE := 0.08
+const LIGHTS_LATE_MIN_HOURS := 0.25
+const LIGHTS_LATE_MAX_HOURS := 0.6
 const WINDOW_MARGIN := 12.0 * FIXED_SCALE
 ## Lowest window y the rock tip may reach (the dock hangs below it).
 const TIP_MAX_Y := 21.0 * TILE_SIZE - 140.0 * FIXED_SCALE

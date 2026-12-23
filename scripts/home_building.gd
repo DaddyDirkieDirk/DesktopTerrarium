@@ -28,6 +28,16 @@ func _ready() -> void:
 	_timer.autostart = true
 	_timer.timeout.connect(_beat)
 	add_child(_timer)
+	add_child(BuildingLights.new(_light_info, func() -> int: return hash("home")))
+
+
+## The window lights follow the body picture: same sheet frame, same place. None while the scaffold is up.
+func _light_info() -> Dictionary:
+	var s := Art.sheet(Home.sheet_id)
+	if Home.building != "" or s == null or s.file == "":
+		return {}
+	var frame := posmod(Home.look_frame(), s.count)
+	return {"path": "res://art/" + s.file, "region": s.region(frame), "at": (_pivot() - s.pivot * float(s.scale)).round(), "flip": false}
 
 
 ## Where the building stands, island-local: the centre of its footprint (the pivot and sort line).

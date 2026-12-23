@@ -44,6 +44,7 @@ func setup(t: Terrarium, h: Node, bg: CanvasItem) -> void:
 	t.placement_changed.connect(func(_on: bool) -> void: _update_passthrough())  # placing: the whole window takes the mouse
 	t.edit_changed.connect(func(_on: bool) -> void: _update_passthrough())  # Remove or Move mode: the whole window takes the mouse
 	Settings.changed.connect(apply_window_scale)
+	Settings.pick_first_launch_scale()
 	apply_window_scale()
 	var timer := Timer.new()
 	timer.wait_time = 0.2

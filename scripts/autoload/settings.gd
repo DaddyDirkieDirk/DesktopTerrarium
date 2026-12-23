@@ -18,6 +18,8 @@ var hemisphere := 0
 var weather_on := true
 var hints_enabled := true
 var hints_seen: Array = []
+## No window scale was ever chosen and there is no save game: desktop mode picks one for this screen.
+var first_launch := false
 ## Tests turn this off so they never touch the player's settings file.
 var persist := true
 
@@ -35,6 +37,25 @@ func _ready() -> void:
 			window_scale = int(cfg.get_value("display", "window_scale", Tuning.DEFAULT_WINDOW_SCALE))
 	if not Tuning.WINDOW_SCALES.has(window_scale):
 		window_scale = Tuning.DEFAULT_WINDOW_SCALE
+	first_launch = not cfg.has_section_key("display", "window_scale") and not FileAccess.file_exists(SaveSystem.PATH)
+
+
+## Picks the window scale for this screen on the very first launch and remembers it; later launches keep it.
+func pick_first_launch_scale() -> void:
+	if not first_launch:
+		return
+	first_launch = false
+	var area := DisplayServer.screen_get_usable_rect(DisplayServer.window_get_current_screen())
+	window_scale = scale_for_screen(area.size.y)
+	_save_key("window_scale", window_scale)
+
+
+func scale_for_screen(usable_height: int) -> int:
+	var best := 1
+	for k in Tuning.WINDOW_SCALES:
+		if Tuning.WINDOW_SIZE.y * k <= usable_height * Tuning.FIRST_LAUNCH_HEIGHT_SHARE:
+			best = maxi(best, k)
+	return best
 
 
 ## The window scales that fit the current screen (always includes 1).

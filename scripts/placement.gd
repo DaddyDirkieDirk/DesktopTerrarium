@@ -357,7 +357,7 @@ func _draw() -> void:
 		if bool(def.get("mirror", false)) and not Settings.hint_seen(FLIP_SEEN):
 			var fi := _flip_icon()
 			if fi != null:
-				draw_texture(fi, pos + Vector2(float(r[2]) * 0.5 + 2.0, -float(r[3]) * 0.5))
+				_draw_flip_hint(fi, tex, rect, pos)
 	else:
 		draw_rect(Rect2(pos - Vector2(6, 12), Vector2(12, 12)), Color(tint, GHOST_ALPHA))
 	var text := _message if _message != "" else ("" if ok else reason_text(str(_result["reason"])))
@@ -368,6 +368,32 @@ func _draw() -> void:
 		draw_string(font, at, text, HORIZONTAL_ALIGNMENT_CENTER, 200, 10, Color(1.0, 0.8, 0.8))
 
 
+## The flip icon and its key, just off the top right of the drawn building (not of its canvas, which is mostly empty).
+func _draw_flip_hint(icon: Texture2D, tex: Texture2D, canvas: Rect2, pos: Vector2) -> void:
+	var drawn := _drawn_rect(tex)
+	var right := canvas.position.x + float(drawn.end.x)
+	if orientation == 1:  # the ghost is mirrored around pos, so the picture's left edge is now on the right
+		right = 2.0 * pos.x - (canvas.position.x + float(drawn.position.x))
+	var at := Vector2(right + 2.0, canvas.position.y + float(drawn.position.y)).round()
+	draw_texture(icon, at)
+	var font := ThemeDB.fallback_font
+	var text_at := at + Vector2(icon.get_width() + 2.0, icon.get_height() * 0.5 + 3.0)
+	draw_string_outline(font, text_at, "R", HORIZONTAL_ALIGNMENT_LEFT, -1, 8, 3, Color(0, 0, 0, 0.85))
+	draw_string(font, text_at, "R", HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color.WHITE)
+
+
+## The visible pixels of the placeable's frame, relative to its canvas (read once per placeable).
+func _drawn_rect(tex: Texture2D) -> Rect2i:
+	if not _drawn.has(def_id):
+		var r: Array = (entry.get("art", {}) as Dictionary).get("rect", [0, 0, 16, 16])
+		var frame := Rect2i(int(r[0]), int(r[1]), int(r[2]), int(r[3]))
+		var img := tex.get_image()
+		var used := img.get_region(frame).get_used_rect() if img != null and not img.is_empty() else Rect2i()
+		_drawn[def_id] = used if used.has_area() else Rect2i(Vector2i.ZERO, frame.size)
+	return _drawn[def_id]
+
+
+var _drawn := {}  ## placeable id -> Rect2i
 var _flip_tex: Texture2D
 
 

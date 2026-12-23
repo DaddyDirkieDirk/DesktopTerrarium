@@ -18,7 +18,7 @@
 			"cost": 12, "appeal": 0.3, "provides_activity_spot": []},
 		"workshop": {"category": "building", "name": "Workshop", "footprint": [4, 4], "orientations": [0, 1], "blocks": true,
 			"access": [{"offset": [1, 4], "tag": "stand"}],
-			"canvas": [128, 128], "anchor": [32, 112], "staff": "markus", "spots": 1, "sleeps": "here", "prefers_jobs": ["lamplighting", "sweeping", "beekeeping"],
+			"canvas": [128, 128], "anchor": [62, 112], "staff": "markus", "spots": 1, "sleeps": "here", "prefers_jobs": ["lamplighting", "sweeping", "beekeeping"],
 			"art": {"atlas": "buildings/spr_workshop.png", "rect": [0, 0, 128, 128], "overlays": []},
 			"upgrades": {"frame": [128, 128], "columns": 4, "levels": [
 				{"name": "Workshop II", "cost": 100, "spots": 2, "looks": [{"id": "a", "name": "Look A", "frame": 1}]},

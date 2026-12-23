@@ -50,6 +50,16 @@ func setup(map: IslandMap, id: String, at: Vector2i, o: int, footprint_cells: Ar
 	flip_h = mirrored or (o == 1 and (e.get("orientations", [0]) as Array).size() > 1 and not _swaps_footprint(e))
 	position = world_pos(map, footprint_cells)
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	if _lights == null and str(e.get("category", "")) == "building" and texture != null and BuildingLights.lights_sheet(texture.resource_path) != null:
+		_lights = BuildingLights.new(_light_info, func() -> int: return hash([def_id, tile]))
+		add_child(_lights)
+
+
+var _lights: BuildingLights
+
+
+func _light_info() -> Dictionary:
+	return {"path": texture.resource_path, "region": region_rect, "at": offset, "flip": flip_h}
 
 
 ## The sprite is mirrored for orientation 1 (the footprint of a 1x1 or square object does not turn); a 2x1 one turns the other way on the grid.

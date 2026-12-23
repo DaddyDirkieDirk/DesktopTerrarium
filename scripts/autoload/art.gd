@@ -18,6 +18,7 @@ const CUSTOM_MANIFEST := "res://art/sprites_custom.json"
 ## One sprite sheet: frames laid out left to right (wrapping after `columns` if set).
 class Sheet extends RefCounted:
 	var id := ""
+	var file := ""  # the PNG, relative to res://art/
 	var texture: Texture2D
 	var image: Image
 	var frame := Vector2i.ZERO
@@ -182,6 +183,7 @@ func _build(id: String) -> Sheet:
 	s.symmetry = maxi(1, int(e.get("symmetry", 1)))
 	s.margin = maxi(0, int(e.get("margin", 8)))
 	var file := str(e.get("file", ""))
+	s.file = file
 	var path := "res://art/" + file
 	var tex := _load_texture(path)
 	if tex == null:
