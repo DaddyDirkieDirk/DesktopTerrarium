@@ -359,10 +359,6 @@ func requirement_text(r: Dictionary) -> String:
 	return "%d / %d %s" % [mini(r["have"], r["need"]), r["need"], label]
 
 
-func cost_text(cost: int) -> String:
-	return Economy.money_text(cost) if cost > 0 else "free"
-
-
 # ------------------------------------------------------------------ construction
 
 ## Pays and starts the upgrade to `id` with the look `look` (empty: the first). False if it is not allowed right now or the look is not one of the stage's.

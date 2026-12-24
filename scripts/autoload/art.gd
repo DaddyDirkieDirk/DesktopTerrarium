@@ -114,10 +114,6 @@ func _input(event: InputEvent) -> void:
 		print("Art reloaded.")
 
 
-func has_entry(id: String) -> bool:
-	return _data.has(id)
-
-
 ## The sheet for `id`, or null (not declared, missing file, wrong size): draw the placeholder.
 func sheet(id: String) -> Sheet:
 	if force_placeholders:

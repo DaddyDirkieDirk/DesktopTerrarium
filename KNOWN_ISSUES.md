@@ -1,9 +1,8 @@
 # Known issues
 
-None open.
+- **Tower house has no picture.** Frame 3 of `art/buildings/spr_mainbuilding.png` is empty; `tools/check_upgrade.tscn` fails on it until it is drawn.
+- **`DESIGN.md` is partly out of date** (it describes earlier phases, e.g. a single stock). `PROGRESS_NOTES.md` is the current record.
 
-## Fixed: resident offers never appeared (Phase 6)
+## Running the checks
 
-Cause: the Phase 6 edit to the `_readme` string in `content/residents/residents.json` contained unescaped double quotes, so the file was
-not valid JSON. `Residents` then loaded an empty pool and nobody could be offered as a candidate. Fixed by rewording the text; all JSON
-content files now parse. Awaiting the user's confirmation that offers appear.
+Each `tools/check_*.tscn` runs with `godot --headless --path . res://tools/<name>.tscn`. `check_generation` takes a few minutes.

@@ -129,10 +129,6 @@ func dock_rect() -> Rect2:
 	return _to_canvas(_dock.get_global_rect())
 
 
-func is_journal_open() -> bool:
-	return _journal_panel.visible
-
-
 func show_toast(text: String, hold := 3.0) -> void:
 	_toast.text = text
 	_toast.modulate.a = 1.0

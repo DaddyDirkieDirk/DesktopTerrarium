@@ -418,11 +418,6 @@ func _speed() -> float:
 	return float(_data().get("speed", Tuning.VISITOR_SPEED))
 
 
-## Working hours are the hours they are awake: from the wake time to the bedtime (see the SLEEP block above).
-func _is_active() -> bool:
-	return not _wants_bed()
-
-
 func _chrono() -> String:
 	return str(_data().get("chronotype", "any"))
 

@@ -668,6 +668,8 @@ func _build_world_debug() -> void:
 	row.add_child(pick)
 	var picked := func() -> String: return str(pick.get_item_metadata(pick.selected)) if pick.selected >= 0 else ""
 	var rows := [
+		[["Wash up a bottle", func() -> void: Bottles.wash_up()],
+		["Open bottle: map piece", func() -> void: Bottles.open("map")]],
 		[["Place free (ghost)", func() -> void: terr.call().placement.start(picked.call(), {"free": true})],
 		["Build now (first free tile)", func() -> void: terr.call().debug_build(picked.call())]],
 		[["Build stall now", func() -> void: terr.call().debug_build_stall()],

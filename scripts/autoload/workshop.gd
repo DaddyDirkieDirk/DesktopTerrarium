@@ -124,11 +124,12 @@ func handles(id: String) -> bool:
 	return exists() and str((Content.placeables.get(id, {}) as Dictionary).get("category", "")) == "decoration"
 
 
-## The catalogue: decoration ids in file order.
+## The catalogue: decoration ids in file order. A `rare` one cannot be bought: it shows only while one is in the inventory.
 func catalogue() -> Array[String]:
 	var out: Array[String] = []
 	for id in Content.placeables:
-		if str(Content.placeables[id].get("category", "")) == "decoration":
+		var e: Dictionary = Content.placeables[id]
+		if str(e.get("category", "")) == "decoration" and (not bool(e.get("rare", false)) or inv_count(str(id)) > 0):
 			out.append(str(id))
 	return out
 

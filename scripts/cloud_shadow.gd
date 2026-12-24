@@ -13,7 +13,6 @@ var _dirty := true
 var _mesh: ArrayMesh
 var _objects: Objects
 var _objects_mat: ShaderMaterial
-var _mask_origin := Vector2.ZERO
 ## What the shader is showing now (tweened between weathers).
 var cover := 0.0:
 	set(v):

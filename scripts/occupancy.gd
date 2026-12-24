@@ -212,13 +212,6 @@ func occupant_type(c: Vector2i) -> int:
 	return int(_occ[c]["type"]) if _occ.has(c) else Occ.NONE
 
 
-func occupant_ref(c: Vector2i) -> Object:
-	if not _occ.has(c):
-		return null
-	var r = _occ[c]["ref"]
-	return r if is_instance_valid(r) else null
-
-
 func is_occupied(c: Vector2i) -> bool:
 	return _occ.has(c)
 

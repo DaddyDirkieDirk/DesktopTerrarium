@@ -114,7 +114,7 @@ carries +3, deliver all now, morning/evening bus (morning with a candidate), jum
 ## Economy
 
 One resource and one currency (`scripts/autoload/economy.gd`, `Economy`):
-- **Stock**: every unit any resident produces is the same unit (named by `Tuning.UNIT_NAME`). One number with a **cap** that comes from the
+- **Stock**: every unit any resident produces is the same unit. One number with a **cap** that comes from the
   building stage (`storage_cap` in `home.json`: tent 20, cabin 40, cottage 80, tower house 120; hard maximum
   `Tuning.STOCK_HARD_MAX` = 200). `add_stock` returns how many fitted. When the store fills, `store_full` fires and `jobs_paused()` turns on
   (resource jobs wait; service jobs never do); it turns off, with `space_available`, once the stock falls below `Tuning.STORE_RESUME_FRACTION`
@@ -337,7 +337,7 @@ site does `if not Art.draw(...): <placeholder code>`, so a missing file, a wrong
 or an unlisted sheet falls back to the built-in drawing for that asset only. `Art` reads the PNG straight from disk
 when it can (F6 reloads manifest and images while the game runs) and through the importer otherwise (exports).
 
-- Sheets: `tiles.atlas`, `weeds.sheet` (all weed types), `grass.flower|rock`, `creatures.<species>`,
+- Sheets: `tiles.atlas`, `weeds.sheet` (all weed types), `creatures.<species>`,
   `effects.heart|sparkle|drop|cloud`, `fish.pop`, `icons.*` (not shown yet), `ui.panel` (nine-patch). `tiles.underside` is optional.
 - Placeholders are the old code drawing, rendered by `tools/make_placeholders.gd` (frame size and pivot are measured from the drawing).
   `Weed.bare` and `Creature.bare` exist only for that tool (no night glow, no ground shadow, no brain).
@@ -461,7 +461,7 @@ the denser weed target and the new objects. Worksites and their bees are only ad
 - The workshop is a placeable building (`workshop` in `placeables.json`, 3x2, stand tile behind it). Its keeper Markus is a building resident (`building_residents.markus`, job `building`, kind `builder`), like Dirk: not counted, cannot leave.
 - Everything the player places while a workshop exists is BUILT by Markus: decorations (bought in the workshop's Catalogue page) and work objects (Place / Auto place). The ghost picks the spot and pays; the order goes into `Workshop.jobs`, the tiles are reserved (`Occ.PENDING`, so nothing else can go there; a "to be built" marker shows the footprint) and Markus walks to the spots one by one and works `Tuning.BUILD_SECONDS` at each. Without a workshop work objects are placed instantly and decorations cannot be bought.
 - Orders can be cancelled (full refund). If a spot is invalid when Markus arrives the order is refunded and a toast says why. Markus asleep: orders wait.
-- Island page (workshop chapter): Move (ghost, free) and Put away (half the price back, `Tuning.REFUND_FRACTION`) for decorations; Put away for spare work objects. Markus does the work. A move whose new spot fails puts the object back. Moving to a tile that overlaps the old footprint is refused (the old tiles still count as occupied).
+- Island page (workshop chapter): Move (ghost, free) and Put away (half the price back) for decorations; Put away for spare work objects. Markus does the work. A move whose new spot fails puts the object back. Moving to a tile that overlaps the old footprint is refused (the old tiles still count as occupied).
 - Event driven: no timers or polling in `Workshop`; Markus's wait is the same one-shot timer the other residents use. Save version 15 (the queue is saved; removal/move orders find their object again by tile).
 - Placeholder art to redraw: `art/buildings/spr_workshop.png` (done, 48x48), `art/ui/book_icon_workshop.png`, `art/characters/spr_Markus.png` (copy of Barry's). `tools/make_workshop_placeholders.gd` never overwrites.
 

@@ -246,15 +246,6 @@ func resource_icon(id: String) -> Texture2D:
 	return sheet_icon(int((resources.get(id, {}) as Dictionary).get("icon", 0)))
 
 
-## The lowest price of any resource (a visitor needs at least this much to shop).
-func cheapest_price() -> int:
-	var best := 0
-	for id in resources:
-		var p := resource_price(str(id))
-		best = p if best == 0 else mini(best, p)
-	return maxi(1, best)
-
-
 func coin_icon() -> Texture2D:
 	return sheet_icon(_coin_frame)
 

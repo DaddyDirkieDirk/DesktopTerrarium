@@ -1,0 +1,24 @@
+{
+	"_readme": "MESSAGE IN A BOTTLE, run by scripts/autoload/bottles.gd. One bottle at a time washes up on the island's coast and waits until it is clicked. first_minutes: real play time until the first bottle of a new island; min_minutes / max_minutes: the wait after one is opened (time away counts too). A bottle holds a map piece with chance `map_chance`, and always after `map_pity` notes in a row. `map_pieces` pieces complete the map and put `reward` (a placeable id) in the workshop inventory, once; after that bottles only hold notes. notes: one is picked at random (keep them short, they show in a pop-up).",
+	"first_minutes": 3,
+	"min_minutes": 90,
+	"max_minutes": 150,
+	"map_chance": 0.35,
+	"map_pity": 3,
+	"map_pieces": 4,
+	"reward": "treasure_chest",
+	"notes": [
+		"To whoever finds this: the tide says hello.",
+		"Day 12 at sea. I miss soup.",
+		"If you see a red boat, tell it I went home.",
+		"The fish out here are very rude.",
+		"I planted a tree. Please check on it someday.",
+		"Wishing you a slow morning and warm bread.",
+		"Lost: one left boot. Reward: the right one.",
+		"The stars were good tonight. Look up.",
+		"You are doing better than you think.",
+		"Recipe: one pear, one quiet bench, no hurry.",
+		"I threw this from a cloud. Did it break?",
+		"Greetings from a very small island."
+	]
+}

@@ -24,7 +24,6 @@ func _ready() -> void:
 	t.new_island(777)
 	await get_tree().process_frame
 	_expect(t.lanterns.is_empty(), "a new island has no lanterns")
-	_expect(t.decor_nodes.is_empty(), "a new island has no rocks or flower patches")
 	var cell := IslandMap.NO_CELL
 	for c in t.map.land_cells:
 		if t.map.can_place(Content.placeable_def("lantern"), c)["ok"]:
@@ -50,7 +49,6 @@ func _ready() -> void:
 	state["decor"] = [{"k": "rock", "c": [cell.x + 1, cell.y], "v": 0}]
 	t.set_state(state)
 	_expect(t.lanterns.size() == 1 and t.placed.size() == 1 and t.placed[0].def_id == "lantern", "an old save's lamp post becomes a lantern object")
-	_expect(t.decor_nodes.is_empty(), "an old save's rocks are dropped")
 	print("check_lantern: %d failures" % _bad)
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(TEST_SAVE))
 	get_tree().quit(1 if _bad > 0 else 0)

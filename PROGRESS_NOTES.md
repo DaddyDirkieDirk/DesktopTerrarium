@@ -27,7 +27,7 @@ Save version: 19.
 
 **Benchmark done (2026-12-20, editor open, Godot 4.7.2):** draw calls had jumped 191 -> 582 at `c0fd594` (cloud shadows drew one polygon per land cell). Fixed: all cells go into one mesh (`_mesh` member in `scripts/cloud_shadow.gd`), draw calls now ~200. Stalls, restaurant and keeper added only ~9. Atlases were NOT needed. Process ms is too noisy with the editor open (7-13 ms for the same code), so the 4.4 -> 7-10 ms question is still open; to settle it, run `tools/benchmark.tscn` with the editor closed (console exe: `Desktop\Godot_v4.7.2-stable_win64_console.exe --path . res://tools/benchmark.tscn -- label=x`; results in `%APPDATA%\Godot\app_userdata\DesktopTerrarium\benchmark_x.txt`).
 
-**Goals + logbook (2026-12-20, done):** ONE event stream, `scripts/autoload/chronicle.gd` (autoload `Chronicle`, last in the list). Game code calls `Chronicle.note(event, n, ctx)` (hooked today: `sale` and `earned` from `Shop.sale`, `meal` in `Shop._serve_meal`, `resident_arrived` in `Visits.accept_candidate`, `home_upgrade`, `discovered`, `weather`; day rollover is lazy and on the midnight event). It keeps lifetime / today / best-day / streak counters, completes goals and writes log lines. Data: `content/world/goals.json` (conditions: counter total, counter in one day, live stat, streak; rewards: decoration into the workshop inventory, money, title; `after` ordering; 3 open at a time) and `content/ui/log.json` (entries with text variants, `when` filters, per-entry daily caps; keeps 7 days). To log or count a NEW thing: add one `Chronicle.note` call and, for log lines, an entry in log.json. Book: main chapter pages `goals` and `log`. Save: optional `chronicle` key, no version bump (old saves load with empty counters). Check: `tools/check_chronicle.tscn`. `check_stalls` clears `Chronicle.goals` because a goal reward adds coins. Idle cost unchanged (benchmark: 200 draw calls, +1 node). The book pages were not looked at on screen yet. Known pre-existing check failures: `check_characters` (sheet count 34), `check_save_migration` (missing script).
+**Goals + logbook (2026-12-20, done):** ONE event stream, `scripts/autoload/chronicle.gd` (autoload `Chronicle`, last in the list). Game code calls `Chronicle.note(event, n, ctx)` (hooked today: `sale` and `earned` from `Shop.sale`, `meal` in `Shop._serve_meal`, `resident_arrived` in `Visits.accept_candidate`, `home_upgrade`, `discovered`, `weather`; day rollover is lazy and on the midnight event). It keeps lifetime / today / best-day / streak counters, completes goals and writes log lines. Data: `content/world/goals.json` (conditions: counter total, counter in one day, live stat, streak; rewards: decoration into the workshop inventory, money, title; `after` ordering; 3 open at a time) and `content/ui/log.json` (entries with text variants, `when` filters, per-entry daily caps; keeps 7 days). To log or count a NEW thing: add one `Chronicle.note` call and, for log lines, an entry in log.json. Book: main chapter pages `goals` and `log`. Save: optional `chronicle` key, no version bump (old saves load with empty counters). Check: `tools/check_chronicle.tscn`. `check_stalls` clears `Chronicle.goals` because a goal reward adds coins. Idle cost unchanged (benchmark: 200 draw calls, +1 node). The book pages were not looked at on screen yet.
 
 **Done 2026-12-22:** one look per upgrade level (choice window dormant, for skins), buildings fade to `PAINT_FADE_ALPHA` in paint mode, new grounds sand / planks / tiles with their own sheets.
 
@@ -38,7 +38,7 @@ Save version: 19.
 - `Residents.home_assignments()`: job match first, then move-in order, buildings by id; Miso and keepers never assigned; the rest live in the main building. `house_for`, `occupants(po)`, `main_building_count()`. The main building's windows count only its own sleepers.
 - Keepers work `Tuning.KEEPER_SPEED_PER_LEVEL` = 0.15 faster per level (`PlacedObject.work_seconds`): Markus building, Gunther laying tiles, stall serving. The restaurant has no upgrades yet.
 - Book: "Residents n/m" row with portraits on the workshop, stand, restaurant and stall pages; the upgrade row shows what the next level gives; Home shows "Lives here n/m" and "Island n/m"; the resident card says where they live.
-- Check: `tools/check_building_residents.tscn` (0 failures). All other checks pass except the known two and `check_upgrade`'s art-rect lines (the main building sheet was redrawn outside this work). `check_generation` is just slower than 3 minutes.
+- Check: `tools/check_building_residents.tscn` (0 failures). Current check failures are listed in KNOWN_ISSUES.md.
 - Benchmark (editor open): 201 draw calls, 595 nodes, same as before. Video memory 20 -> 30 MB comes from the changed building PNGs (HEAD code with the new art also gives 30.3).
 
 **Building lights + first launch (2026-12-23, confirmed in game):**
@@ -68,6 +68,34 @@ The island is a STICKER on the desktop: it must NOT grow much. Idle performance 
 - **Events:** festival day (visitors x2, a bunting decoration appears), visiting merchant (buys surplus at a bonus, one day), birthday (a resident's cake, small mood and a log line), storm night (visitors stay home, residents indoors, a log line), shooting-star night (cosmetic, rare visitor chance). Trigger on day change only, one roll per day.
 - **Visitor tastes:** gourmet (3-component meals, tips), hiker (cheap fish, fast), collector (buys goods only), child (produce only, small). Rare visitors (bard, painter, old sailor) with a stamp in a collection page; a painter could leave a decoration.
 - **Restaurant menu (later):** named combos, a "dish of the day" (+price), reputation number that nudges visitor flow.
+
+## Longevity ideas (discussed 2026-12-23, nothing built)
+Problem: all upgrades cost about 2,500 coins in total, then money and resources have no use.
+Menu rule (user: watch out for menu bloat): if something can be an object on the island, it gets no book page.
+
+**Liked by the user:**
+- **Token shop:** skins (the dormant look machinery), rare decorations, ground types. One page, opened by clicking a thing on the island. Costs a steady supply of art.
+- **Long island project:** e.g. a lighthouse on the rock's edge, 5-6 stages paid with coins, resources and tokens over weeks.
+- **Rare finds:** golden carp, giant pumpkin. Shown on a placeable display shelf (hover: name and finder), bubble and log line. No new page.
+- **Festivals (lantern night):** was unsure how to picture it. Festival post on the island, click when stocked: string lanterns light one by one, bonfire with residents around it, extra bus visitors, paper lanterns float up. Mock-up offered. A harvest fair could reuse it.
+- **Postcards:** one button saves a picture without menus, with island name and day; no in-game gallery.
+
+**Also suggested, not decided:** visitor collection (special visitors attracted on purpose), airship orders that pay tokens, weekly goals (token source if there are no orders), project stages with perks, resident skill levels with hats, restaurant recipes and stars.
+**Open:** where tokens come from.
+
+**Second round (2026-12-23, user's verdicts):**
+- Liked: slow-growing plants (sapling to blossom tree over weeks); island pets (duck, dog, tortoise); message in a bottle ("oh yes, this is great": note, seed or map piece, pieces lead to a rare decoration).
+- Wants more clickable things, to explore further (came up with catching shooting stars for constellations).
+- Later: island themes (autumn, snow, candy).
+- Resident wishes: doubt, hard to convey in the few pixels of a bubble. An icon-only bubble might do it.
+- Guestbook post: no answer yet.
+
+**Clickable things (suggested 2026-12-23):** ripe fruit on the grown tree (stock); jumping fish by the dock (bonus, sometimes rare); drifting balloon (small parcel); mole (coin or seed); crab on the rock ledge (drops something shiny); catch fireflies into a jar by the house; kite stuck in a tree (a resident comes to fly it); wind chime or bell (residents look up).
+- Rules: no penalty for missing one (they wait a long while), only one or two at a time, click area a bit bigger than the sprite. Links: bottles, fruit and fish feed the display shelf; bottle seeds grow the slow plants.
+
+**Message in a bottle (2026-12-24, built, not yet tried in game, uncommitted):** `scripts/autoload/bottles.gd` + `scripts/bottle.gd`, data in `content/world/bottles.json` (first after 3 min, then 90-150 min; time away counts; one at a time, waits forever). Washes up on a front coast tile, click to open: a note (toast + logbook line) or 1 of 4 map pieces (35%, certain after 3 notes). Full map puts the `rare` Treasure chest (appeal 2) in the workshop inventory, once. Save: optional `bottles` key. Debug panel, World tab: two bottle buttons. Check: `tools/check_bottles.tscn`. Placeholders: the chest `art/decorations/spr_treasure.png` (16x16) and the code-drawn bottle (sheet id `props.bottle`, 16x16, 2 frames: plain, glint; pivot (8, 12)).
+**Animal house + pets (2026-12-24, built, not yet tried in game, uncommitted):** placeable `animal_house` (2x2, free to build, on the Home page list, unique, movable); book chapter with one Pets page. Duck 150, tortoise 250, dog 400, one of each, owned for good. `scripts/autoload/pets.gd`, `scripts/pet.gd` (extends `Animal`, home = the house), pet entries in `content/creatures/creatures.json` (`pet` block = cost and note). Save: optional `pets` key. Check: `tools/check_pets.tscn`. Placeholders: `art/buildings/spr_animal_house.png`, `art/ui/icons/icon_animal_house.png`, pets drawn in code (sheets `creatures.<pet>.idle/walk/peck/react`), book bookmark reuses the workshop's icon.
+**NEXT (not started):** the display shelf for finds.
 
 ## Resources and stalls (2026-12-15; Phases 1-3 committed, last `d9099df`)
 - **Phase 1, resources:** `content/world/resources.json` (fish, produce, goods: name, icon frame in `art/icons/spr_resources.png`, price, `visit_weight`); every resource job names its `resource` in `jobs.json` (fishing = fish; farming and mushrooms = produce; honey and eggs = goods; cooking = goods until it is reworked). `Economy` keeps a count per resource and EACH RESOURCE HAS ITS OWN CAP (the stage `storage_cap` per resource), its own "full" state and its own paused jobs (`Economy.jobs_paused(res)`); a full pile never blocks another resource. The book shows icon-and-number rows (`_icon_row`).

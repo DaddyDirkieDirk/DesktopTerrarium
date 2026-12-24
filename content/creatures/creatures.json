@@ -1,5 +1,5 @@
 {
-	"_readme": "CREATURES: animals that are NOT residents (no job, no housing, not counted towards the resident cap). Each lives at a HOME worksite object (home: the def id in worksites.json, e.g. the coop, whose def lists how many it spawns: 'animals': {'chicken': 3}; Tuning.ANIMALS_MAX_PER_HOME is the hard maximum) and exists only while that object exists. Fields: name; placeholder (true = stand-in art); art = sheet ids for the slots idle / walk / peck / react (declare them in art/sprites_custom.json: 16x16 frames; a missing slot falls back to idle, missing art to a code-drawn placeholder); speed (px per game second); decide = [min, max] game seconds between decisions; weights = chance of each decision (wander, idle, peck); wander_radius (cells); peck_seconds = [min, max]; movement: walk_on 'land' only, never on the dock, the dock approach, the building footprint or a blocking object; stop_on_tagged false = never STOP on a tile with an interaction tag (door, serving or waiting spot, fishing spot, bus stop, worker stand tile, activity spot), cross_tagged true = they may walk across such tiles; sleep = {bed, wake} clock hours plus bed_offset / wake_offset (+- minutes, rolled once per animal and saved): at bedtime they walk to the home, go inside (hidden, no collision, no pathfinding) and come out at wake time; react_sound = the Sfx hook id played when clicked (drop res://audio/sfx/<id>.ogg in to hear it).",
+	"_readme": "CREATURES: animals that are NOT residents (no job, no housing, not counted towards the resident cap). PETS (entries with a `pet` block {cost, note}) are bought at the animal house (scripts/autoload/pets.gd), live there, and use `busy` as their status while pecking. The others each live at a HOME worksite object (home: the def id in worksites.json, e.g. the coop, whose def lists how many it spawns: 'animals': {'chicken': 3}; Tuning.ANIMALS_MAX_PER_HOME is the hard maximum) and exists only while that object exists. Fields: name; placeholder (true = stand-in art); art = sheet ids for the slots idle / walk / peck / react (declare them in art/sprites_custom.json: 16x16 frames; a missing slot falls back to idle, missing art to a code-drawn placeholder); speed (px per game second); decide = [min, max] game seconds between decisions; weights = chance of each decision (wander, idle, peck); wander_radius (cells); peck_seconds = [min, max]; movement: walk_on 'land' only, never on the dock, the dock approach, the building footprint or a blocking object; stop_on_tagged false = never STOP on a tile with an interaction tag (door, serving or waiting spot, fishing spot, bus stop, worker stand tile, activity spot), cross_tagged true = they may walk across such tiles; sleep = {bed, wake} clock hours plus bed_offset / wake_offset (+- minutes, rolled once per animal and saved): at bedtime they walk to the home, go inside (hidden, no collision, no pathfinding) and come out at wake time; react_sound = the Sfx hook id played when clicked (drop res://audio/sfx/<id>.ogg in to hear it).",
 	"creatures": {
 		"chicken": {
 			"name": "Chicken", "placeholder": true,
@@ -11,6 +11,39 @@
 			"walk_on": "land", "stop_on_tagged": false, "cross_tagged": true,
 			"sleep": {"bed": 19.0, "wake": 5.5, "bed_offset": 20, "wake_offset": 15},
 			"react_sound": "chicken_cluck"
+		},
+		"duck": {
+			"name": "Duck", "placeholder": true, "home": "animal_house", "busy": "dabbling",
+			"pet": {"cost": 150, "note": "Waddles about and inspects everything."},
+			"art": {"idle": "creatures.duck.idle", "walk": "creatures.duck.walk", "peck": "creatures.duck.peck", "react": "creatures.duck.react"},
+			"speed": 14, "decide": [3, 8],
+			"weights": {"wander": 4, "idle": 3, "peck": 2},
+			"wander_radius": 4, "peck_seconds": [1.5, 3.5],
+			"walk_on": "land", "stop_on_tagged": false, "cross_tagged": true,
+			"sleep": {"bed": 19.5, "wake": 6.0, "bed_offset": 20, "wake_offset": 15},
+			"react_sound": "duck_hello"
+		},
+		"tortoise": {
+			"name": "Tortoise", "placeholder": true, "home": "animal_house", "busy": "nibbling a leaf",
+			"pet": {"cost": 250, "note": "In no hurry at all."},
+			"art": {"idle": "creatures.tortoise.idle", "walk": "creatures.tortoise.walk", "peck": "creatures.tortoise.peck", "react": "creatures.tortoise.react"},
+			"speed": 4, "decide": [8, 16],
+			"weights": {"wander": 4, "idle": 3, "peck": 2},
+			"wander_radius": 3, "peck_seconds": [1.5, 3.5],
+			"walk_on": "land", "stop_on_tagged": false, "cross_tagged": true,
+			"sleep": {"bed": 18.5, "wake": 8.0, "bed_offset": 20, "wake_offset": 15},
+			"react_sound": "tortoise_hello"
+		},
+		"dog": {
+			"name": "Dog", "placeholder": true, "home": "animal_house", "busy": "sniffing",
+			"pet": {"cost": 400, "note": "Goes everywhere, sniffs everything."},
+			"art": {"idle": "creatures.dog.idle", "walk": "creatures.dog.walk", "peck": "creatures.dog.peck", "react": "creatures.dog.react"},
+			"speed": 20, "decide": [2, 6],
+			"weights": {"wander": 4, "idle": 3, "peck": 2},
+			"wander_radius": 7, "peck_seconds": [1.5, 3.5],
+			"walk_on": "land", "stop_on_tagged": false, "cross_tagged": true,
+			"sleep": {"bed": 21.0, "wake": 6.0, "bed_offset": 20, "wake_offset": 15},
+			"react_sound": "dog_hello"
 		}
 	}
 }

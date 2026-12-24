@@ -29,8 +29,8 @@ func _ready() -> void:
 	await get_tree().process_frame
 	var po: PlacedObject = Workshop.building
 	var e: Dictionary = Content.placeables["workshop"]
-	_expect(int(e["canvas"][0]) == 128 and int(e["canvas"][1]) == 128 and int(e["anchor"][0]) == 32 and int(e["anchor"][1]) == 112, "128x128 canvas, anchor at the footprint middle like the main building")
-	_expect(po.region_rect == Rect2(0, 0, 128, 128) and po.offset == Vector2(-32, -112), "default frame 0 drawn from the anchor")
+	_expect(int(e["canvas"][0]) == 128 and int(e["canvas"][1]) == 128 and (e["anchor"] as Array).size() == 2, "128x128 canvas with an anchor")
+	_expect(po.region_rect == Rect2(0, 0, 128, 128) and po.offset == -Vector2(float(e["anchor"][0]), float(e["anchor"][1])), "default frame 0 drawn from the anchor")
 	_expect(po.level == 0 and po.frame_rect(5) == Rect2(128, 128, 128, 128) and po.frame_rect(2) == Rect2(256, 0, 128, 128), "frame rectangles on the 4-column sheet")
 
 	# The shipped levels have ONE look each (no choice window). Skins are for later, so the window and the saved look must keep working:

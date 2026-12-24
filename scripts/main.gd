@@ -101,6 +101,7 @@ func _catch_up_offline() -> String:
 		return ""
 	var counted := minf(away, Tuning.OFFLINE_CAP_SECONDS) * Tuning.OFFLINE_EFFICIENCY
 	_terrarium.simulate_offline(counted)
+	Bottles.advance(away)  # one may have washed up while you were gone
 	var minutes := int(away / 60.0)
 	var message := "Welcome back! You were away for %dh %02dm - the island kept growing." % [
 		floori(minutes / 60.0), minutes % 60]

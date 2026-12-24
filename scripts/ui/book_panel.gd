@@ -158,6 +158,8 @@ func chapters() -> Array[String]:
 		out.append("groundskeeper")
 	if Restaurant.exists():
 		out.append("restaurant")
+	if Pets.house() != null:
+		out.append(Pets.HOUSE)
 	return out
 
 
@@ -228,7 +230,7 @@ func turn(dir: int) -> void:
 
 
 func _connect_signals(on: bool) -> void:
-	for sig: Signal in [Home.changed, Economy.changed, Residents.changed, Visits.changed, Kiosk.changed, Restaurant.changed, Worksites.changed, Workshop.changed, Chronicle.changed]:
+	for sig: Signal in [Home.changed, Economy.changed, Residents.changed, Visits.changed, Kiosk.changed, Restaurant.changed, Worksites.changed, Workshop.changed, Chronicle.changed, Pets.changed]:
 		if on and not sig.is_connected(_soon):
 			sig.connect(_soon)
 		elif not on and sig.is_connected(_soon):
@@ -282,6 +284,8 @@ func _rebuild() -> void:
 			_page_ground()
 		"restaurant":
 			_page_restaurant()
+		"pets":
+			_page_pets()
 		"goals":
 			_page_goals()
 		"log":
@@ -1014,6 +1018,40 @@ func _page_restaurant() -> void:
 	_gap(3)
 	_placed_upgrade(Restaurant.po)
 	_text(str(Residents.archetype(arch).get("description", "")), true)
+
+
+# ------------------------------------------------------------------ page: Animal house
+
+var _pet_buttons := {}  ## pet id -> its Adopt button (tests press it)
+
+
+func _page_pets() -> void:
+	_pet_buttons.clear()
+	if Pets.house() == null:
+		_text("There is no animal house.", true)
+		return
+	_text("Give a pet a home. One of each.", true)
+	for kind in Pets.kinds():
+		_gap(3)
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 4)
+		_body.add_child(row)
+		var label := Label.new()
+		label.text = Pets.pet_name(kind)
+		label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(label)
+		if Pets.owned.has(kind):
+			var mark := TextureRect.new()
+			mark.texture = load("res://art/ui/icon_tick.png") as Texture2D
+			mark.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			mark.tooltip_text = "Lives here."
+			row.add_child(mark)
+		else:
+			var id: String = kind
+			_pet_buttons[id] = _button("Adopt", func() -> void: Pets.buy(id), row, not Pets.can_buy(id),
+				"" if Economy.can_afford(Pets.cost(id)) else "Not enough money")
+			_price(row, Pets.cost(kind))
+		_text(str((Animals.def(kind).get("pet", {}) as Dictionary).get("note", "")), true)
 
 
 # ------------------------------------------------------------------ page: Workshop (the one page of the workshop chapter)

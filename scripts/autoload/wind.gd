@@ -145,15 +145,6 @@ func material_with(amount: float, height: float, push: float) -> ShaderMaterial:
 	return _materials[mkey]
 
 
-## Wind strength (0..1.3 or so) at a screen position right now; the same wave the shader
-## uses, for things that are not shaded (buildings).
-func strength_at(screen_pos: Vector2) -> float:
-	var along := screen_pos.dot(_dir) / Tuning.WIND_GUST_WAVELENGTH
-	var crest := 0.5 + 0.5 * sin(TAU * (along - _time * Tuning.WIND_GUST_SPEED / Tuning.WIND_GUST_WAVELENGTH))
-	var swell := 0.8 + 0.2 * sin(_time * 0.21)
-	return Tuning.WIND_BASE_STRENGTH * swell + Tuning.WIND_GUST_STRENGTH * crest * crest * crest
-
-
 class _Pulse extends Node2D:
 	## Draws a single almost invisible pixel so a repaint is requested.
 	func _draw() -> void:

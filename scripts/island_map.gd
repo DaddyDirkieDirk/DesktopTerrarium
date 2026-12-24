@@ -593,27 +593,6 @@ func _place_structures() -> void:
 					keep_clear[n] = true
 
 
-## The walkable land cells ringing the plots (where she naps beside the home, walks around it).
-func ring_cells() -> Array[Vector2i]:
-	var out: Array[Vector2i] = []
-	for c in keep_clear:
-		if is_walkable(c):
-			out.append(c)
-	out.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return a.y < b.y or (a.y == b.y and a.x < b.x))
-	return out
-
-
-## True if an obstacle (rock, flower patch, later a pot) may go on `c`: free land, not in the
-## plots' clear ring, and not so that it would cut the walkable island in two.
-func can_block(c: Vector2i) -> bool:
-	if not is_walkable(c) or occ.is_excluded(c) or occ.is_occupied(c) or keep_clear.has(c) or is_diagonal(c):
-		return false
-	set_blocked(c, true)
-	var ok := _walkable_connected()
-	set_blocked(c, false)
-	return ok
-
-
 ## THE placement rule for everything that goes on the island (weeds, decor, lanterns, worksite objects).
 ## `def` is an Occupancy.def(); `tile` is the footprint origin (smallest x and y); `orientation` 0 or 1.
 ## Returns {"ok": bool, "reason": String, "cells": footprint, "stand": chosen stand tile or NO_CELL}.
@@ -779,17 +758,6 @@ func _walkable_connected() -> bool:
 	return land_seen == cells.size()
 
 
-func nearest_land(c: Vector2i) -> Vector2i:
-	var best := NO_CELL
-	var best_d := INF
-	for l in land_cells:
-		var d := Vector2(l - c).length_squared()
-		if d < best_d:
-			best_d = d
-			best = l
-	return best
-
-
 # ---------------------------------------------------------------- fishing spots
 
 ## The fisher sits this far to the side of the cell centre, facing the cliff.
@@ -875,13 +843,6 @@ func _find_fish_spots(seed_value: int) -> void:
 			# Faces the open side: south-east (+x) if that is open, else south-west (-x), else out over the end.
 			var face := -1.0 if pier_platform.has(c + Vector2i(1, 0)) and not pier_platform.has(c + Vector2i(-1, 0)) else 1.0
 			fishing_spots.append({"cell": c, "facing": face, "offset": anchor(c) - cell_to_pos(c), "pos": anchor(c), "kind": "dock"})
-
-
-func is_fish_pos(p: Vector2) -> bool:
-	for s in fish_spots:
-		if (s["pos"] as Vector2).distance_to(p) < 3.0:
-			return true
-	return false
 
 
 # ------------------------------------------------------------------------ hull

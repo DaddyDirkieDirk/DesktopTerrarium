@@ -11,7 +11,8 @@
 		"market_stall_goods": {"name": "Goods stall", "icon": "book_icon_market_stall", "pages": [{"id": "stall", "name": "Stall"}]},
 		"workshop": {"name": "Workshop", "icon": "book_icon_workshop", "pages": [{"id": "workshop", "name": "Workshop"}]},
 		"groundskeeper": {"name": "Groundskeeper", "icon": "book_icon_workshop", "pages": [{"id": "ground", "name": "Ground"}]},
-		"restaurant": {"name": "Restaurant", "icon": "book_icon_market_stall", "pages": [{"id": "restaurant", "name": "Restaurant"}]}
+		"restaurant": {"name": "Restaurant", "icon": "book_icon_market_stall", "pages": [{"id": "restaurant", "name": "Restaurant"}]},
+		"animal_house": {"name": "Animal house", "icon": "book_icon_workshop", "pages": [{"id": "pets", "name": "Pets"}]}
 	},
 	"build_list": [
 		{"id": "market_stall", "name": "Fish stall", "cost": 0, "requires": "", "enabled": true, "note": "Sells fish to visitors, run by Dirk."},
@@ -19,6 +20,7 @@
 		{"id": "market_stall_goods", "name": "Goods stall", "cost": 0, "requires": "", "enabled": true, "note": "Sells honey and eggs, run by Bram."},
 		{"id": "workshop", "name": "Workshop", "cost": 0, "requires": "", "enabled": true, "note": "Sells decorations and builds everything you place."},
 		{"id": "groundskeeper", "name": "Groundskeeper's stand", "cost": 0, "requires": "", "enabled": true, "note": "Paint the ground: grass, dirt paths and more."},
-		{"id": "restaurant", "name": "Restaurant", "cost": 0, "requires": "", "enabled": true, "note": "Visitors sit down for a meal of 1 to 3 food components."}
+		{"id": "restaurant", "name": "Restaurant", "cost": 0, "requires": "", "enabled": true, "note": "Visitors sit down for a meal of 1 to 3 food components."},
+		{"id": "animal_house", "name": "Animal house", "cost": 0, "requires": "", "enabled": true, "note": "Adopt a pet for the island."}
 	]
 }

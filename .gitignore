@@ -1,3 +1,21 @@
 # Godot 4+ specific ignores
 .godot/
 /android/
+
+# Local-only editor cache and metadata. The .import and .uid files next to assets and scripts are NOT cache: Godot needs them committed.
+.import/
+.mono/
+export_credentials.cfg
+*.translation
+.vscode/
+.idea/
+.claude/
+*.code-workspace
+
+# OS and editor temporary files
+.DS_Store
+Thumbs.db
+desktop.ini
+*.tmp
+*.swp
+*~

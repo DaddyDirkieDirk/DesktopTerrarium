@@ -308,10 +308,6 @@ const HOP_IN_REDUCE_MOTION := false
 const REACT_HOPS := 2
 
 # ------------------------------------------------------------------- fishing
-const FISHING_ENABLED := true
-## Game seconds between bites while fishing.
-const FISH_WAIT_MIN := 5.0
-const FISH_WAIT_MAX := 14.0
 ## Real seconds the bobber bobs before the catch comes up.
 const FISH_BITE_SECONDS := 1.2
 ## How far the line hangs below the rod tip.
@@ -375,8 +371,6 @@ static func purchase_chance(appeal: float) -> float:
 
 
 # ------------------------------------------------------------------ economy (see Economy)
-## The names the player sees. The ONLY place they are written: rename them here.
-const UNIT_NAME := "fish"
 const CURRENCY_NAME := "coins"
 ## Store size when a building stage does not say (`storage_cap` in home.json), and the cap nothing can exceed.
 const STORAGE_CAP_DEFAULT := 20
@@ -475,7 +469,6 @@ const GROUND_SECONDS := 1.5  # the Groundskeeper works this long on each ordered
 ## Building keepers (Markus, Gunther, the stall keepers ...) work this much faster per upgrade level of their building: level II = x1.15,
 ## level III = x1.30. Their timed work (building, laying a tile, serving at the counter) is divided by it; walking speed does not change.
 const KEEPER_SPEED_PER_LEVEL := 0.15
-const REFUND_FRACTION := 0.5
 ## Remove mode (Phase 3): how long the "Undo" bubble stays next to the tile of the thing you just removed, in real seconds.
 const UNDO_SECONDS := 6.0
 ## Edit modes: the dim sits at this z, the objects you can click are raised just above it, the highlight above them (all absolute).

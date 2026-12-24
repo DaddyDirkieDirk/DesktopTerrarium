@@ -52,11 +52,6 @@ static func entrance_strip(p: Vector2i) -> Array[Vector2i]:
 	return out
 
 
-## The cell in front of the door (the delivery point) in the default layout; stages may move it (Home.layout).
-static func entrance_cell(p: Vector2i) -> Vector2i:
-	return layout_cell(p, Tuning.HOME_LAYOUT_DEFAULT["delivery"])
-
-
 ## A layout offset ([dx, dy] from the plot's origin corner) as a cell.
 static func layout_cell(p: Vector2i, offset: Array) -> Vector2i:
 	return p + Vector2i(int(offset[0]), int(offset[1]))

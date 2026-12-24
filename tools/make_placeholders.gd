@@ -56,7 +56,6 @@ func _ready() -> void:
 	print("placeholders: _tiles ...")
 	await _tiles()
 	print("placeholders: _grass ...")
-	await _grass()
 	_scale = Tuning.FIXED_SCALE
 	_scale = Tuning.TILE_SCALE
 	print("placeholders: _creatures ...")
@@ -217,20 +216,6 @@ func _tiles() -> void:
 
 # ---------------------------------------------------------------------- grass
 
-func _grass() -> void:
-	for spec in [["flower", 4, "grass/flower.png"], ["rock", 5, "grass/rock.png"]]:
-		var kind: String = spec[0]
-		var shots := []
-		for v in spec[1]:
-			var d := Decor.new()
-			d.kind = kind
-			d.variant = v
-			d.material = null
-			var shot := await _snap_with_material_cleared(d, ORIGIN)
-			shots.append(shot)
-		_sheet("grass." + kind, spec[2], shots, {"fps": 0, "loop": true}, 0 if kind == "rock" else SWAY_HEADROOM,
-			Rect2i(), ORIGIN, Vector2i(1, 1))
-
 
 ## Nodes that set a wind material in _ready: clear it before the first draw.
 func _snap_with_material_cleared(n: CanvasItem, at: Vector2) -> Image:
@@ -357,7 +342,6 @@ func _write_manifest() -> void:
 func _templates() -> void:
 	var sheets: Dictionary = _manifest["sheets"]
 	await _tile_template()
-	await _object_template("grass", sheets["grass.flower"], true)
 	await _object_template("creature", sheets["creatures.frog"], false)
 	# The home building: one shared canvas for every stage (size from content/building/home.json).
 	var hc := Home.canvas

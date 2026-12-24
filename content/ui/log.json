@@ -1,8 +1,11 @@
 {
-	"_readme": "THE LOGBOOK, run by scripts/autoload/chronicle.gd (the same event stream that drives the goals). Every game event calls Chronicle.note(event, n, ctx); each entry below whose `event` matches may write ONE line to the day's page. Per entry: event (meal, day_end, resident_arrived, home_upgrade, goal_done, weather, discovered), text (a LIST of variants, one is picked at random; placeholders {name} {n} {money} {goal} {weather} {species} {stage} come from the event), max_per_day (default 1: how many lines this entry may write a day, so 40 sales do not fill the page), when (optional: every key must equal the event's value, e.g. {\"weather\": \"rain\"}), weight (default 1: entries for the same event compete by weight). The book keeps the last `keep_days` days and at most `max_per_day` lines each (the oldest line goes first, except goal lines, which stay).",
+	"_readme": "THE LOGBOOK, run by scripts/autoload/chronicle.gd (the same event stream that drives the goals). Every game event calls Chronicle.note(event, n, ctx); each entry below whose `event` matches may write ONE line to the day's page. Per entry: event (meal, day_end, resident_arrived, home_upgrade, goal_done, weather, discovered, bottle, pet_arrived), text (a LIST of variants, one is picked at random; placeholders {name} {n} {money} {goal} {weather} {species} {stage} come from the event), max_per_day (default 1: how many lines this entry may write a day, so 40 sales do not fill the page), when (optional: every key must equal the event's value, e.g. {\"weather\": \"rain\"}), weight (default 1: entries for the same event compete by weight). The book keeps the last `keep_days` days and at most `max_per_day` lines each (the oldest line goes first, except goal lines, which stay).",
 	"keep_days": 7,
 	"max_per_day": 6,
 	"entries": [
+		{"event": "pet_arrived", "max_per_day": 3, "text": [
+			"A {name} moved into the animal house.",
+			"Someone new to fuss over: a {name}."]},
 		{"event": "meal", "max_per_day": 1, "text": [
 			"The first meal of the day went out of the kitchen.",
 			"Somebody sat down for a meal and left happy.",
@@ -29,6 +32,13 @@
 			"Everything went quiet under the snow."]},
 		{"event": "discovered", "max_per_day": 2, "text": [
 			"A {species} was spotted for the first time.",
-			"Someone saw a {species} today. A new one for the book."]}
+			"Someone saw a {species} today. A new one for the book."]},
+		{"event": "bottle", "when": {"kind": "note"}, "max_per_day": 2, "text": [
+			"A bottle washed up. It said: {note}",
+			"Found in a bottle: {note}"]},
+		{"event": "bottle", "when": {"kind": "map"}, "max_per_day": 4, "text": [
+			"A bottle held a map piece ({n} of {of})."]},
+		{"event": "bottle", "when": {"kind": "map_done"}, "text": [
+			"The map was complete, and it led to a {reward}."]}
 	]
 }

@@ -26,6 +26,7 @@ var _stall_hover: PlacedObject = null
 var _workshop_hover := false
 var _stand_hover := false
 var _restaurant_hover := false
+var _pet_house_hover := false
 ## The shop window was clicked: the HUD shows the stock readout.
 
 const GRID := Tuning.GRID
@@ -52,7 +53,6 @@ var hover := NO_CELL
 
 var island_seed := 0
 var weeds := {}  # Vector2i -> Weed
-var decor_nodes: Array[Decor] = []
 var lanterns: Array[Lantern] = []
 ## Placement rules for the objects that exist so far (see Occupancy.def and IslandMap.can_place).
 ## A weed never displaces another weed and never blocks walking.
@@ -118,6 +118,7 @@ func _ready() -> void:
 		_stall_hover = null
 		_workshop_hover = false
 		_restaurant_hover = false
+		_pet_house_hover = false
 		_stand_hover = false
 		hull_changed()
 		_emit_info())
@@ -148,6 +149,8 @@ func _ready() -> void:
 	Groundskeeper.attach(self)
 	Seats.attach(self)
 	Restaurant.attach(self)
+	Bottles.attach(self)
+	Pets.attach(self)
 	bubbles = Bubbles.new()
 	add_child(bubbles)
 	Residents.attach(self)
@@ -227,7 +230,7 @@ func is_reserved(c: Vector2i) -> bool:
 
 
 func is_free_for_weed(c: Vector2i) -> bool:
-	return map.can_place(WEED_DEF, c)["ok"]
+	return map.can_place(WEED_DEF, c)["ok"] and not Bottles.is_at(c)
 
 
 ## Free cells in row-major order (deterministic).
@@ -304,20 +307,6 @@ func add_entity(sp: SpeciesData, c: Vector2i, _state: Dictionary = {}) -> Node2D
 	_entities.add_child(cr)
 	creatures.append(cr)
 	return cr
-
-
-func add_decor(kind: String, c: Vector2i, variant: int) -> Decor:
-	var d := Decor.new()
-	d.kind = kind
-	d.variant = variant
-	d.cell = c
-	d.position = map.anchor(c)
-	_entities.add_child(d)
-	decor_nodes.append(d)
-	map.occ.set_occupant(c, Occupancy.Occ.DECOR, d)
-	if Decor.is_blocking(kind):
-		map.set_blocked(c, true)
-	return d
 
 
 func try_place(sp: SpeciesData, c: Vector2i) -> bool:
@@ -610,6 +599,8 @@ func new_island(seed_value: int) -> void:
 	Visits.reset_all()
 	Residents.reset_all()
 	Chronicle.reset()
+	Bottles.reset()
+	Pets.reset()
 	Residents.spawn_starter()
 	queue_redraw()
 
@@ -668,6 +659,7 @@ func clear_all() -> void:
 	Groundskeeper.reset_scene()
 	Seats.reset_scene()
 	Restaurant.reset_scene()
+	Bottles.reset_scene()
 	Hints.reset_scene()
 	if bubbles != null:
 		bubbles.clear()
@@ -684,8 +676,6 @@ func clear_all() -> void:
 		p.queue_free()
 	for cr in creatures:
 		cr.queue_free()
-	for d in decor_nodes:
-		d.queue_free()
 	for l in lanterns:
 		l.queue_free()
 	for t in trash.values():
@@ -693,7 +683,6 @@ func clear_all() -> void:
 	trash.clear()
 	weeds.clear()
 	creatures.clear()
-	decor_nodes.clear()
 	lanterns.clear()
 	map.occ.clear_occupants()
 	Worksites.reset_scene()
@@ -821,6 +810,9 @@ func _input(event: InputEvent) -> void:
 		if person != null:
 			person.clicked()
 			return
+		if held == null and Bottles.hit(get_local_mouse_position()):
+			Bottles.open()
+			return
 		if held == null and home_building != null and home_building.visible \
 				and home_building.hit_test(get_local_mouse_position()):
 			home_clicked.emit()
@@ -837,6 +829,9 @@ func _input(event: InputEvent) -> void:
 			return
 		if held == null and _restaurant_hit():
 			building_clicked.emit("restaurant")
+			return
+		if held == null and _pet_house_hit():
+			building_clicked.emit(Pets.HOUSE)
 			return
 		var c := _cell_at_mouse()
 		if c != NO_CELL:
@@ -884,6 +879,7 @@ func _on_tick() -> void:
 	_last_tick_ms = now
 	Home.advance(real)  # construction runs on real play time, not game speed
 	Visits.advance(real)
+	Bottles.advance(real)
 	var dt := real * TimeSystem.speed()
 	_sim_step(dt)
 	_update_combos(dt, real)
@@ -1006,6 +1002,8 @@ func _info_text() -> String:
 	var who: Person = Visits.hit_visitor(get_local_mouse_position()) if not _over_ui(get_viewport().get_mouse_position()) else null
 	if who != null:
 		return who.status_text()
+	if Bottles.hit(get_local_mouse_position()) and not _over_ui(get_viewport().get_mouse_position()):
+		return "A bottle washed ashore. Click to open."
 	if home_building != null and home_building.visible and not _over_ui(get_viewport().get_mouse_position()) \
 			and home_building.hit_test(get_local_mouse_position()):
 		return "%s. Click to open." % Home.current().get("name", "Home")
@@ -1018,6 +1016,8 @@ func _info_text() -> String:
 		return "Groundskeeper's stand. Click to open."
 	if _restaurant_hit() and not _over_ui(get_viewport().get_mouse_position()):
 		return "Restaurant. Click to open."
+	if _pet_house_hit() and not _over_ui(get_viewport().get_mouse_position()):
+		return "Animal house. Click to open."
 	if hover != NO_CELL:
 		var cr := creature_at(hover)
 		if cr != null:
@@ -1467,6 +1467,11 @@ func _restaurant_hit() -> bool:
 	return Restaurant.exists() and Restaurant.po.hit_test(get_local_mouse_position())
 
 
+func _pet_house_hit() -> bool:
+	var po := Pets.house()
+	return po != null and not po.lifted and po.hit_test(get_local_mouse_position())
+
+
 func _stand_hit() -> bool:
 	var po := stand()
 	return po != null and po.hit_test(get_local_mouse_position())
@@ -1501,6 +1506,11 @@ func _update_home_hover() -> void:
 		_restaurant_hover = rh
 		if Restaurant.exists():
 			Restaurant.po.modulate = Color(1.2, 1.2, 1.2) if rh else Color.WHITE
+	var ph := held == null and _pet_house_hit() and not _over_ui(get_viewport().get_mouse_position())
+	if ph != _pet_house_hover:
+		_pet_house_hover = ph
+		if Pets.house() != null:
+			Pets.house().modulate = Color(1.2, 1.2, 1.2) if ph else Color.WHITE
 	var sh := held == null and _stand_hit() and not _over_ui(get_viewport().get_mouse_position())
 	if sh != _stand_hover:
 		_stand_hover = sh
@@ -1666,6 +1676,8 @@ func place_object(id: String, tile: Vector2i, o: int) -> PlacedObject:
 		Groundskeeper.on_placed(po)
 	if id == "restaurant":
 		Restaurant.on_placed(po)
+	if id == Pets.HOUSE:
+		Pets.sync()
 	spawn_fx("dust", po.position)
 	SaveSystem.save_game()
 	return po

@@ -24,10 +24,6 @@ var lifted := false
 var state := {}
 
 
-func job_id() -> String:
-	return str(def.get("job", ""))
-
-
 func behaviour() -> String:
 	return str(def.get("behaviour", "crops"))
 

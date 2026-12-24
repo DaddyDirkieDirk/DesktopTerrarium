@@ -1,6 +1,7 @@
 extends Node
 ## One JSON save file holding the island, time, residents, building and economy.
 ##
+## `bottles` (message in a bottle) and `pets` are optional too.
 ## `chronicle` (goals, counters, logbook) was added without a version bump: it is optional, a save without it loads fine.
 ## Format version history (Tuning.SAVE_VERSION). Older saves are NOT converted: loading one shows a message
 ## and starts a fresh game (the file is replaced by the next save).
@@ -62,6 +63,8 @@ func save_game() -> bool:
 		"groundskeeper": Groundskeeper.get_state(),
 		"restaurant": Restaurant.get_state(),
 		"chronicle": Chronicle.get_state(),
+		"bottles": Bottles.get_state(),
+		"pets": Pets.get_state(),
 		"hints_seen": Settings.hints_seen.duplicate(),
 		"terrarium": terrarium.get_state(),
 		"window_pos": [get_window().position.x, get_window().position.y],
@@ -113,6 +116,7 @@ func load_game() -> bool:
 	Residents.set_state(parsed.get("residents", {}))
 	Residents.ensure_starter()
 	Animals.set_state(parsed.get("animals", {}))
+	Pets.set_state(parsed.get("pets", {}))  # optional key, after Animals (which clears the island's animals)
 	Visits.set_state(parsed.get("visits", {}))
 	Kiosk.set_state(parsed.get("kiosk", {}))
 	Kiosk.after_load()
@@ -123,6 +127,7 @@ func load_game() -> bool:
 	Chronicle.set_state(parsed.get("chronicle", {}))  # optional key: older saves start with empty counters
 	Groundskeeper.after_load()
 	Restaurant.after_load()
+	Bottles.set_state(parsed.get("bottles", {}))  # optional key, after everything that stands on the island
 	Settings.hints_seen = Array(parsed.get("hints_seen", []))
 	return true
 

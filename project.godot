@@ -40,6 +40,8 @@ Wind="*res://scripts/autoload/wind.gd"
 Worksites="*res://scripts/autoload/worksites.gd"
 Animals="*res://scripts/autoload/animals.gd"
 Chronicle="*res://scripts/autoload/chronicle.gd"
+Bottles="*res://scripts/autoload/bottles.gd"
+Pets="*res://scripts/autoload/pets.gd"
 
 [display]
 

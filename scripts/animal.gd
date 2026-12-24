@@ -9,7 +9,7 @@ extends Node2D
 
 var terrarium: Terrarium
 var kind := "chicken"
-var home: Worksite
+var home  # a Worksite (chickens at their coop) or the animal house's PlacedObject (pets, scripts/pet.gd)
 var cell := Vector2i.ZERO
 ## Own sleep offsets in clock minutes (rolled once, saved).
 var bed_offset := 0.0
@@ -102,6 +102,10 @@ func _on_sched() -> void:
 	_schedule_next()
 
 
+func _home_live() -> bool:
+	return home != null and Worksites.is_live(home)
+
+
 ## Bedtime: walk to the home's door and go in. Without a way there they simply go in.
 func _go_home() -> void:
 	_homing = true
@@ -110,7 +114,7 @@ func _go_home() -> void:
 	_moving = false
 	_path = PackedVector2Array()
 	var door := Animals.door_cell(home)
-	if home == null or door == IslandMap.NO_CELL or not Worksites.is_live(home):
+	if door == IslandMap.NO_CELL or not _home_live():
 		_enter_home()
 		return
 	if cell == door:

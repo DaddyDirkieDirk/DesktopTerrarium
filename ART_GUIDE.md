@@ -150,7 +150,6 @@ art/
   sprites_custom.json   your hand-drawn sheets: same format, wins over sprites.json, never rewritten by the generator
   tiles/                island tile atlas (tiles_atlas.png)
   weeds/                spr_weeds.png: ONE sheet for every weed type (see WEEDS SHEET)
-  grass/                flower patches and rocks (variants)
   objects/              placed objects: lantern (more later: farm plot, beehive ...)
   characters/           the character sheets spr_<Name>.png (see CHARACTER SHEETS), named in content/residents/residents.json
   creatures/            one sheet per critter species
@@ -337,12 +336,6 @@ separate classes.
 Wind: `sway` scales the wind sway of the whole type (types with the same value share one material, so they batch). The sway is
 the same shader as before; the full-tip height is `Tuning.WEED_SWAY_HEIGHT`, so a large weed swings more than a small one.
 Growth times are `Tuning.WEED_STAGE_SECONDS`.
-
-## Flowers, rocks (decorations)
-
-`grass/flower.png` (4 variants) and `grass/rock.png` (5). The island picks a variant per patch. The game wraps
-variants around, so you can use more or fewer frames: change `"frames"` in `sprites.json`. Flowers sway; rocks do not.
-Decorations are one occupant per tile and are never displaced; weeds are.
 
 ## Lantern
 

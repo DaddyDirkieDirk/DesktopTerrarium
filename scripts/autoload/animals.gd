@@ -19,7 +19,7 @@ var terrarium: Terrarium
 
 var _nav: AStarGrid2D
 var _stops: Array[Vector2i] = []
-var _doors := {}  # Worksite -> the cell beside it where its animals go in and out
+var _doors := {}  # home -> the cell beside it where its animals go in and out
 var _cache := {}
 var _dirty := true
 var _rng := RandomNumberGenerator.new()
@@ -71,10 +71,11 @@ func _on_removed(ws: Worksite) -> void:
 
 
 ## A new animal of `kind` at `ws`, standing at the home's door (or from `saved`). Null if the home is full or the kind unknown.
-func spawn(ws: Worksite, kind: String, saved := {}) -> Animal:
+func spawn(ws, kind: String, saved := {}, a: Animal = null) -> Animal:
 	if terrarium == null or not defs.has(kind) or count_at(ws) >= Tuning.ANIMALS_MAX_PER_HOME:
 		return null
-	var a := Animal.new()
+	if a == null:
+		a = Animal.new()
 	a.terrarium = terrarium
 	a.kind = kind
 	a.home = ws
@@ -103,7 +104,7 @@ func spawn(ws: Worksite, kind: String, saved := {}) -> Animal:
 	return a
 
 
-func count_at(ws: Worksite) -> int:
+func count_at(ws) -> int:
 	var n := 0
 	for a in animals:
 		if a.home == ws:
@@ -112,7 +113,9 @@ func count_at(ws: Worksite) -> int:
 
 
 ## An animal went in or out: tell the home so it can show its night or day look.
-func notify(ws: Worksite) -> void:
+func notify(ws) -> void:
+	if not ws is Worksite:  # the animal house has no night look to switch
+		return
 	var total := 0
 	var inside := 0
 	for a in animals:
@@ -211,7 +214,7 @@ func _ensure() -> void:
 
 
 ## The cell beside a home object where its animals go in and out: a walkable neighbour, preferably one with no tag.
-func door_cell(ws: Worksite) -> Vector2i:
+func door_cell(ws) -> Vector2i:
 	if ws == null or terrarium == null:
 		return IslandMap.NO_CELL
 	_ensure()
@@ -268,6 +271,8 @@ func path(from: Vector2i, to: Vector2i) -> PackedVector2Array:
 func get_state() -> Dictionary:
 	var list := []
 	for a in animals:
+		if a is Pet:  # saved by Pets
+			continue
 		var e := a.get_state()
 		e["tile"] = [a.home.tile.x, a.home.tile.y]
 		list.append(e)
@@ -322,7 +327,7 @@ func debug_remove(kind := "chicken") -> void:
 		if animals[i].kind == kind:
 			var a := animals[i]
 			animals.remove_at(i)
-			var ws := a.home
+			var ws = a.home
 			a.queue_free()
 			if ws != null:
 				notify(ws)

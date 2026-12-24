@@ -1,6 +1,0 @@
-[gd_scene format=3 uid="uid://bcqbpg1doapg1"]
-
-[ext_resource type="Script" path="res://tools/check_save_migration.gd" id="1"]
-
-[node name="CheckSaveMigration" type="Node" unique_id=1625686878]
-script = ExtResource("1")

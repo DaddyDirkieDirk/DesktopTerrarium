@@ -588,10 +588,6 @@ func people() -> Array[Person]:
 	return out
 
 
-func people_count() -> int:
-	return people().size()
-
-
 ## The resident under a point (island-local); the nearest to the viewer wins.
 func hit(local_pos: Vector2) -> Resident:
 	var best: Resident = null

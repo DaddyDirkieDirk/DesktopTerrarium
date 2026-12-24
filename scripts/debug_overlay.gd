@@ -92,8 +92,6 @@ func _draw() -> void:
 	var marks: Array = []  # [sheet id, island-local position of its pivot]
 	for p in terrarium.weeds.values():
 		marks.append([Content.weed_sheet, terrarium.to_local(p.global_position)])
-	for d in terrarium.decor_nodes:
-		marks.append(["grass." + d.kind, terrarium.to_local(d.global_position)])
 	for l in terrarium.lanterns:
 		marks.append(["objects.lantern", terrarium.to_local(l.global_position)])
 	for cr in terrarium.creatures:
